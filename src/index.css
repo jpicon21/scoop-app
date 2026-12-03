@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+/* VOICE: a modern daily paper that is also a game; crisp, a little cheeky.
+   IDEA: the newspaper itself. Sections A, B, C; every right answer turns a real, curling page.
+   PICTURE: the game sheet on a stack of newsprint with a rounded fold at the spine.
+   COLOUR and TYPE: off-white newsprint with grain, warm black ink, one press red. Playfair masthead, Newsreader text, Libre Franklin labels.
+   LAYOUT: mobile first. Masthead, section tabs, one sheet. Ears and two-column cards from md (720px). */
+
+@theme {
+  --color-bg: #e9e4d8;
+  --color-paper: #f4f0e6;
+  --color-field: #fbf8f0;
+  --color-ink: #1c1a16;
+  --color-mute: #6b665b;
+  --color-line: #cdc6b6;
+  --color-press: #c8141c;
+  --color-ok: #1d6b3c;
+
+  --font-sans: "Libre Franklin", system-ui, sans-serif;
+  --font-serif: Newsreader, Georgia, serif;
+  --font-display: "Playfair Display", Georgia, serif;
+
+  --breakpoint-md: 45rem; /* 720px */
+}
+
+@utility grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .09 0 0 0 0 .07 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@layer base {
+  * { min-width: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    @apply bg-bg grain text-ink font-serif text-[17px]/normal;
+    margin: 0;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible { outline: 3px solid var(--color-press); outline-offset: 2px; }
+}
+
+@layer components {
+  /* The sheet: a stack of newsprint with a rounded fold at the spine. */
+  .page {
+    position: relative;
+    min-height: 440px;
+    border: 1px solid var(--color-line);
+    border-left: 0;
+    border-radius: 14px 2px 2px 14px / 40px 2px 2px 40px;
+    box-shadow:
+      3px 3px 0 -1px var(--color-paper), 3px 3px 0 0 var(--color-line),
+      6px 6px 0 -1px var(--color-paper), 6px 6px 0 0 var(--color-line),
+      0 16px 28px -18px rgb(40 30 10 / .5);
+  }
+  .page::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 30px; pointer-events: none; border-radius: inherit;
+    background: linear-gradient(90deg, rgb(40 28 10 / .30) 0, rgb(40 28 10 / .12) 5px, rgb(255 255 255 / .45) 11px, rgb(255 255 255 / 0) 18px, rgb(40 28 10 / .06) 24px, rgb(40 28 10 / 0) 30px);
+  }
+  /* --cast is driven by the page turn: the shadow the turning leaf throws on the page below. */
+  .page::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+    background: linear-gradient(90deg, rgb(30 22 10 / .9), rgb(30 22 10 / .15) 55%, transparent 85%);
+    opacity: var(--cast, 0);
+  }
+  @media (width >= 45rem) {
+    .page { min-height: 470px; }
+    .page::before {
+      width: 44px;
+      background: linear-gradient(90deg, rgb(40 28 10 / .32) 0, rgb(40 28 10 / .13) 7px, rgb(255 255 255 / .5) 16px, rgb(255 255 255 / 0) 26px, rgb(40 28 10 / .07) 34px, rgb(40 28 10 / 0) 44px);
+    }
+  }
+
+  /* Page-turn leaf, built imperatively by usePageTurn. */
+  .leaf { position: absolute; left: 0; top: 0; transform-style: preserve-3d; z-index: 5; pointer-events: none; }
+  .strip { position: absolute; top: 0; transform-style: preserve-3d; transform-origin: 0 50%; }
+  .face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .face.back { transform: rotateY(180deg); background-color: var(--color-paper); }
+  .face.back::before { content: ""; position: absolute; inset: 22px 0; background: repeating-linear-gradient(180deg, rgb(28 26 22 / .10) 0 2px, transparent 2px 9px); }
+  .page.clone { position: absolute; top: 0; box-shadow: none; min-height: 0; }
+  .shade { position: absolute; inset: 0; }
+
+  /* Numbered how-to-play steps with display-face numerals. */
+  .steps { list-style: none; margin: 0 0 18px; padding: 0; counter-reset: s; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--color-line); }
+  .steps li::before { content: counter(s); font: 900 28px/1 var(--font-display); color: var(--color-press); }
+
+  /* Masthead date line: thick-thin double rule. */
+  .dateline { border-top: 3px solid var(--color-ink); border-bottom: 1px solid var(--color-ink); box-shadow: 0 -5px 0 -4px var(--color-ink); }
+}

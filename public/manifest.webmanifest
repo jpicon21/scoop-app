@@ -1,0 +1,10 @@
+{
+  "name": "Scoop",
+  "short_name": "Scoop",
+  "description": "A daily news game. Keep up with what everyone is reading.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e9e4d8",
+  "theme_color": "#f4f0e6",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

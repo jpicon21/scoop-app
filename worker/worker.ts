@@ -1,0 +1,77 @@
+import { buildEdition, addDays, ymd } from './build';
+import { DATE, error, json, type Env } from './http';
+import { available, config, getMe, googleAuth, logout, register, rename } from './players';
+import { history, myRuns, submitRun } from './runs';
+import { leaderboard } from './leaderboard';
+
+const userAgent = (env: Env) => `ScoopGame/0.1 (https://github.com/; ${env.CONTACT})`;
+
+async function build(env: Env, day: Date, force = false) {
+  const date = ymd(day);
+  if (!force) {
+    const have = await env.DB.prepare('SELECT 1 FROM editions WHERE date = ?').bind(date).first();
+    if (have) return { date, skipped: true };
+  }
+  const { edition, calls } = await buildEdition(day, userAgent(env));
+  await env.DB.prepare('INSERT OR REPLACE INTO editions (date, data, created_at) VALUES (?, ?, datetime(\'now\'))')
+    .bind(date, JSON.stringify(edition)).run();
+  return {
+    date, calls,
+    counts: { pulse: edition.pulse.length, spike: edition.spike.length, hot: Object.fromEntries(Object.entries(edition.hot).map(([k, v]) => [k, v.length])) },
+  };
+}
+
+// Wikimedia publishes a day's numbers a few hours after midnight UTC, so we build "yesterday".
+const yesterdayUTC = () => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); return addDays(d, -1); };
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    const p = url.pathname;
+
+    if (p === '/api/edition' || p.startsWith('/api/edition/')) {
+      const date = p.split('/')[3];
+      if (date && !DATE.test(date)) return error(400, 'bad date');
+      const row = date
+        ? await env.DB.prepare('SELECT data FROM editions WHERE date = ?').bind(date).first<{ data: string }>()
+        : await env.DB.prepare('SELECT data FROM editions ORDER BY date DESC LIMIT 1').first<{ data: string }>();
+      if (!row) return json({ error: 'no edition yet' }, { status: 404 });
+      return new Response(row.data, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300' } });
+    }
+
+    if (p === '/api/config') return config(env);
+    if (p === '/api/players' && req.method === 'POST') return register(req, env);
+    if (p === '/api/players/available') return available(url, env);
+    if (p === '/api/auth/google' && req.method === 'POST') return googleAuth(req, env);
+    if (p === '/api/auth/logout' && req.method === 'POST') return logout(req, env);
+    if (p === '/api/me' && req.method === 'GET') return getMe(req, env);
+    if (p === '/api/me' && req.method === 'PATCH') return rename(req, env);
+    if (p === '/api/runs' && req.method === 'POST') return submitRun(req, env);
+    if (p === '/api/runs' && req.method === 'GET') return myRuns(req, url, env);
+    if (p === '/api/history') return history(req, env);
+    if (p === '/api/leaderboard') return leaderboard(req, url, env);
+
+    if (p.startsWith('/api/stats/')) {
+      const date = p.split('/')[3];
+      if (!DATE.test(date)) return error(400, 'bad date');
+      const { results } = await env.DB.prepare('SELECT mode, streak AS pages, COUNT(*) AS players FROM runs WHERE date = ? GROUP BY mode, streak ORDER BY mode, streak').bind(date).all();
+      return json({ date, results }, { headers: { 'cache-control': 'public, max-age=60' } });
+    }
+
+    if (p === '/api/admin/build' && req.method === 'POST') {
+      if (!env.ADMIN_TOKEN || req.headers.get('authorization') !== `Bearer ${env.ADMIN_TOKEN}`) return json({ error: 'unauthorized' }, { status: 401 });
+      const d = url.searchParams.get('date');
+      if (d && !DATE.test(d)) return error(400, 'bad date');
+      const day = d ? new Date(`${d}T00:00:00Z`) : yesterdayUTC();
+      try { return json(await build(env, day, true)); } catch (e) { return json({ error: String(e) }, { status: 502 }); }
+    }
+
+    if (p.startsWith('/api/')) return error(404, 'not found');
+    return env.ASSETS.fetch(req);
+  },
+
+  async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
+    // Runs twice a day; the second run only fills in if the first one failed.
+    ctx.waitUntil(build(env, yesterdayUTC()).then((r) => console.log('edition', JSON.stringify(r))).catch((e) => console.error('build failed', e)));
+  },
+} satisfies ExportedHandler<Env>;
