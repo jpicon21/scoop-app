@@ -1,11 +1,13 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 
-type Tone = 'default' | 'primary' | 'ok' | 'no';
+type Tone = 'default' | 'primary' | 'ink' | 'ok' | 'no';
 
 const TONES: Record<Tone, string> = {
   default: 'bg-transparent text-ink border-ink hover:bg-ink hover:text-paper disabled:opacity-40',
   primary: 'bg-ink text-paper border-ink hover:bg-press hover:border-press hover:text-white disabled:opacity-40',
+  // black that stays black on hover (Pulse's Higher, beside a red Lower: turning red would look like Lower)
+  ink: 'bg-ink text-paper border-ink disabled:opacity-40',
   ok: 'bg-ok text-white border-ok',
   no: 'bg-press text-white border-press',
 };
