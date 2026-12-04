@@ -1,0 +1,81 @@
+// The Worker's edition builder (worker/build.ts) against a fake Wikimedia and Wikidata: filtering, the top
+// story, Pulse and Spike, and the subrequest budget. (Was scripts/test-build.mjs.)
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { buildEdition, classify, type Entity } from '../worker/build';
+
+const TOP: [string, number][] = [
+  ['Main_Page', 3842467], ['Warren_Buffett', 1903088], ['Michael_Caine', 1542466], ['Special:Search', 728407],
+  ['Avengers:_Doomsday', 61164], ['XNXX', 24743], ['Deaths_in_2026', 170921], ['Shooting_of_Someone', 50000],
+  ['Taylor_Swift', 12087], ['The_Beach_Boys', 19417], ['Grand_Theft_Auto_VI', 67849], ['Chuck_Schumer', 43294],
+  ['Haloti_Ngata', 83190], ['Slow_Horses', 13099], ['Cat', 14056], ['Some_Performer', 90000],
+];
+/** title: [QID, label, P31 (instance of), P106 (occupation), aliases] */
+const ENT: Record<string, [string, string, string[], string[], string[]]> = {
+  Warren_Buffett: ['Q47213', 'Warren Buffett', ['Q5'], ['Q43845'], ['Oracle of Omaha']],
+  Michael_Caine: ['Q123', 'Michael Caine', ['Q5'], ['Q33999'], []],
+  'Avengers:_Doomsday': ['Q200', 'Avengers: Doomsday', ['Q11424'], [], ['Avengers 5']],
+  Taylor_Swift: ['Q26876', 'Taylor Swift', ['Q5'], ['Q177220'], ['Tay Tay']],
+  The_Beach_Boys: ['Q300', 'The Beach Boys', ['Q215380'], [], []],
+  Grand_Theft_Auto_VI: ['Q400', 'Grand Theft Auto VI', ['Q7889'], [], ['GTA 6']],
+  Chuck_Schumer: ['Q500', 'Chuck Schumer', ['Q5'], ['Q82955'], []],
+  Haloti_Ngata: ['Q600', 'Haloti Ngata', ['Q5'], ['Q19204627'], []],
+  Slow_Horses: ['Q700', 'Slow Horses', ['Q5398426'], [], []],
+  Cat: ['Q146', 'cat', ['Q16521'], [], []],
+  // An adult performer: an actor by one occupation, but kept out by the other.
+  Some_Performer: ['Q900', 'Some Performer', ['Q5'], ['Q33999', 'Q488111'], []],
+};
+const byQ = Object.fromEntries(Object.entries(ENT).map(([t, [q, l, p31, p106, al]]) => [q, { t, l, p31, p106, al }]));
+const claim = (ids: string[]) => ids.map((id) => ({ mainsnak: { datavalue: { value: { id } } } }));
+
+function fakeWikimedia() {
+  const calls: string[] = [];
+  vi.stubGlobal('fetch', async (input: string | URL) => {
+    const url = String(input);
+    calls.push(url);
+    const ok = (j: unknown) => new Response(JSON.stringify(j), { status: 200 });
+    if (url.includes('/top/')) return ok({ items: [{ articles: TOP.map(([article, views]) => ({ article, views })) }] });
+    if (url.includes('/per-article/')) {
+      const t = decodeURIComponent(url.split('/user/')[1].split('/')[0]);
+      // Flat for Cat (no spike), a jump in the last few days for everything else.
+      return ok({ items: Array.from({ length: 31 }, (_, i) => ({ views: t === 'Cat' ? 1000 : i > 26 ? 50000 : 500 })) });
+    }
+    if (url.includes('en.wikipedia.org/w/api.php')) {
+      const titles = decodeURIComponent(new URL(url).searchParams.get('titles')!).split('|');
+      return ok({ query: { pages: titles.map((title) => { const e = ENT[title.replace(/ /g, '_')]; return e ? { title, pageprops: { wikibase_item: e[0] } } : { title }; }) } });
+    }
+    if (url.includes('wikidata.org')) {
+      const ids = new URL(url).searchParams.get('ids')!.split('|');
+      return ok({ entities: Object.fromEntries(ids.map((q) => { const e = byQ[q]; return [q, { labels: { en: { value: e.l } }, aliases: { en: e.al.map((value) => ({ value })) }, claims: { P31: claim(e.p31), P106: claim(e.p106) } }]; })) });
+    }
+    return new Response('nope', { status: 404 });
+  });
+  return calls;
+}
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+describe('buildEdition', () => {
+  it('builds a filtered edition within the subrequest budget', async () => {
+    const calls = fakeWikimedia();
+    const { edition, calls: n } = await buildEdition(new Date('2026-12-02T00:00:00Z'), 'test');
+    const names = edition.pulse.map((p) => p.n);
+
+    expect(names.join(', ')).not.toMatch(/Main Page|XNXX|Deaths in|Search|Shooting|Some Performer/);
+    expect(edition.top.n).toBe('Warren Buffett');
+    expect(edition.spike.length).toBeGreaterThan(0);
+    expect(edition.spike.some((s) => s.n === 'cat' || s.n === 'Cat')).toBe(false); // flat series: no spike
+    expect(edition.date).toBe('2026-12-02');
+    expect(n).toBe(calls.length);
+    expect(n).toBeLessThanOrEqual(48);
+  });
+});
+
+describe('classify', () => {
+  it('sorts people by occupation and keeps adult performers out', () => {
+    const e = (p31: string[], p106: string[] = []): Entity => ({ aliases: [], p31, p106 });
+    expect(classify(e(['Q5'], ['Q33999']))).toEqual({ cat: 'actor', grim: false });
+    expect(classify(e(['Q5'], ['Q33999', 'Q488111']))).toEqual({ grim: true }); // pornographic film actor
+    expect(classify(e(['Q185529']))).toEqual({ grim: true }); // pornographic film
+    expect(classify(e(['Q11424']))).toEqual({ cat: 'film', grim: false });
+  });
+});

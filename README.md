@@ -26,6 +26,8 @@ One Cloudflare Worker (`scoop`) serves both the API and the web app. Vite builds
 | `scripts/claude-pass.ts` | The nightly job's Claude pass: sorts titles Wikidata couldn't place and adds nicknames for top answers. `scripts/claude-check.ts` is a quick check of it. |
 | `worker/hot.ts` | Judges What's Hot guesses on deep editions (the lists stay on the server) and takes the nightly job's uploads. |
 | `shared/game.ts`, `shared/types.ts` | Scoring and replay (run by the app while you play and by the Worker to score a filed run), and the edition and API types. |
+| `tests/`, `e2e/` | Unit tests (Vitest: scoring, replay, matching, the edition builder) and a browser smoke test (Playwright: a new player files a section on a fresh database). |
+| `.github/workflows/` | `checks.yml` on every pull request, `deploy.yml` on every push to main, `nightly.yml` for the daily edition. |
 | D1 `scoop-db` | `editions` (one JSON per day), `hot_keys` (each What's Hot category's match keys, bucketed by first two letters; pruned after a few days), `players` (unique usernames), `runs` (scored runs). Schema lives in `migrations/`. `plays` is the old anonymous results table, no longer written. |
 | Schedule | GitHub Actions builds and publishes yesterday's edition around 03:30-04:30 UTC. The Worker's cron (06:15 and 09:15 UTC) builds the smaller top-1000 edition only if the day is still missing. |
 
@@ -82,6 +84,15 @@ If the API has no edition yet, the app loads a built-in Dec 2, 2026 sample (`src
 
 ## Deploy
 
+Merging to main deploys the site (`.github/workflows/deploy.yml`): the same checks as a pull request, then any new database migrations, then a fresh build of the Worker and app. It needs two repository secrets:
+
+- `CLOUDFLARE_API_TOKEN`: Cloudflare dashboard > My Profile > API Tokens > Create Token > "Edit Cloudflare Workers" template, add **Account > D1 > Edit**, and limit it to your account.
+- `CLOUDFLARE_ACCOUNT_ID`: on the Workers & Pages overview page.
+
+Without them the deploy job is skipped with a warning. Docs-only and nightly-script changes don't deploy.
+
+First-time setup, or deploying by hand:
+
 ```bash
 npm install
 # 1. Put your email in wrangler.jsonc ("CONTACT"). Wikimedia asks API users for contact info.
@@ -104,7 +115,7 @@ After that the nightly job (below) publishes each day, with the Worker's cron as
 `.github/workflows/nightly.yml` runs `npm run nightly -- --upload --wait 120` at 03:30 UTC:
 
 1. Downloads yesterday's `pageview_complete` dump from Wikimedia (every Wikipedia article's views for the day, about 520 MB, published about 3 hours after midnight UTC; the job waits up to 120 minutes for it, and resumes a broken download).
-2. Maps the 250,000 most-viewed English Wikipedia titles to Wikidata items and sorts them into categories. Titles and items are cached between runs (GitHub Actions cache, `.cache/entities.json.gz`), so only new ones are looked up. An empty cache takes about 45 minutes at Wikimedia's request limits; a normal night is much quicker. Bump `RULES_VERSION` in `scripts/nightly.ts` after changing the category rules in `worker/build.ts`, so every cached item is sorted again (about 15 minutes).
+2. Maps the 250,000 most-viewed English Wikipedia titles to Wikidata items and sorts them into categories. Titles and items are cached between runs (GitHub Actions cache, `.cache/entities.json.gz`), so only new ones are looked up. Titles that haven't been among the candidates for 60 days are forgotten (with items no title points to), so the cache stays about the same size; each item's category is re-checked after 120 to 150 days, spread so it's a slice a night. An empty cache takes about 45 minutes at Wikimedia's request limits; a normal night is much quicker. Bump `RULES_VERSION` in `scripts/nightly.ts` after changing the category rules in `worker/build.ts`, so every cached item is sorted again (about 15 minutes).
 3. **Claude pass** (`scripts/claude-pass.ts`), when the Anthropic variables are set: sends up to 1,500 of the most-read titles Wikidata couldn't place to Claude (Message Batches) for a category, and asks for nicknames ("MJ", "GoT", common misspellings) for each category's top 200. Answers are remembered in the cache, so each item is asked once. Wikidata's category always wins. The job waits up to 45 minutes for the batch; if it isn't done, the results are picked up the next night. A failure here never stops the edition.
 4. Ranks each category, keeps up to 8,000 (broad) or 4,500 (narrow) entries, uploads each category's match keys, then the edition (Pulse, Spike and the day list come from `worker/build.ts`). The run's report goes to the job summary.
 
@@ -128,10 +139,13 @@ The Worker verifies each Google ID token itself (RS256 signature against Google'
 ```bash
 npm run db:local     # create/upgrade the tables in the local D1 (re-run after adding a migration)
 npm run dev          # Vite dev server with HMR; the Worker API and local D1 run inside it
-npm run check        # typecheck app, worker and config
+npm run check        # typecheck the app, the Worker, the scripts and the tests
+npm test             # unit tests (Vitest, tests/)
+npm run test:e2e     # browser smoke test (Playwright, e2e/): builds, serves with an empty local D1, plays in Chrome
 npm run build        # typecheck + production build into dist/
-npx esbuild worker/build.ts --bundle --format=esm --outfile=/tmp/build.mjs && node scripts/test-build.mjs   # offline builder test
 ```
+
+Pull requests run `npm run check`, `npm test` and `npm run test:e2e` (`.github/workflows/checks.yml`); a failed browser test uploads its trace. The browser test uses the installed Google Chrome, so there's no browser download.
 
 The "Reset (testing)" link in the footer, for replaying today, shows in dev, or in production with `?dev` in the URL. In dev, empty ad slots show as dashed placeholders.
 
@@ -142,6 +156,7 @@ The pre-React single-file version is kept in `legacy/index.html` for reference. 
 - **Subrequests:** a build makes about 40 outside requests, under the free plan's 50 per run.
 - **Rate limits:** Wikimedia throttles bursts, so the Worker's builder runs requests one at a time and retries on 429 and 5xx; the nightly job paces itself under Wikimedia's per-minute limits and honours Retry-After. Players never call Wikimedia; they only read the cached edition from D1.
 - **Filtering:** non-article pages, lists, violent events (by title and by Wikidata type) and adult content (by title, and by Wikidata occupation or type, e.g. pornographic film actor) are left out.
+- **Fonts** (Playfair Display, Newsreader, Libre Franklin, Caveat) are served from the site itself (`@fontsource`, imported in `src/main.tsx`): no Google Fonts request, and only the weights in use.
 - **Categories** come from Wikidata ("instance of" and "occupation"). A category needs at least 6 entries that day to appear in What's Hot.
 
 ## Ads
