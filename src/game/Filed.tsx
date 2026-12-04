@@ -2,6 +2,8 @@
 // or the questions (cards with every answer that would have counted), and the scoring legend at the foot.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { usePlayer } from '../lib/player';
 import type { Edition, Mode, RunEntry, RunLog } from '../../shared/types';
 import { HOT_QUESTIONS, REVIEW_MAX_RANK, capFor, hotOptions, hotStart } from '../../shared/game';
 import { statsQuery } from '../lib/api';
@@ -29,6 +31,7 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
   const points = log?.points ?? 0;
   const entries = log?.entries ?? [];
   const { data: stats } = useQuery(statsQuery(edition.date));
+  const player = usePlayer();
   const dist = stats?.modes[mode];
   const avg = dist && dist.players >= 2 && dist.answers > 0 ? dist.points / dist.answers : null;
   const [view, setView] = useState<'chart' | 'questions'>('chart');
@@ -46,6 +49,12 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
         </div>
         <ShareButton text={sectionShareText(mode, log)} label="Share this section" className="ml-auto" />
       </div>
+
+      {!player && !edition.practice && (
+        <p className="m-0 font-sans text-[12px] text-mute">
+          Saved in this browser only. <Link to="/account" className="text-inherit">Create a byline</Link> to keep it and get on Top Bylines.
+        </p>
+      )}
 
       <div className="relative min-h-[300px] flex-1 shrink-0">
         {view === 'chart' ? (

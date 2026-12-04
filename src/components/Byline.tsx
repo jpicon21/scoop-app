@@ -6,6 +6,7 @@ import { Button, Dek } from './ui';
 import { UsernameField, useUsernameCheck } from './UsernameField';
 import { GoogleAccount } from './GoogleAccount';
 import { PinAccount } from './PinAccount';
+import { Join } from './Join';
 
 export function Byline() {
   const player = usePlayer();
@@ -41,7 +42,7 @@ function SettingsForm() {
           </Button>
         </form>
       ) : (
-        <Dek>Pick a username to get started.</Dek>
+        <Join />
       )}
       {player && (
         <div className="mt-5 grid max-w-md gap-2 border-t border-line pt-3">

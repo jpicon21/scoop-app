@@ -1,7 +1,8 @@
-// The game as a new player, against a fresh database with the built-in sample published as the edition
-// (e2e/server.sh): sign up, answer a What's Hot question, leave, read the review, see the run on the
-// leaderboard, open the privacy page. When the edition can't be loaded, a practice paper that says so. And a
-// byline with a PIN, signed into again from a browser that has nothing saved.
+// The game against a fresh database with the built-in sample published as the edition (e2e/server.sh).
+//  - A visitor plays without a byline (asked once whether to make one first), reads the review, then creates
+//    a byline in Account: the run they played is filed to it and they're on the leaderboard.
+//  - When the edition can't be loaded, a practice paper that says so.
+//  - A byline with a PIN, signed into again from a browser that has nothing saved.
 // Any uncaught error on the page fails a test.
 import { expect, test, type Page } from '@playwright/test';
 import sample from '../src/lib/sample-edition.json' with { type: 'json' };
@@ -22,45 +23,63 @@ function watch(page: Page) {
   return errors;
 }
 
-/** Picks a fresh byline (with a PIN, if given) in the first-visit dialog. Returns the byline. */
-async function signUp(page: Page, pin?: string) {
-  const name = `e2e_${Date.now().toString(36)}${test.info().project.name[0]}`;
+const byline = () => `e2e_${Date.now().toString(36)}${test.info().project.name[0]}`;
+
+/** Creates a byline (with a PIN, if given) on the Account page, which must be open. Returns it. */
+async function createByline(page: Page, pin?: string) {
+  const name = byline();
   await page.getByPlaceholder('e.g. front_page_fan').fill(name);
   if (pin) await page.getByLabel('PIN (optional)').fill(pin);
-  await page.getByRole('button', { name: 'Start reading' }).click();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByText('Available.')).toBeVisible();
+  await page.getByRole('button', { name: 'Create byline' }).click();
+  await expect(page.getByRole('button', { name: 'Save username' })).toBeVisible();
   return name;
 }
 
-test('a new player files a section, reads the review and makes the leaderboard', async ({ page }) => {
+test('a visitor plays without a byline, then creates one and makes the leaderboard', async ({ page }) => {
   const errors = watch(page);
+  const posts: number[] = [];
+  page.on('response', (r) => { if (r.url().endsWith('/api/runs') && r.request().method() === 'POST') posts.push(r.status()); });
   await page.goto('/');
-  await signUp(page);
 
-  // Front page before anything is played.
+  // The whole front page, no sign-up first.
   await expect(page.getByText('Welcome to The Daily Scoop.')).toBeVisible();
   await expect(page.getByText('Vol. I, No.')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('practice paper')).toHaveCount(0);
   await expect(page.locator('.ad-slot')).toHaveCount(0); // ads are off until AdSense is set up
 
-  // What's Hot: name the category's #1.
+  // The first "Let's play" asks once about a byline; just play.
   await page.getByRole('button', { name: "Let's play →" }).click();
+  await expect(page.getByRole('heading', { name: 'Save your runs?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Just play' }).click();
+
+  // What's Hot: name the category's #1, then leave: the section is filed with that one answer.
   await expect(page.getByText(HOT_QUESTIONS[cat]).first()).toBeVisible();
   await page.getByLabel('Your answer').fill(top.n);
   await page.getByLabel('Your answer').press('Enter');
   await expect(page.getByText(`${top.n} is #1 in`)).toBeVisible();
-
-  // Leave early: the section is filed with that one answer, and sent to the server.
-  const filed = page.waitForResponse((r) => r.url().endsWith('/api/runs') && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Leave and file this section' }).click();
-  expect((await filed).status()).toBe(201);
 
-  // The review. With nobody else on the board the rank chart waits; once others have filed, it draws.
+  // The review, kept in this browser only: nothing sent yet.
   await expect(page.getByText(/Ranks show once a few more editors have filed\.|Rank of \d+ players/)).toBeVisible();
-  await expect(page.getByText("Today's edition:")).toBeVisible();
+  await expect(page.getByText('Saved in this browser only.')).toBeVisible();
   await page.getByRole('tab', { name: 'questions' }).click();
   await expect(page.getByText(top.n).first()).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('scoop:outbox'))).toBeNull(); // nothing left unsent
+  expect(posts).toEqual([]);
+
+  // Asked only once: the next section starts straight away.
+  await page.getByRole('tab', { name: /Pulse/ }).click();
+  await page.getByRole('button', { name: "Let's play →" }).click();
+  await expect(page.getByRole('heading', { name: 'Save your runs?' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Leave and file this section' }).click();
+
+  // Create a byline: the runs played so far are filed to it.
+  await page.goto('/account');
+  const filed = page.waitForResponse((r) => r.url().endsWith('/api/runs') && r.request().method() === 'POST');
+  await createByline(page);
+  expect((await filed).status()).toBe(201);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('scoop:outbox'))).toBeNull(); // nothing left unsent
 
   await page.goto('/leaderboard');
   await expect(page.getByRole('heading', { name: 'Top Bylines' })).toBeVisible();
@@ -76,22 +95,20 @@ test("when the edition can't be loaded, it's a practice paper", async ({ page })
   const errors = watch(page);
   await page.route('**/api/edition', (r) => r.abort());
   await page.goto('/');
-  await signUp(page);
   await expect(page.getByText("couldn't be loaded, so this is a practice paper")).toBeVisible({ timeout: 20_000 });
   expect(errors).toEqual([]);
 });
 
 test('a byline with a PIN can be signed into from another device', async ({ page }) => {
   const errors = watch(page);
-  await page.goto('/');
-  const name = await signUp(page, '258036');
   await page.goto('/account');
+  const name = await createByline(page, '258036');
   await expect(page.getByText('PIN set.')).toBeVisible();
 
   // Another device: nothing saved in this browser.
   await page.evaluate(() => localStorage.clear());
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Sign in with your byline and PIN' }).click();
+  await page.goto('/account');
+  await page.getByRole('button', { name: 'Already have a byline? Sign in' }).click();
   await page.getByPlaceholder('e.g. front_page_fan').fill(name);
   const pin = page.getByLabel('PIN', { exact: true }), signIn = page.getByRole('button', { name: 'Sign in', exact: true });
   await pin.fill('258037');
@@ -99,9 +116,7 @@ test('a byline with a PIN can be signed into from another device', async ({ page
   await expect(page.getByText("That byline and PIN don't match.")).toBeVisible();
   await pin.fill('258036');
   await signIn.click();
-  await expect(page.getByRole('dialog')).toBeHidden();
 
-  await page.goto('/account');
   await expect(page.getByPlaceholder('e.g. front_page_fan')).toHaveValue(name);
   await expect(page.getByText('PIN set.')).toBeVisible();
   expect(errors).toEqual([]);

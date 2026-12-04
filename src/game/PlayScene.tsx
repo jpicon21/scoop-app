@@ -4,8 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Edition, Mode } from '../../shared/types';
-import { useSubmitRun } from '../lib/api';
-import { getPlayer } from '../lib/player';
+import { useFileRun } from '../lib/api';
 import { answerRun, fileRun, getLive, useScore } from './run';
 import { PageTurnProvider } from './pageTurn';
 import { SceneContext, type SceneCtx } from './Paper';
@@ -23,7 +22,7 @@ export const setHomeSlide = (s: 'out' | 'back' | null) => {
 
 /** Plays the run already started (startRun) for `mode`. */
 export function PlayScene({ edition, mode, onDone }: { edition: Edition; mode: Mode; onDone: () => void }) {
-  const submit = useSubmitRun();
+  const file = useFileRun();
 
   const score = useScore();
   const pageRef = useRef<HTMLElement>(null);
@@ -44,7 +43,7 @@ export function PlayScene({ edition, mode, onDone }: { edition: Edition; mode: M
   /** File the run (home shows its overview), slide this paper off and the front page back in. */
   const finish = () => {
     const b = fileRun(edition);
-    if (b && getPlayer() && !edition.practice) submit.mutate(b);
+    if (b && !edition.practice) file(b);
     scrollTo(0, 0);
     setPhase('leave');
     setHomeSlide('back');

@@ -1,4 +1,4 @@
-// Sign in on this device with a byline and its PIN: from the first-visit dialog, or from Account.
+// Sign in on this device with a byline and its PIN, on the Account page.
 import { useState, type FormEvent } from 'react';
 import { PIN_RE, USERNAME_RE, type PinAuthResponse } from '../../shared/types';
 import { usePinSignIn } from '../lib/api';

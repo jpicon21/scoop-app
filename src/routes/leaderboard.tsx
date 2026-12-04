@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { MODE_IDS, type Board, type GameScore, type LeaderRow, type Mode, type Sort } from '../../shared/types';
@@ -79,6 +79,7 @@ function Leaderboard() {
               <div className="border-t-2 border-ink bg-paper"><Row {...rowProps(me)} /></div>
             )}
             {!me && player && <p className="mt-3 mb-0 font-sans text-xs text-mute">File a section today to get on the board.</p>}
+            {!player && <p className="mt-3 mb-0 font-sans text-xs text-mute"><Link to="/account" className="text-inherit">Create a byline</Link> to get on the board. Anything you've played today comes with you.</p>}
           </div>
         )}
       </div>

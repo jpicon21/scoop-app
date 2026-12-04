@@ -6,7 +6,7 @@ import { MODE_IDS, type Edition, type Mode } from '../../shared/types';
 import { hasSpikes, replay, resolverFromHits } from '../../shared/game';
 import { clearResults, getLogs, getResults, setLog, useLogs, useResults } from '../lib/results';
 import { getPlayer, usePlayer } from '../lib/player';
-import { myRunsQuery, unsentRuns, useSubmitRun } from '../lib/api';
+import { myRunsQuery, unsentRuns, useFileRun, useSubmitRun } from '../lib/api';
 import { SectionTabs } from '../components/SectionTabs';
 import { Footer } from '../components/Footer';
 import { Intro } from './Intro';
@@ -14,6 +14,7 @@ import { Filed } from './Filed';
 import { EditionOverview } from './EditionOverview';
 import { fileRun, getLive, startRun, takeFocus } from './run';
 import { PlayScene, setHomeSlide } from './PlayScene';
+import { PlayWithoutByline, askBeforePlaying } from './PlayWithoutByline';
 
 const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('dev');
 
@@ -22,11 +23,15 @@ export function Game({ edition }: { edition: Edition }) {
   const results = useResults(date);
   const logs = useLogs(date);
   const submit = useSubmitRun();
+  const file = useFileRun();
   const player = usePlayer();
 
   const [playing, setPlaying] = useState<Mode | null>(null);
+  const [asking, setAsking] = useState<Mode | null>(null);
   /** "Let's play": the front page slides away and the section's blank paper slides in. */
-  const play = (m: Mode) => { startRun(edition, m); setHomeSlide('out'); setPlaying(m); };
+  const start = (m: Mode) => { startRun(edition, m); setHomeSlide('out'); setPlaying(m); };
+  /** Without a byline, the first time: offer to create one before playing. */
+  const play = (m: Mode) => (askBeforePlaying(!!getPlayer()) && !edition.practice ? setAsking(m) : start(m));
   useEffect(() => () => setHomeSlide(null), []);
 
   // A run left mid-way (e.g. the page was left while playing) is filed with what it had, and runs that never
@@ -35,7 +40,7 @@ export function Game({ edition }: { edition: Edition }) {
     const p = getPlayer();
     if (getLive()?.date === date) {
       const body = fileRun(edition);
-      if (body && p && !edition.practice) submit.mutate(body);
+      if (body && !edition.practice) file(body);
     }
     if (p && !edition.practice) for (const b of unsentRuns(p.id)) submit.mutate(b);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -84,6 +89,7 @@ export function Game({ edition }: { edition: Edition }) {
       <div className="-mx-[var(--gutter)] border-t border-ink"><SectionTabs current={current} results={results} points={points} onOpen={setCurrent} /></div>
       <section className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-2.5">{body}</section>
       <Footer date={date} onReset={DEV ? () => { clearResults(date); setCurrent('hot'); } : undefined} />
+      {asking && <PlayWithoutByline onPlay={() => { setAsking(null); start(asking); }} onClose={() => setAsking(null)} />}
       {playing && <PlayScene edition={edition} mode={playing} onDone={() => { setCurrent(playing); setPlaying(null); }} />}
     </div>
   );
