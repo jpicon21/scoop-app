@@ -16,6 +16,16 @@ export function EditionOverview({ edition, results, logs }: { edition: Edition; 
   const { data: stats } = useQuery(statsQuery(edition.date));
   const rank = rankCell(stats?.edition, stats?.binSize ?? 20, points).value;
 
+  // Nothing played yet today: a welcome in place of the tally.
+  if (!filed) return (
+    <div className="py-2">
+      <p className="m-0 font-serif text-[17px] leading-tight font-bold">Welcome to The Daily Scoop.</p>
+      <p className="m-0 mt-0.5 font-serif text-[14px] leading-snug text-ink/80">
+        Choose a game and go for the highest score. There are three to choose from below, and a new edition every day.
+      </p>
+    </div>
+  );
+
   return (
     <div className="py-1.5">
       <div className="flex items-center gap-3">
