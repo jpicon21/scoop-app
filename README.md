@@ -178,12 +178,12 @@ The "Reset (testing)" link in the footer, for replaying today, shows in dev, or 
 
 ## Ads
 
-Ads are Google AdSense banners (320×100) on the results screen and the leaderboard, plus on desktop one ad on each side of the paper
-(300×600 on wide screens, 160×600 on narrower ones). Nothing shows while a question is live.
+Ads are Google AdSense banners (320×100) on the results screen and the leaderboard, plus on desktop a tall, narrow banner on each side of the paper
+(160×600, or 120×600 on narrower screens). Nothing shows while a question is live.
 They're off until AdSense is set up:
 
 1. Apply at adsense.google.com with `dailyscoop.app` (AdSense won't approve a `*.workers.dev` address). Done: the publisher id is `ca-pub-3484197262840045`, in `ADSENSE_CLIENT` and in the `google-adsense-account` meta tag in `index.html` (how AdSense checks the site is yours). With no ad unit ids yet, no ads show; `/ads.txt` is already served.
-2. In AdSense, create three display ad units: two fixed 320×100 (results, board) and one responsive for the side rails.
+2. In AdSense, create three display ad units: two fixed 320×100 (results, board) and one for the side rails (160×600 vertical banner, or responsive).
 3. Fill `ADSENSE_CLIENT` (`ca-pub-…`), `ADSENSE_SLOT_RESULTS`, `ADSENSE_SLOT_BOARD` and `ADSENSE_SLOT_RAIL` in `wrangler.jsonc`, then deploy.
    The Worker then serves `/ads.txt` from the publisher id.
 4. In AdSense, Privacy & messaging: turn on the consent message for the EEA, UK and Switzerland. Google's ad script shows it; no code needed.

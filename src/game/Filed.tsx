@@ -41,13 +41,13 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
 
   return (
     <div className="flex flex-1 flex-col gap-2">
-      {/* your score, close under the section tabs, with Share at the top right */}
-      <div className="-mt-1 mb-2 flex items-center justify-between gap-2">
+      {/* your score, close under the section tabs, with Share at the top right (set a little lower, clear of the tabs) */}
+      <div className="-mt-1 mb-2 flex items-start justify-between gap-2">
         <p className="m-0 flex items-baseline gap-2" aria-label={`Your score: ${points} points`}>
           <span className="font-display text-[44px] leading-[.8] font-black text-press tabular-nums">{points}</span>
           <span className="font-sans text-[12px] font-semibold tracking-wider text-press uppercase">pts</span>
         </p>
-        <ShareButton text={sectionShareText(mode, log)} label="Share this section" />
+        <ShareButton text={sectionShareText(mode, log)} label="Share this section" className="mt-2.5" />
       </div>
       <div role="tablist" aria-label="Review" className="flex self-start border border-ink font-sans text-[13px] font-semibold">
         {(['chart', 'questions'] as const).map((v) => (
