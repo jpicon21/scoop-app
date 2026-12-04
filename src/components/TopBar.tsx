@@ -1,18 +1,48 @@
-import { Link } from '@tanstack/react-router';
-import { usePlayer } from '../lib/player';
+// The site menu: a sticky note in the paper's top-left corner, on every screen size.
+// Opens a bigger sticky note with the three places to go.
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from '@tanstack/react-router';
 
-const link = 'text-mute no-underline hover:text-ink [&.active]:font-semibold [&.active]:text-ink';
+const LINKS = [
+  { to: '/', label: "Today's newspaper", exact: true },
+  { to: '/leaderboard', label: 'Leaderboard' },
+  { to: '/account', label: 'Account' },
+] as const;
 
 export function TopBar() {
-  const player = usePlayer();
+  const [open, setOpen] = useState(false);
+  const path = useLocation({ select: (l) => l.pathname });
+  useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
+  }, [open]);
+
   return (
-    <nav aria-label="Site" className="flex items-center justify-between gap-3 pb-2 font-sans text-[13px]">
-      <div className="flex gap-3 md:gap-4">
-        <Link to="/" className={link} activeOptions={{ exact: true }}>Today's paper</Link>
-        <Link to="/leaderboard" className={link}>Leaderboard</Link>
-        <Link to="/history" className={link}>History</Link>
-      </div>
-      <Link to="/settings" className={`${link} truncate`}>{player ? `@${player.username}` : 'Settings'}</Link>
+    <nav aria-label="Site" className="font-sans text-[13px]">
+      <button
+        aria-expanded={open} aria-controls="site-menu" aria-label={open ? 'Close menu' : 'Menu'}
+        onClick={() => setOpen((o) => !o)}
+        className="note-menu absolute top-1.5 left-[var(--gutter)] z-40 cursor-pointer md:top-2.5"
+      >
+        <span aria-hidden className="note-menu-lines" data-open={open} />
+      </button>
+      {open && (
+        <>
+          <button aria-hidden tabIndex={-1} className="fixed inset-0 z-30 cursor-default bg-ink/10" onClick={() => setOpen(false)} />
+          <ul id="site-menu" className="note-panel absolute top-12 left-[var(--gutter)] z-40 m-0 list-none p-0 md:top-14">
+            {LINKS.map((l) => (
+              <li key={l.to}>
+                <Link to={l.to} activeOptions={{ exact: 'exact' in l }} className="block px-4 py-1.5 text-[24px] leading-tight text-[#2b2620] no-underline hover:text-press [&.active]:text-press [&.active]:underline [&.active]:decoration-2">
+                  {l.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </nav>
   );
 }

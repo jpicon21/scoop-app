@@ -1,28 +1,43 @@
 import type { Mode } from '../../shared/types';
+import { deskLadder, rankFor } from '../../shared/game';
 import { MODES } from '../game/modes';
 import type { Results } from '../lib/results';
-import { plural } from '../../shared/format';
 
-export function SectionTabs({ current, playing, results, onOpen }: {
-  current: Mode; playing: Mode | null; results: Results; onOpen: (m: Mode) => void;
+/** The three sections, each with today's desk title and a bar toward running that desk. */
+export function SectionTabs({ current, results, points, onOpen }: {
+  current: Mode; results: Results; points: Record<Mode, number | null>; onOpen: (m: Mode) => void;
 }) {
   return (
-    <nav role="tablist" className="grid grid-cols-3 border-b border-ink">
+    <nav role="tablist" className="grid grid-cols-3 border-b border-ink [&>button:first-child]:pl-[var(--gutter)] [&>button:last-child]:pr-[var(--gutter)]">
       {MODES.map((m) => {
-        const r = results[m.id], live = m.id === playing, done = r != null && !live, sel = m.id === current;
+        const r = results[m.id], done = r != null, sel = m.id === current;
+        const pts = points[m.id] ?? 0, ladder = deskLadder(m.id), title = rankFor(pts, ladder);
+        const top = ladder[0].min, i = ladder.indexOf(title);
         return (
           <button
             key={m.id}
             role="tab"
             aria-selected={sel}
             onClick={() => !sel && onOpen(m.id)}
-            className={`flex min-h-11 cursor-pointer flex-col gap-px border-r border-line px-2 pt-[9px] pb-2.5 text-left last:border-r-0 focus-visible:-outline-offset-3 md:px-3.5 md:py-3 ${sel ? 'bg-paper grain shadow-[inset_0_-3px_0_var(--color-ink)]' : ''}`}
+            className={`flex min-h-11 cursor-pointer flex-col gap-px border-r border-line px-2 pt-1 pb-1.5 text-left last:border-r-0 focus-visible:-outline-offset-3 md:px-3 md:pt-1.5 ${sel ? 'bg-field shadow-[inset_0_-4px_0_var(--color-press)]' : ''}`}
           >
-            <span className="font-sans text-[11px] font-semibold text-press md:text-xs">{m.sec}</span>
-            <span className="font-serif text-base/[1.15] font-bold md:text-[22px]">{m.nm}</span>
-            <span className={`font-sans text-xs md:text-[13px] ${done ? 'font-semibold text-ink' : 'text-mute'}`}>
-              {live ? 'In progress' : done ? plural(r, 'page') : 'Unread'}
+            <span className="font-serif text-[14px]/[1.15] font-extrabold text-ink sm:text-[15px] md:text-lg">{m.nm}</span>
+            {/* desk level: notched bar (one notch per title) filled up to today's points */}
+            <span className="mt-1 flex gap-[2px]" title={`${title.name} · ${pts} pts`} aria-hidden>
+              {ladder.slice().reverse().map((x, k, all) => {
+                const lo = x.min, hi = k < all.length - 1 ? all[k + 1].min : top + 1;
+                const f = Math.max(0, Math.min(1, (pts - lo) / (hi - lo)));
+                return (
+                  <i key={x.name} className="relative h-1 flex-1 overflow-hidden bg-line">
+                    <i className={`absolute inset-y-0 left-0 ${ladder.length - 1 - k === i ? 'bg-press' : 'bg-ink'}`} style={{ width: `${f * 100}%` }} />
+                  </i>
+                );
+              })}
             </span>
+            <span className={`truncate font-sans text-[11px] md:text-xs ${done ? 'font-semibold text-ink' : 'text-mute'}`}>
+              {r == null ? 'Unread' : <>{title.icon} <span className="hidden sm:inline">{title.name}</span><span className="sm:hidden">{title.name.replace(/^(Investigations|Trends|Data) /, '')}</span></>}
+            </span>
+            {done && <span className="font-sans text-[11px] text-mute md:text-xs">{r} right · {pts} pts</span>}
           </button>
         );
       })}

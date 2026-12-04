@@ -1,5 +1,5 @@
 // Today's per-section results on this device, persisted in localStorage and readable from React.
-// `pages` updates live during a run; `log` (questions, answers, points) is written when a run is filed.
+// `pages` (right answers) updates live during a run; `log` (questions, answers, points) is written when a run is filed.
 import { useSyncExternalStore } from 'react';
 import { MODE_IDS, type Mode, type RunLog } from '../../shared/types';
 import { store } from './storage';
@@ -37,7 +37,7 @@ export function setResult(date: string, m: Mode, pages: number) {
 
 export function setLog(date: string, m: Mode, log: RunLog) {
   store.set(logKey(date, m), JSON.stringify(log));
-  store.set(key(date, m), log.streak);
+  store.set(key(date, m), log.right ?? log.streak);
   emit();
 }
 

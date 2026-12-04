@@ -41,7 +41,7 @@ export function UsernameField({ value, onChange, message, ok, autoFocus }: {
         spellCheck={false}
         maxLength={20}
         placeholder="e.g. front_page_fan"
-        className="min-h-[50px] w-full rounded-[2px] border-[1.5px] border-ink bg-field px-3 font-serif text-[17px] text-ink"
+        className="min-h-[42px] w-full rounded-[2px] border-[1.5px] border-ink bg-field px-3 font-serif text-[16px] text-ink"
       />
       <span className={`min-h-5 font-sans text-[13px] ${ok ? 'text-ok' : 'text-mute'}`} aria-live="polite">{message}</span>
     </label>

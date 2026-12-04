@@ -1,6 +1,6 @@
 {
-  "name": "Scoop",
-  "short_name": "Scoop",
+  "name": "The Daily Scoop",
+  "short_name": "Daily Scoop",
   "description": "A daily news game. Keep up with what everyone is reading.",
   "start_url": "/",
   "display": "standalone",

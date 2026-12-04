@@ -43,12 +43,12 @@ export function Onboarding() {
       className="m-auto w-[min(92vw,460px)] border border-ink bg-paper grain p-0 text-ink outline outline-offset-3 outline-ink backdrop:bg-ink/55"
     >
       <form onSubmit={submit} className="grid gap-2 p-5 md:p-7">
-        <Kicker>Welcome to Scoop</Kicker>
+        <Kicker>Welcome to The Daily Scoop</Kicker>
         <div id="onboard-title"><Headline>Pick your byline</Headline></div>
         <Dek>
           {credential
             ? "Google's connected. Pick a username to finish your account."
-            : 'This is the name on the leaderboard. You can change it any time in Settings.'}
+            : "This is your byline on Top Bylines, the day's leaderboard. You can change it any time in Account."}
         </Dek>
         <UsernameField value={name} onChange={(v) => { setName(v); register.reset(); }} autoFocus
           ok={check.ok && !err} message={err ?? check.message} />
