@@ -20,7 +20,8 @@ const { changed, spikes } = await claudePass(cache, {
     tv: [{ q: 't3', n: 'Game of Thrones' }], sport: [{ q: 't4', n: 'LeBron James' }],
   },
   spikes: [
-    { n: 'Super Bowl LX', about: 'American football championship game. Super Bowl LX was an American football game played to determine the champion of the National Football League (NFL) for the 2025 season.' },
+    { n: 'Super Bowl LX', about: 'American football championship game. Super Bowl LX was an American football game played to determine the champion of the National Football League (NFL) for the 2025 season.',
+      news: ['Super Bowl LX halftime show lineup announced', 'Tickets for Super Bowl LX hit record prices'] },
     { n: 'Sabrina Carpenter', about: 'American singer and actress. Sabrina Annlynn Carpenter is an American singer, songwriter, and actress. She first gained recognition starring on the Disney Channel series Girl Meets World.' },
   ],
 }, { today: 1, waitMinutes: 30, log });

@@ -6,6 +6,11 @@ const SUBREQUESTS = 48;
 const SPIKES_WANTED = CAPS.spike;
 /** Spike stories are drawn from this many of the day's top stories, so their ranks spread out. */
 const SPIKE_POOL = 100;
+/**
+ * At most this many spikes come first from what's trending on Google (the nightly job passes those articles in), so
+ * one kind of story (game days trend a lot) can't take the whole section.
+ */
+const TRENDING_SPIKES = 3;
 
 import type { Edition, HotItem, PulseItem, SpikeItem } from '../shared/types';
 import { makeRng } from '../shared/rng';
@@ -155,8 +160,11 @@ async function series(f: Fetcher, title: string, start: Date, end: Date): Promis
 
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)] || 1; };
 
-/** `budget` caps outside requests: the Workers free plan allows 50 per run; the nightly job has no cap. */
-export async function buildEdition(day: Date, ua: string, budget = SUBREQUESTS): Promise<{ edition: Edition; calls: number }> {
+/**
+ * `budget` caps outside requests: the Workers free plan allows 50 per run; the nightly job has no cap. `trending`:
+ * articles trending on Google today (the nightly job), tried first for Spike Watch.
+ */
+export async function buildEdition(day: Date, ua: string, budget = SUBREQUESTS, opts: { trending?: Set<string> } = {}): Promise<{ edition: Edition; calls: number }> {
   const f = new Fetcher(ua);
   const start = addDays(day, -30);
 
@@ -192,17 +200,29 @@ export async function buildEdition(day: Date, ua: string, budget = SUBREQUESTS):
 
   // 4. Spike Watch: stories from the day's top list (players name them and score by how near their
   //    answer ranks), shuffled so their ranks spread out; keep the ones with a clear spike in the month.
-  const cands = makeRng(ymd(day) + 'spikes').shuffle(pool.slice(0, SPIKE_POOL).filter((a) => !info(a.article).grim && q.has(a.article)));
+  //    Stories trending on Google go first (from anywhere on the list), up to TRENDING_SPIKES of them.
+  const usable = (a: Article) => !info(a.article).grim && q.has(a.article);
+  const trending = opts.trending ?? new Set<string>();
+  const rng = makeRng(ymd(day) + 'spikes');
+  const searched = rng.shuffle(pool.filter((a) => trending.has(a.article) && usable(a)));
+  const cands = rng.shuffle(pool.slice(0, SPIKE_POOL).filter(usable));
   const spike: SpikeItem[] = [];
+  const tried = new Set<string>();
   // Each candidate costs one request (two on a retry): keep going until there are enough spikes or the budget is spent.
-  for (const a of cands) {
-    if (spike.length >= SPIKES_WANTED || f.calls + 2 > budget) break;
-    const d = await series(f, a.article, start, day);
-    if (!d || d.length < 25) continue;
-    const peak = Math.max(...d);
-    const base = median(d.slice(0, 10));
-    if (peak / base >= 4) spike.push({ n: display(a.article, info(a.article).e), s: a.article, d, v: a.views });
-  }
+  const tryAll = async (list: Article[], want: number) => {
+    for (const a of list) {
+      if (spike.length >= want || f.calls + 2 > budget) break;
+      if (tried.has(a.article)) continue;
+      tried.add(a.article);
+      const d = await series(f, a.article, start, day);
+      if (!d || d.length < 25) continue;
+      const peak = Math.max(...d);
+      const base = median(d.slice(0, 10));
+      if (peak / base >= 4) spike.push({ n: display(a.article, info(a.article).e), s: a.article, d, v: a.views });
+    }
+  };
+  await tryAll(searched, Math.min(TRENDING_SPIKES, SPIKES_WANTED));
+  await tryAll(cands, SPIKES_WANTED);
 
   const first = pool[0];
   const edition: Edition = {
