@@ -206,18 +206,19 @@ interface KeyRow { icon: React.ReactNode; value: React.ReactNode; text: React.Re
 export type Fold = 'open' | 'closed';
 
 export function KeyTable({ title, rows, wide, big, fold, className = '' }: { title: string; rows: KeyRow[]; wide?: boolean; big?: boolean; fold?: Fold; className?: string }) {
-  const cols = big ? (wide ? 'grid-cols-[20px_64px_minmax(0,1fr)]' : 'grid-cols-[20px_32px_minmax(0,1fr)]') : wide ? 'grid-cols-[16px_46px_minmax(0,1fr)]' : 'grid-cols-[16px_30px_minmax(0,1fr)]';
-  const heading = <h3 className={`m-0 font-sans font-semibold tracking-[.12em] text-mute uppercase ${big ? 'text-[10px]' : 'text-[9px]'}`}>{title}</h3>;
+  // `big`: the intro's legend. Otherwise the review's keys: a size smaller, still roomy (ranges like 220–299 fit their column).
+  const cols = big ? (wide ? 'grid-cols-[20px_64px_minmax(0,1fr)]' : 'grid-cols-[20px_32px_minmax(0,1fr)]') : wide ? 'grid-cols-[18px_62px_minmax(0,1fr)]' : 'grid-cols-[18px_40px_minmax(0,1fr)]';
+  const heading = <h3 className={`m-0 font-sans font-semibold tracking-[.12em] text-mute uppercase ${big ? 'text-[10px]' : 'text-[9.5px]'}`}>{title}</h3>;
   const list = (
     <ul className="m-0 list-none p-0">
       {rows.map((r, i) => (
-        <li key={i} className={`grid items-baseline gap-x-4 border-b border-line last:border-b-0 ${big ? 'py-1' : 'py-0.5'} ${cols} ${r.on ? 'font-semibold text-press' : ''}`}>
+        <li key={i} className={`grid items-baseline gap-x-4 border-b border-line last:border-b-0 ${big ? 'py-1' : 'py-[3px]'} ${cols} ${r.on ? 'font-semibold text-press' : ''}`}>
           <span>{r.icon}</span><b className="tabular-nums">{r.value}</b><span>{r.text}{r.on && ' · you'}</span>
         </li>
       ))}
     </ul>
   );
-  const font = `font-sans text-ink ${big ? 'text-[14px]' : 'text-[10px]'} ${className}`;
+  const font = `font-sans text-ink ${big ? 'text-[14px]' : 'text-[13px]'} ${className}`;
   if (!fold) return <div className={font}><div className="mb-0.5">{heading}</div>{list}</div>;
   // A folding key: the title row opens and closes it (the chevron turns when it's open).
   return (
