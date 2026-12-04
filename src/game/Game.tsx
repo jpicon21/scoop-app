@@ -15,6 +15,7 @@ import { EditionOverview } from './EditionOverview';
 import { fileRun, getLive, startRun, takeFocus } from './run';
 import { PlayScene, setHomeSlide } from './PlayScene';
 import { PlayWithoutByline, askBeforePlaying } from './PlayWithoutByline';
+import { AdSlot, SMALL_BANNER } from '../components/AdSlot';
 
 const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('dev');
 
@@ -78,6 +79,9 @@ export function Game({ edition }: { edition: Edition }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {/* An ad right under the masthead: always on screen without scrolling to it, and out of the way of the section.
+          Off while a section is played (the play screen would cover it). */}
+      {!playing && <AdSlot placement="front" size={SMALL_BANNER} className="shrink-0 pt-1.5 pb-1" />}
       {/* Edge to edge like the masthead; everything under it sits inside the page's gutter. */}
       {edition.practice && (
         <p role="status" className="m-0 mt-1.5 border border-press px-2 py-1 font-sans text-[12px] leading-snug text-press">

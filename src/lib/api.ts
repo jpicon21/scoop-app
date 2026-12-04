@@ -52,7 +52,7 @@ export const usernameAvailableQuery = (u: string) =>
     staleTime: 10_000,
   });
 
-export type AdPlacement = 'results' | 'board' | 'rail';
+export type AdPlacement = 'front' | 'board' | 'rail';
 export interface SiteConfig {
   googleClientId: string | null;
   /** Byline + PIN sign-in is on (the Worker has PIN_PEPPER). */

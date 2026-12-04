@@ -11,7 +11,7 @@ export interface Env {
   GOOGLE_CLIENT_ID?: string; // OAuth web client ID; empty = Google sign-in off
   PIN_PEPPER?: string;       // secret: the key PINs are hashed with (worker/pin.ts); unset = PIN sign-in off. Never change it.
   ADSENSE_CLIENT?: string;       // AdSense publisher id, "ca-pub-…"; empty = no ads, no ads.txt
-  ADSENSE_SLOT_RESULTS?: string; // ad unit id for the results screen
+  ADSENSE_SLOT_FRONT?: string;   // ad unit id for the front page (under the masthead)
   ADSENSE_SLOT_BOARD?: string;   // ad unit id for the leaderboard
   ADSENSE_SLOT_RAIL?: string;    // ad unit id for the desktop side rails (left and right)
   GOOGLE_JWKS_URL?: string;  // test hook only (local .dev.vars); defaults to Google's real signing keys

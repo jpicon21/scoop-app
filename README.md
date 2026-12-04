@@ -80,7 +80,7 @@ Each section opens on its intro (`src/game/Intro.tsx`): two or three lines of ru
 
 Sections: **What's Hot 8, Spike Watch 8, Pulse 12** questions, 28 in all (Spike is shorter on a day with fewer clear spikes; the builder checks top stories until it has 8 or reaches the 50-subrequest free-plan limit). A run ends `clear` (all right), `miss` (all answered, some wrong) or `quit` (left early). Getting every question right in all three sections on the same day adds the **🗞️ Front Page bonus (+150)**; it shows on the all-sections leaderboard and in History. Runs store both `streak` (Pulse's longest; 0 elsewhere) and `correct` (total right; migration `0004`).
 
-A filed section's review (`src/game/Filed.tsx`) opens with your score for the section in red, then two tabs. **Chart**: where today's players landed, as a curve with you marked and your rank as "Top N%" (from `GET /api/stats/:date`; it shows once at least 2 players have filed), over a trend chart of your points per question. **Questions**: a card per question with your answer and every answer that would have counted, each with why it's worth what it is (What's Hot: the category's answers with their rank and value; Pulse: Higher/Lower with the real counts; Spike: the real story and your answer with their ranks). Under both, the section's **Levels** (its desk titles with their point ranges, yours in red) and **Scoring** keys (`LevelKey` and `ScoringKey`, both built on `KeyTable` in `src/components/Overview.tsx`), and a share button. Both keys fold under their titles (`fold`: Levels starts open, Scoring closed), and the chart or question list grows into the room they leave. Above the section tabs, the day's tally (points, right answers, rank, sections played); before anything is played, a welcome.
+A filed section's review (`src/game/Filed.tsx`) opens with your score for the section in red (its share button at the right), then two tabs. **Chart**: where today's players landed, as a curve with you marked and your rank as "Top N%" (from `GET /api/stats/:date`; it shows once at least 2 players have filed), over a trend chart of your points per question. **Questions**: a card per question with your answer and every answer that would have counted, each with why it's worth what it is (What's Hot: the category's answers with their rank and value; Pulse: Higher/Lower with the real counts; Spike: the real story and your answer with their ranks). Under both, the section's **Levels** (its desk titles with their point ranges, yours in red) and **Scoring** keys (`LevelKey` and `ScoringKey`, both built on `KeyTable` in `src/components/Overview.tsx`). Both keys fold under their titles (`fold`: Levels starts open, Scoring closed), and the chart or question list grows into the room they leave. Above the section tabs, the day's tally (points, right answers, rank, sections played); before anything is played, a welcome.
 
 **Newsroom titles.** A day's edition total earns a title on a fixed ladder of shares of the max possible (`EDITION_PAR` = 1,250, a fixed yardstick for a very good day; the theoretical best is 602 + 402 + 402 + 150 = 1,556), rounded to 50: ☕ Intern 0, ✏️ Stringer 150, 🎙️ Reporter 300, 🌍 Correspondent 500, 📝 Columnist 700, 🖋️ Editor 900, 👑 Editor-in-Chief 1,050.
 
@@ -180,13 +180,13 @@ The "Reset (testing)" link in the footer, for replaying today, shows in dev, or 
 
 ## Ads
 
-Ads are Google AdSense banners (320×100) on the results screen and the leaderboard, plus on desktop a tall, narrow banner on each side of the paper
-(160×600, or 120×600 on narrower screens). Nothing shows while a question is live.
+Ads are Google AdSense banners: a 320×50 on the front page right under the masthead (above the edition bar or welcome, so it's always on screen without scrolling to it, and takes little room), a 320×100 under the leaderboard, plus on desktop a tall, narrow banner on each side of the paper
+(160×600, or 120×600 on narrower screens). Nothing shows while a question is live: the front page's banner is taken off while a section is played (the play screen would cover it), and comes back with a fresh ad after.
 They're off until AdSense is set up:
 
 1. Apply at adsense.google.com with `dailyscoop.app` (AdSense won't approve a `*.workers.dev` address). Done: the publisher id is `ca-pub-3484197262840045`, in `ADSENSE_CLIENT` and in the `google-adsense-account` meta tag in `index.html` (how AdSense checks the site is yours). With no ad unit ids yet, no ads show; `/ads.txt` is already served.
-2. In AdSense, create three display ad units: two fixed 320×100 (results, board) and one for the side rails (160×600 vertical banner, or responsive).
-3. Fill `ADSENSE_CLIENT` (`ca-pub-…`), `ADSENSE_SLOT_RESULTS`, `ADSENSE_SLOT_BOARD` and `ADSENSE_SLOT_RAIL` in `wrangler.jsonc`, then deploy.
+2. In AdSense, create three display ad units: a fixed 320×50 (front), a fixed 320×100 (board) and one for the side rails (160×600 vertical banner, or responsive).
+3. Fill `ADSENSE_CLIENT` (`ca-pub-…`), `ADSENSE_SLOT_FRONT`, `ADSENSE_SLOT_BOARD` and `ADSENSE_SLOT_RAIL` in `wrangler.jsonc`, then deploy.
    The Worker then serves `/ads.txt` from the publisher id.
 4. In AdSense, Privacy & messaging: turn on the consent message for the EEA, UK and Switzerland. Google's ad script shows it; no code needed.
 
