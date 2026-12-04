@@ -65,6 +65,8 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   // The review, kept in this browser only: nothing sent yet.
   await expect(page.getByText(/Ranks show once a few more editors have filed\.|Rank of \d+ players/)).toBeVisible();
   await expect(page.getByText('Saved in this browser only.')).toBeVisible();
+  await expect(page.getByLabel(/^Your score: \d+ points$/)).toBeVisible(); // the score, in red over the tabs
+  await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible(); // the desk titles and their ranges
   await page.getByRole('tab', { name: 'questions' }).click();
   await expect(page.getByText(top.n).first()).toBeVisible();
   expect(posts).toEqual([]);

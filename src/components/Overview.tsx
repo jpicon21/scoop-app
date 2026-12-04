@@ -4,7 +4,7 @@
 //     a tier-shaded marker, a dashed trend line through the run, and today's average as a dotted reference.
 //     For the whole edition the three sections sit side by side as shaded "seasons".
 import { MODE_IDS, type Distribution, type Mode, type RunEntry } from '../../shared/types';
-import { PERFECT_BONUS, PERFECT_SECTION, TIERS, hasStreak, maxPoints, tierFor, tierRule, tiersFor, type Tier } from '../../shared/game';
+import { PERFECT_BONUS, PERFECT_SECTION, TIERS, deskLadder, hasStreak, maxPoints, rankFor, rankRange, tierFor, tierRule, tiersFor, type Tier } from '../../shared/game';
 import { fmt } from '../../shared/format';
 import { useSize } from './useSize';
 
@@ -194,24 +194,42 @@ export function TrendChart({ segments, avg, className = 'h-[200px] md:h-[240px]'
 }
 
 /** The scoring rubric as a small key: icon, points, and what earns it. */
-export function ScoringKey({ mode, className = '' }: { mode: Mode; className?: string }) {
-  const rows: [React.ReactNode, React.ReactNode, string][] = [
-    ...tiersFor(mode).map((t): [React.ReactNode, React.ReactNode, string] => [t.icon, t.min, tierRule(mode, t)]),
-    ['❌', 0, hasStreak(mode) ? 'Miss (resets your streak)' : 'Miss'],
-    ['⭐', `+${PERFECT_SECTION}`, 'Perfect section'],
-    ['🗞️', `+${PERFECT_BONUS}`, 'Every question right today'],
-  ];
+/** One row of a key: an icon, a number, what it means; `on` marks yours. */
+interface KeyRow { icon: React.ReactNode; value: React.ReactNode; text: React.ReactNode; on?: boolean }
+
+/** A small titled key under a section's review (Levels, Scoring): icon, number, meaning, one per line. */
+export function KeyTable({ title, rows, wide, className = '' }: { title: string; rows: KeyRow[]; wide?: boolean; className?: string }) {
   return (
     <div className={`font-sans text-[10px] text-ink ${className}`}>
-      <h3 className="m-0 mb-0.5 font-sans text-[9px] font-semibold tracking-[.12em] text-mute uppercase">Scoring</h3>
+      <h3 className="m-0 mb-0.5 font-sans text-[9px] font-semibold tracking-[.12em] text-mute uppercase">{title}</h3>
       <ul className="m-0 list-none p-0">
-        {rows.map(([icon, pts, rule]) => (
-          <li key={rule} className="grid grid-cols-[17px_28px_minmax(0,1fr)] items-baseline border-b border-line py-px last:border-b-0">
-            <span>{icon}</span><b className="tabular-nums">{pts}</b><span>{rule}</span>
+        {rows.map((r, i) => (
+          <li key={i} className={`grid items-baseline border-b border-line py-px last:border-b-0 ${wide ? 'grid-cols-[17px_52px_minmax(0,1fr)]' : 'grid-cols-[17px_28px_minmax(0,1fr)]'} ${r.on ? 'font-semibold text-press' : ''}`}>
+            <span>{r.icon}</span><b className="tabular-nums">{r.value}</b><span>{r.text}{r.on && ' · you'}</span>
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+
+/** The section's desk titles and the points each takes, yours marked. */
+export function LevelKey({ mode, points, className = '' }: { mode: Mode; points: number; className?: string }) {
+  const ladder = deskLadder(mode), mine = rankFor(points, ladder);
+  return (
+    <KeyTable title="Levels" wide className={className}
+      rows={ladder.slice().reverse().map((r) => ({ icon: r.icon, value: rankRange(r, ladder), text: r.name, on: r === mine }))} />
+  );
+}
+
+export function ScoringKey({ mode, className = '' }: { mode: Mode; className?: string }) {
+  return (
+    <KeyTable title="Scoring" className={className} rows={[
+      ...tiersFor(mode).map((t) => ({ icon: t.icon, value: t.min, text: tierRule(mode, t) })),
+      { icon: '❌', value: 0, text: hasStreak(mode) ? 'Miss (resets your streak)' : 'Miss' },
+      { icon: '⭐', value: `+${PERFECT_SECTION}`, text: 'Perfect section' },
+      { icon: '🗞️', value: `+${PERFECT_BONUS}`, text: 'Every question right today' },
+    ]} />
   );
 }
 

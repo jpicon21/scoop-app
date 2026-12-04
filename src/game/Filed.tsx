@@ -1,5 +1,6 @@
-// A filed section, above the fold: either your rank among today's players over the points chart,
-// or the questions (cards with every answer that would have counted), and the scoring legend at the foot.
+// A filed section, above the fold: your score in red, then either your rank among today's players over the
+// points chart, or the questions (cards with every answer that would have counted); at the foot, the
+// section's levels (desk titles and their point ranges) and the scoring legend.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -8,7 +9,7 @@ import type { Edition, Mode, RunEntry, RunLog } from '../../shared/types';
 import { HOT_QUESTIONS, REVIEW_MAX_RANK, capFor, hotOptions, hotStart } from '../../shared/game';
 import { statsQuery } from '../lib/api';
 import { ShareButton } from '../components/ShareCard';
-import { QuestionCard, RankChart, ScoringKey, TrendChart } from '../components/Overview';
+import { LevelKey, QuestionCard, RankChart, ScoringKey, TrendChart } from '../components/Overview';
 import { sectionShareText } from '../lib/share';
 import { AdSlot } from '../components/AdSlot';
 
@@ -40,6 +41,10 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
 
   return (
     <div className="flex flex-1 flex-col gap-2">
+      <p className="m-0 flex items-baseline gap-2" aria-label={`Your score: ${points} points`}>
+        <span className="font-display text-[44px] leading-none font-black text-press tabular-nums">{points}</span>
+        <span className="font-sans text-[12px] font-semibold tracking-wider text-press uppercase">pts</span>
+      </p>
       <div className="flex items-center gap-2">
         <div role="tablist" aria-label="Review" className="flex border border-ink font-sans text-[13px] font-semibold">
           {(['chart', 'questions'] as const).map((v) => (
@@ -76,8 +81,9 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
         )}
       </div>
 
-      {/* the scoring legend under the charts (the page scrolls to it) */}
-      <ScoringKey mode={mode} className="mt-2 shrink-0" />
+      {/* the levels and the scoring legend under the charts (the page scrolls to them) */}
+      <LevelKey mode={mode} points={points} className="mt-2 shrink-0" />
+      <ScoringKey mode={mode} className="mt-1 shrink-0" />
       <AdSlot placement="results" className="mt-2 mb-1 shrink-0" />
     </div>
   );
