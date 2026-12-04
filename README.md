@@ -135,3 +135,16 @@ The pre-React single-file version is kept in `legacy/index.html` for reference. 
 - **Rate limits:** Wikimedia throttles bursts, so the builder runs requests one at a time and retries once on 429. Players never call Wikimedia; they only read the cached edition from D1.
 - **Filtering:** adult pages, non-article pages, lists, and violent events (by title and by Wikidata type) are left out.
 - **Categories** come from Wikidata ("instance of" and "occupation"). A category needs at least 6 entries that day to appear in What's Hot.
+
+## Ads
+
+Ads are Google AdSense banners (320×100) on the results screen and the leaderboard; nothing shows while a question is live.
+They're off until AdSense is set up:
+
+1. Put the site on its own domain (AdSense won't approve `*.workers.dev`) and apply at adsense.google.com.
+2. In AdSense, create two display ad units (fixed size 320×100), one per placement.
+3. Fill `ADSENSE_CLIENT` (`ca-pub-…`), `ADSENSE_SLOT_RESULTS` and `ADSENSE_SLOT_BOARD` in `wrangler.jsonc`, then deploy.
+   The Worker then serves `/ads.txt` from the publisher id.
+4. In AdSense, Privacy & messaging: turn on the consent message for the EEA, UK and Switzerland. Google's ad script shows it; no code needed.
+
+The privacy policy is at `/privacy` (linked from the page footer and Account).

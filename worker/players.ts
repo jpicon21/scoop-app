@@ -39,7 +39,11 @@ async function google(env: Env, credential: unknown) {
 
 /* ---------------------------------------------------------------- routes */
 
-export const config = (env: Env) => json({ googleClientId: env.GOOGLE_CLIENT_ID || null });
+export const config = (env: Env) => json({
+  googleClientId: env.GOOGLE_CLIENT_ID || null,
+  ads: env.ADSENSE_CLIENT ? { client: env.ADSENSE_CLIENT, slots: { results: env.ADSENSE_SLOT_RESULTS || null, board: env.ADSENSE_SLOT_BOARD || null } } : null,
+  contact: env.CONTACT?.includes('@') ? env.CONTACT : null,
+});
 
 export async function available(url: URL, env: Env) {
   const u = url.searchParams.get('u') || '';

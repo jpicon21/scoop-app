@@ -4,6 +4,9 @@ export interface Env {
   CONTACT: string;       // contact email for the Wikimedia User-Agent
   ADMIN_TOKEN?: string;  // secret: wrangler secret put ADMIN_TOKEN
   GOOGLE_CLIENT_ID?: string; // OAuth web client ID; empty = Google sign-in off
+  ADSENSE_CLIENT?: string;       // AdSense publisher id, "ca-pub-…"; empty = no ads, no ads.txt
+  ADSENSE_SLOT_RESULTS?: string; // ad unit id for the results screen
+  ADSENSE_SLOT_BOARD?: string;   // ad unit id for the leaderboard
   GOOGLE_JWKS_URL?: string;  // test hook only (local .dev.vars); defaults to Google's real signing keys
 }
 

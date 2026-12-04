@@ -1,4 +1,4 @@
-import { createRootRouteWithContext, Outlet } from '@tanstack/react-router';
+import { createRootRouteWithContext, Outlet, useRouterState } from '@tanstack/react-router';
 import type { QueryClient } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
@@ -11,6 +11,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function Root() {
+  // The privacy policy is readable without signing up (ad reviewers and visitors land on it directly).
+  const path = useRouterState({ select: (s) => s.location.pathname });
   return (
     <>
       <DeskDecor />
@@ -24,7 +26,7 @@ function Root() {
           </div>
         </div>
       </main>
-      <Onboarding />
+      {path !== '/privacy' && <Onboarding />}
       {import.meta.env.DEV && (
         <>
           <ReactQueryDevtools buttonPosition="bottom-left" />

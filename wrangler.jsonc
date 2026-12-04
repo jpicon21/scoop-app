@@ -7,7 +7,7 @@
   "assets": {
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/ads.txt"]
   },
   "d1_databases": [
     { "binding": "DB", "database_name": "scoop-db", "database_id": "ddf6a822-e527-4fd3-a2d4-60021eff4f2e", "migrations_dir": "migrations" }
@@ -17,6 +17,7 @@
   "triggers": { "crons": ["15 6 * * *", "15 9 * * *"] },
   // GOOGLE_CLIENT_ID: OAuth "Web application" client ID from Google Cloud Console (public, not a secret).
   // Leave empty to hide Google sign-in.
-  "vars": { "CONTACT": "jpicon21@gmail.com", "GOOGLE_CLIENT_ID": "" },
+  // ADSENSE_CLIENT ("ca-pub-…") and the two ad unit ids from AdSense. Leave empty for no ads (and no /ads.txt).
+  "vars": { "CONTACT": "jpicon21@gmail.com", "GOOGLE_CLIENT_ID": "", "ADSENSE_CLIENT": "", "ADSENSE_SLOT_RESULTS": "", "ADSENSE_SLOT_BOARD": "" },
   "observability": { "enabled": true }
 }

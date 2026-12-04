@@ -41,6 +41,12 @@ export default {
     }
 
     if (p === '/api/config') return config(env);
+    // Ad networks check this file to confirm who may sell ads on the site.
+    if (p === '/ads.txt') {
+      const pub = env.ADSENSE_CLIENT?.replace(/^ca-/, '');
+      if (!pub) return new Response('Not found', { status: 404 });
+      return new Response(`google.com, ${pub}, DIRECT, f08c47fec0942fa0\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    }
     if (p === '/api/players' && req.method === 'POST') return register(req, env);
     if (p === '/api/players/available') return available(url, env);
     if (p === '/api/auth/google' && req.method === 'POST') return googleAuth(req, env);
