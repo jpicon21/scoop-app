@@ -12,8 +12,9 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "scoop-db", "database_id": "ddf6a822-e527-4fd3-a2d4-60021eff4f2e", "migrations_dir": "migrations" }
   ],
-  // 05:15 UTC builds yesterday's edition (12:15am ET). 08:15 UTC retries only if it's missing.
-  "triggers": { "crons": ["15 5 * * *", "15 8 * * *"] },
+  // The nightly job (.github/workflows/nightly.yml) publishes yesterday's edition around 03:30-04:30 UTC.
+  // These are fallbacks: each builds the smaller edition only if the day is still missing.
+  "triggers": { "crons": ["15 6 * * *", "15 9 * * *"] },
   // GOOGLE_CLIENT_ID: OAuth "Web application" client ID from Google Cloud Console (public, not a secret).
   // Leave empty to hide Google sign-in.
   "vars": { "CONTACT": "REPLACE_WITH_YOUR_EMAIL", "GOOGLE_CLIENT_ID": "" },

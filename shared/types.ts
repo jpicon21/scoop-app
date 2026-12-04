@@ -2,7 +2,8 @@
 
 export interface HotItem { n: string; v: number; a?: string[] }
 export interface PulseItem { n: string; s: string; v: number; t: string }
-export interface SpikeItem { n: string; s: string; d: number[] }
+/** A spike story: `d` is a month of daily views; `v` its views on the edition's day (older editions: the last of `d`). */
+export interface SpikeItem { n: string; s: string; d: number[]; v?: number }
 export interface Edition {
   date: string;            // the day the views are from (UTC), YYYY-MM-DD
   spikeStart: string;      // first day of each spike series
@@ -10,23 +11,45 @@ export interface Edition {
   hot: Record<string, HotItem[]>;
   pulse: PulseItem[];
   spike: SpikeItem[];
+  /**
+   * What's Hot from the full day of Wikipedia views (the nightly job): per category, how many entries the
+   * list has and its top few. The full lists stay on the server, which judges every guess. Without it,
+   * What's Hot plays from `hot`, which ships whole.
+   */
+  deep?: Record<string, DeepList>;
 }
+export interface DeepList { size: number; top: HotItem[] }
+/** A What's Hot guess the server found on a category's list: `exact` false = a near miss (a typo). */
+export interface HotMatch { n: string; v: number; rank: number; exact: boolean }
+/** One bucket of a category's match keys, as stored: [key, rank, name, views], best rank first. */
+export type HotKey = [string, number, string, number];
 
-export const MODE_IDS = ['hot', 'pulse', 'spike'] as const;
+export const MODE_IDS = ['hot', 'spike', 'pulse'] as const;
 export type Mode = (typeof MODE_IDS)[number];
 
 /** How a run ended. "quit" = the player left mid-run. */
+/** How a run finished: 'clear' every question right, 'miss' all answered with some wrong, 'quit' left early. 'timeout' is legacy. */
 export type RunEnd = 'miss' | 'timeout' | 'clear' | 'quit';
-/** One question in a run, already worded for sharing. */
-export interface RunEntry { q: string; a: string; ok: boolean; pts: number }
-export interface RunLog { mode: Mode; streak: number; points: number; end: RunEnd; entries: RunEntry[] }
+/** One choice shown when reviewing a question: what you could have answered. */
+export interface RunOption { n: string; note?: string; pts?: number; right?: boolean; picked?: boolean }
+/**
+ * One answered question. `value` is what the question was worth and `why` the reason ("#6 on today's
+ * list", "#8 vs #1 today", "7 in a row"); `run` is how many right in a row it made (0 on a miss).
+ * `pts` = value when right, 0 when wrong.
+ */
+export interface RunEntry { q: string; a: string; ok: boolean; pts: number; value?: number; why?: string; run?: number; note?: string; opts?: RunOption[] }
+/**
+ * `streak` is Pulse's longest run of right guesses in a row (0 in What's Hot and Spike, which have no streaks);
+ * `right` is how many were right in all. `points` is every question's points plus `bonus` (the perfect-section bonus).
+ */
+export interface RunLog { mode: Mode; streak: number; right: number; points: number; bonus?: number; end: RunEnd; entries: RunEntry[] }
 
 /**
  * What the app submits: the raw answers, in order. The Worker replays them against the
  * stored edition to get the streak and points, so a client can't just claim a score.
- * hot: typed answers. pulse: "up" | "down". spike: the picked topic's slug.
+ * One answer per question. hot: typed answers ("" when time ran out). pulse: "up" | "down". spike: the picked topic's slug.
  */
-export interface RunBody { date: string; mode: Mode; answers: string[]; end: RunEnd }
+export interface RunBody { date: string; mode: Mode; answers: string[] }
 
 export const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
 export const USERNAME_RULE = '3 to 20 letters, numbers or underscores.';
@@ -40,8 +63,8 @@ export type GoogleAuthResponse =
   | { status: 'needs-username' };                                      // new Google account: pick a username to finish
 
 /** One of my runs, with raw answers so the app can rebuild its share log on another device. */
-export interface MyRun { date: string; mode: Mode; streak: number; points: number; ended: RunEnd; answers: string[] }
-export interface HistoryDay { date: string; runs: Partial<Record<Mode, { streak: number; points: number }>>; points: number; pages: number }
+export interface MyRun { date: string; mode: Mode; streak: number; correct: number; points: number; ended: RunEnd; answers: string[]; /** What's Hot on a deep edition: the server's match for each answer. */ hits?: (HotMatch | null)[] | null }
+export interface HistoryDay { date: string; runs: Partial<Record<Mode, { streak: number; correct?: number; points: number; ended: RunEnd }>>; points: number; pages: number; bonus: number }
 export interface HistoryResponse {
   days: HistoryDay[];
   /** Daily streak = consecutive editions with at least one section played. */
@@ -49,14 +72,18 @@ export interface HistoryResponse {
   totals: { points: number; days: number; bestStreak: number };
 }
 
-export type Scope = 'day' | 'all';
 /** "edition" = all three sections together. */
 export type Board = Mode | 'edition';
 export type Sort = 'points' | 'streak';
-export interface LeaderRow { rank: number; username: string; points: number; streak: number; days: number; runs: number }
+/** One section's run on the day's board, with its rank among that section's players. */
+export interface GameScore { points: number; right: number; streak: number; rank: number; players: number }
+/** A player on the day's board: totals for the board, plus each section they played. */
+export interface LeaderRow { rank: number; username: string; points: number; streak: number; right: number; games: Partial<Record<Mode, GameScore>> }
 export interface LeaderboardResponse {
-  scope: Scope; date: string | null; board: Board; sort: Sort;
+  date: string | null; board: Board; sort: Sort;
   players: number; rows: LeaderRow[]; me: LeaderRow | null;
 }
 
-export interface StatsResponse { date: string; results: { mode: Mode; pages: number; players: number }[] }
+/** Today's score distributions: `bins[i]` = players who scored [i*binSize, (i+1)*binSize) points. */
+export interface Distribution { players: number; bins: number[]; /** sum of everyone's points */ points: number; /** sum of everyone's right answers */ answers: number }
+export interface StatsResponse { date: string; binSize: number; modes: Partial<Record<Mode, Distribution>>; edition: Distribution }
