@@ -7,6 +7,7 @@ export interface Env {
   ADSENSE_CLIENT?: string;       // AdSense publisher id, "ca-pub-…"; empty = no ads, no ads.txt
   ADSENSE_SLOT_RESULTS?: string; // ad unit id for the results screen
   ADSENSE_SLOT_BOARD?: string;   // ad unit id for the leaderboard
+  ADSENSE_SLOT_RAIL?: string;    // ad unit id for the desktop side rails (left and right)
   GOOGLE_JWKS_URL?: string;  // test hook only (local .dev.vars); defaults to Google's real signing keys
 }
 

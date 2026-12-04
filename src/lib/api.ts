@@ -45,7 +45,7 @@ export const usernameAvailableQuery = (u: string) =>
     staleTime: 10_000,
   });
 
-export type AdPlacement = 'results' | 'board';
+export type AdPlacement = 'results' | 'board' | 'rail';
 export interface SiteConfig {
   googleClientId: string | null;
   /** AdSense, when the Worker has it set up. */

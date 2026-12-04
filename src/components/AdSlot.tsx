@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { configQuery, type AdPlacement } from '../lib/api';
 
 /** Large mobile banner: fits the 440px paper, and the box is the same size before and after the ad loads. */
-const W = 320, H = 100;
+const BANNER = { w: 320, h: 100 };
 
 declare global { interface Window { adsbygoogle?: unknown[] } }
 
@@ -22,7 +22,8 @@ function loadScript(client: string) {
   document.head.appendChild(s);
 }
 
-export function AdSlot({ placement, className = '' }: { placement: AdPlacement; className?: string }) {
+export function AdSlot({ placement, size = BANNER, className = '' }: { placement: AdPlacement; size?: { w: number; h: number }; className?: string }) {
+  const { w: W, h: H } = size;
   const { data } = useQuery(configQuery);
   const client = data?.ads?.client, slot = data?.ads?.slots[placement];
   const box = useRef<HTMLDivElement>(null);
