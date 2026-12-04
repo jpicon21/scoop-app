@@ -94,7 +94,8 @@ export function PulseGame({ edition, answered, points, inRow, answer, next }: Ru
   );
 }
 
-function Card({ item, second, children }: { item: PulseItem; second?: boolean; children: React.ReactNode }) {
+/** One topic: its category, its name (a link to its article), then whatever goes under it. */
+export function Card({ item, second, children }: { item: PulseItem; second?: boolean; children: React.ReactNode }) {
   return (
     <div className={`grid gap-1.5 py-3 md:content-start md:pt-4 md:pr-5 md:pb-1 ${second ? 'border-t border-line md:border-t-0 md:border-l md:border-ink md:pl-5' : ''}`}>
       <span className="font-sans text-[11px] font-semibold text-press">{item.t}</span>
@@ -106,14 +107,14 @@ function Card({ item, second, children }: { item: PulseItem; second?: boolean; c
   );
 }
 
-const Num = ({ value, label, className = '' }: { value: string; label: string; className?: string }) => (
+export const Num = ({ value, label, className = '' }: { value: string; label: string; className?: string }) => (
   <div className="flex flex-wrap items-baseline gap-2">
     <span className={`font-display text-[clamp(24px,6vw,32px)] leading-none font-black whitespace-nowrap ${className}`}>{value}</span>
     <span className="font-sans text-[13px] text-mute">{label}</span>
   </div>
 );
 
-const Bar = ({ pct, tone }: { pct: number; tone: string }) => (
+export const Bar = ({ pct, tone }: { pct: number; tone: string }) => (
   <div className="h-[5px] overflow-hidden bg-line">
     <i className={`block h-full transition-[width] duration-600 motion-reduce:transition-none ${tone}`} style={{ width: `${pct}%` }} />
   </div>

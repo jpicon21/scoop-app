@@ -329,12 +329,15 @@ export function Paper({ edition, mode, answered, points, stories, headline, art,
   );
 }
 
-/** The score, slammed down in red ink: its tier icon and points (a miss: ❌ 0, in black), and a line under them. */
-function ScoreStamp({ story }: { story: Story }) {
+/**
+ * The score, slammed down in red ink: its tier icon and points (a miss: ❌ 0, in black), and a line under them.
+ * `mini`: a small one that sits in the flow, already down (the examples).
+ */
+export function ScoreStamp({ story, mini }: { story: Story; mini?: boolean }) {
   const hit = story.pts > 0;
   const label = story.stamp ?? (story.pts > BREAKING.min ? 'The Scoop' : undefined);
   return (
-    <div className={`score-stamp ${hit ? '' : 'is-miss'} ${label ? 'has-label' : ''}`} role="img" aria-label={`${hit ? `${story.pts} points` : 'No points'}${label ? `, ${label}` : ''}`}>
+    <div className={`score-stamp ${mini ? 'is-mini' : ''} ${hit ? '' : 'is-miss'} ${label ? 'has-label' : ''}`} role="img" aria-label={`${hit ? `${story.pts} points` : 'No points'}${label ? `, ${label}` : ''}`}>
       <span className="score-stamp-icon">{hit ? tierFor(story.pts).icon : '❌'}</span>
       <span>{hit ? `+${story.pts}` : '0'}</span>
       {label && <span className="score-stamp-label">{label}</span>}

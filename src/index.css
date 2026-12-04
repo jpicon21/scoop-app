@@ -150,6 +150,11 @@
   .score-stamp.has-label { width: max-content; display: grid; grid-template-columns: auto auto; justify-content: center; row-gap: 2px; padding-bottom: 8px; }
   .score-stamp-label { grid-column: 1 / -1; text-align: center; font: 900 19px/1 var(--font-sans); letter-spacing: .32em; text-transform: uppercase; }
   .score-stamp.is-miss { border-color: #2a2622; color: #2a2622; }
+  /* A small stamp in the flow, already down (Example.tsx). */
+  .score-stamp.is-mini { position: relative; left: auto; top: auto; z-index: auto; display: inline-flex; width: max-content; gap: 6px; padding: 4px 12px 2px;
+    border-width: 4px; border-radius: 7px; font-size: 34px; transform: rotate(-5deg); animation: none; }
+  .score-stamp.is-mini.has-label { display: inline-grid; padding-bottom: 5px; }
+  .score-stamp.is-mini .score-stamp-label { font-size: 10px; letter-spacing: .2em; }
   @keyframes stamp-down {
     0% { opacity: 0; transform: translate(-50%, -50%) rotate(-16deg) scale(3); }
     70% { opacity: 1; transform: translate(-50%, -50%) rotate(-8deg) scale(.94); }
