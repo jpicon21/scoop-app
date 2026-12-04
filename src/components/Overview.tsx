@@ -197,14 +197,18 @@ export function TrendChart({ segments, avg, className = 'h-[200px] md:h-[240px]'
 /** One row of a key: an icon, a number, what it means; `on` marks yours. */
 interface KeyRow { icon: React.ReactNode; value: React.ReactNode; text: React.ReactNode; on?: boolean }
 
-/** A small titled key under a section's review (Levels, Scoring): icon, number, meaning, one per line. */
-export function KeyTable({ title, rows, wide, className = '' }: { title: string; rows: KeyRow[]; wide?: boolean; className?: string }) {
+/**
+ * A small titled key (Levels, Scoring): icon, number, meaning, one per line. `wide` makes room for ranges
+ * ("140–219"); `big` is the readable size for a section's intro (the review's keys are small print).
+ */
+export function KeyTable({ title, rows, wide, big, className = '' }: { title: string; rows: KeyRow[]; wide?: boolean; big?: boolean; className?: string }) {
+  const cols = big ? (wide ? 'grid-cols-[20px_64px_minmax(0,1fr)]' : 'grid-cols-[20px_32px_minmax(0,1fr)]') : wide ? 'grid-cols-[16px_46px_minmax(0,1fr)]' : 'grid-cols-[16px_30px_minmax(0,1fr)]';
   return (
-    <div className={`font-sans text-[10px] text-ink ${className}`}>
-      <h3 className="m-0 mb-0.5 font-sans text-[9px] font-semibold tracking-[.12em] text-mute uppercase">{title}</h3>
+    <div className={`font-sans text-ink ${big ? 'text-[14px]' : 'text-[10px]'} ${className}`}>
+      <h3 className={`m-0 mb-0.5 font-sans font-semibold tracking-[.12em] text-mute uppercase ${big ? 'text-[10px]' : 'text-[9px]'}`}>{title}</h3>
       <ul className="m-0 list-none p-0">
         {rows.map((r, i) => (
-          <li key={i} className={`grid items-baseline gap-x-4 border-b border-line py-0.5 last:border-b-0 ${wide ? 'grid-cols-[16px_46px_minmax(0,1fr)]' : 'grid-cols-[16px_30px_minmax(0,1fr)]'} ${r.on ? 'font-semibold text-press' : ''}`}>
+          <li key={i} className={`grid items-baseline gap-x-4 border-b border-line last:border-b-0 ${big ? 'py-1' : 'py-0.5'} ${cols} ${r.on ? 'font-semibold text-press' : ''}`}>
             <span>{r.icon}</span><b className="tabular-nums">{r.value}</b><span>{r.text}{r.on && ' · you'}</span>
           </li>
         ))}
@@ -222,10 +226,12 @@ export function LevelKey({ mode, points, className = '' }: { mode: Mode; points:
   );
 }
 
-export function ScoringKey({ mode, className = '' }: { mode: Mode; className?: string }) {
+/** What each answer is worth in a section. `brief`: just the values, big (a section's intro); else small, with misses and bonuses (the review). */
+export function ScoringKey({ mode, brief, className = '' }: { mode: Mode; brief?: boolean; className?: string }) {
+  const tiers = tiersFor(mode).map((t) => { const r = tierRule(mode, t); return { icon: t.icon, value: t.min, text: r[0].toUpperCase() + r.slice(1) }; });
   return (
-    <KeyTable title="Scoring" className={className} rows={[
-      ...tiersFor(mode).map((t) => ({ icon: t.icon, value: t.min, text: tierRule(mode, t) })),
+    <KeyTable title="Scoring" big={brief} className={className} rows={brief ? tiers : [
+      ...tiers,
       { icon: '❌', value: 0, text: hasStreak(mode) ? 'Miss (resets your streak)' : 'Miss' },
       { icon: '⭐', value: `+${PERFECT_SECTION}`, text: 'Perfect section' },
       { icon: '🗞️', value: `+${PERFECT_BONUS}`, text: 'Every question right today' },
