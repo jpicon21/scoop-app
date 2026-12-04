@@ -7,6 +7,7 @@ import { fmt } from '../../shared/format';
 import { leaderboardQuery, type StandingsParams } from '../lib/api';
 import { usePlayer } from '../lib/player';
 import { BOARD_NAME, modeInfo } from '../game/modes';
+import { AdSlot } from '../components/AdSlot';
 
 const pick = <T extends string>(v: unknown, allowed: readonly T[]): T | undefined =>
   allowed.includes(v as T) ? (v as T) : undefined;
@@ -85,6 +86,7 @@ function Leaderboard() {
       <p className="mt-2 mb-0 font-sans text-[11px] text-mute">
         Tap a player for their three sections · 🗞️ +{PERFECT_BONUS} for a perfect edition · Streak = longest Pulse streak
       </p>
+      <AdSlot placement="board" className="mt-2 shrink-0" />
     </section>
   );
 }

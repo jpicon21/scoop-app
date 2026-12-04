@@ -45,9 +45,17 @@ export const usernameAvailableQuery = (u: string) =>
     staleTime: 10_000,
   });
 
+export type AdPlacement = 'results' | 'board';
+export interface SiteConfig {
+  googleClientId: string | null;
+  /** AdSense, when the Worker has it set up. */
+  ads: { client: string; slots: Record<AdPlacement, string | null> } | null;
+  contact: string | null;
+}
+
 export const configQuery = queryOptions({
   queryKey: ['config'],
-  queryFn: () => api<{ googleClientId: string | null }>('/api/config'),
+  queryFn: () => api<SiteConfig>('/api/config'),
   staleTime: Infinity,
 });
 

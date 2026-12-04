@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { Byline } from '../components/Byline';
 import { HistoryTable } from '../components/HistoryTable';
 
@@ -10,6 +10,7 @@ function Account() {
     <div className="page grid gap-6">
       <Byline />
       <div className="border-t border-ink pt-4"><HistoryTable /></div>
+      <p className="m-0 font-sans text-[12px] text-mute"><Link to="/privacy" className="text-inherit">Privacy policy</Link></p>
     </div>
   );
 }
