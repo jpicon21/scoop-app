@@ -5,6 +5,7 @@ import { InvalidRun, editionBonus, replay, resolverFromHits } from '../shared/ga
 import { resolveHot } from './hot';
 import { DATE, error, json, readJson, type Env } from './http';
 import { authPlayer } from './players';
+import { forget, memo } from './memo';
 
 export async function submitRun(req: Request, env: Env) {
   const player = await authPlayer(req, env);
@@ -17,7 +18,13 @@ export async function submitRun(req: Request, env: Env) {
   }
 
   // Only the two newest editions take runs: today's, plus yesterday's for anyone mid-game at rollover.
-  const { results } = await env.DB.prepare('SELECT date, data FROM editions ORDER BY date DESC LIMIT 2').all<{ date: string; data: string }>();
+  const open = async () => (await env.DB.prepare('SELECT date, data FROM editions ORDER BY date DESC LIMIT 2').all<{ date: string; data: string }>()).results;
+  let results = await memo('editions:open', 60e3, open);
+  // A day newer than this instance knows of may have just been published: look again rather than turn it away.
+  if (!results.some((r) => r.date === b.date) && b.date > (results[0]?.date ?? '')) {
+    forget('editions:open');
+    results = await memo('editions:open', 60e3, open);
+  }
   const row = results.find((r) => r.date === b.date);
   if (!row) return error(404, 'edition not open for runs');
 

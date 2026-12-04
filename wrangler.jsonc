@@ -19,5 +19,12 @@
   // Leave empty to hide Google sign-in.
   // ADSENSE_CLIENT ("ca-pub-…") and the ad unit ids from AdSense (RAIL: the desktop side ads). Leave empty for no ads (and no /ads.txt).
   "vars": { "CONTACT": "jpicon21@gmail.com", "GOOGLE_CLIENT_ID": "", "ADSENSE_CLIENT": "", "ADSENSE_SLOT_RESULTS": "", "ADSENSE_SLOT_BOARD": "", "ADSENSE_SLOT_RAIL": "" },
+  // Per-IP API limits (worker/http.ts rateLimited): sign-ups and renames, other writes, reads. Approximate, per
+  // Cloudflare location. namespace_id: any number unique in the Cloudflare account.
+  "ratelimits": [
+    { "name": "SIGNUP_LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } },
+    { "name": "WRITE_LIMIT", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } },
+    { "name": "READ_LIMIT", "namespace_id": "1003", "simple": { "limit": 600, "period": 60 } }
+  ],
   "observability": { "enabled": true }
 }

@@ -26,7 +26,8 @@ One Cloudflare Worker (`scoop`) serves both the API and the web app. Vite builds
 | `scripts/claude-pass.ts` | The nightly job's Claude pass: sorts titles Wikidata couldn't place and adds nicknames for top answers. `scripts/claude-check.ts` is a quick check of it. |
 | `worker/hot.ts` | Judges What's Hot guesses on deep editions (the lists stay on the server) and takes the nightly job's uploads. |
 | `shared/game.ts`, `shared/types.ts` | Scoring and replay (run by the app while you play and by the Worker to score a filed run), and the edition and API types. |
-| `tests/`, `e2e/` | Unit tests (Vitest: scoring, replay, matching, the edition builder) and a browser smoke test (Playwright: a new player files a section on a fresh database). |
+| `worker/http.ts`, `worker/memo.ts` | Shared Worker helpers: JSON responses, the admin check, per-IP rate limits; and the in-memory cache for popular database reads. |
+| `tests/`, `e2e/` | Unit tests (Vitest: scoring, replay, matching, the edition builder; `tests/worker/`: the cache and the rate limits) and a browser smoke test (Playwright: a new player files a section on a fresh database). |
 | `.github/workflows/` | `checks.yml` on every pull request, `deploy.yml` on every push to main, `nightly.yml` for the daily edition. |
 | D1 `scoop-db` | `editions` (one JSON per day), `hot_keys` (each What's Hot category's match keys, bucketed by first two letters; pruned after a few days), `players` (unique usernames), `runs` (scored runs). Schema lives in `migrations/`. `plays` is the old anonymous results table, no longer written. |
 | Schedule | GitHub Actions builds and publishes yesterday's edition around 03:30-04:30 UTC. The Worker's cron (06:15 and 09:15 UTC) builds the smaller top-1000 edition only if the day is still missing. |
@@ -49,6 +50,10 @@ API:
 - `POST /api/admin/build?date=YYYY-MM-DD` with `Authorization: Bearer <ADMIN_TOKEN>`: builds an edition now (the Worker's smaller version).
 - `PUT /api/admin/hot/:date/:cat`, `PUT /api/admin/edition/:date`, `GET /api/admin/edition/:date/exists` (admin): the nightly job's uploads.
 - `GET /ads.txt`: generated from `ADSENSE_CLIENT` (404 while it's empty).
+
+Every `/api/` route except admin is rate limited per IP (`ratelimits` in `wrangler.jsonc`, checked in `worker/http.ts`): sign-ups, renames and Google sign-in 30 a minute, other writes 60, reads 600. Over the limit is a 429 with `Retry-After: 60`. The limits are approximate (counted per Cloudflare location) and well above what one player does.
+
+The Worker keeps the reads every player shares in memory for a short while (`worker/memo.ts`, per Worker instance): an edition 1 minute (newest) or 5 minutes (a given day), What's Hot answer buckets 10 minutes, the open editions and the newest date 1 minute, a leaderboard's top 100 and a day's stats 15 seconds. Your own leaderboard row is always read fresh. Concurrent misses share one D1 read, and an upload clears that edition's entries.
 
 ## Scoring
 
@@ -154,7 +159,7 @@ The pre-React single-file version is kept in `legacy/index.html` for reference. 
 ## Notes
 
 - **Subrequests:** a build makes about 40 outside requests, under the free plan's 50 per run.
-- **Rate limits:** Wikimedia throttles bursts, so the Worker's builder runs requests one at a time and retries on 429 and 5xx; the nightly job paces itself under Wikimedia's per-minute limits and honours Retry-After. Players never call Wikimedia; they only read the cached edition from D1.
+- **Rate limits:** Wikimedia throttles bursts, so the Worker's builder runs requests one at a time and retries on 429 and 5xx; the nightly job paces itself under Wikimedia's per-minute limits and honours Retry-After. Players never call Wikimedia; they only read the cached edition from D1. The Worker's own API limits are under "API" above.
 - **Filtering:** non-article pages, lists, violent events (by title and by Wikidata type) and adult content (by title, and by Wikidata occupation or type, e.g. pornographic film actor) are left out.
 - **Fonts** (Playfair Display, Newsreader, Libre Franklin, Caveat) are served from the site itself (`@fontsource`, imported in `src/main.tsx`): no Google Fonts request, and only the weights in use.
 - **Categories** come from Wikidata ("instance of" and "occupation"). A category needs at least 6 entries that day to appear in What's Hot.
