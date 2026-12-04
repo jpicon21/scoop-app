@@ -1,0 +1,55 @@
+# Builds and publishes yesterday's edition from the full day of Wikipedia views (scripts/nightly.ts).
+# Wikimedia posts the day's file about 3 hours after midnight UTC; the job waits for it if it's early.
+# The Worker's own cron (06:15 and 09:15 UTC) is the fallback if this hasn't published by then.
+#
+# Repository secrets: SCOOP_URL (https://scoop.<you>.workers.dev), ADMIN_TOKEN (same as the Worker's),
+# CONTACT (a contact for the Wikimedia User-Agent, e.g. an email or the repo URL).
+name: Nightly edition
+
+on:
+  schedule:
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: Day to build (YYYY-MM-DD). Empty = yesterday.
+        required: false
+      force:
+        description: Replace the edition if it's already published.
+        type: boolean
+        default: false
+
+concurrency: nightly
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: sudo apt-get install -y lbzip2
+      - run: npm ci
+
+      # Titles -> Wikidata items -> categories, learned on earlier nights. Losing it only makes one night slower.
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache/entities.json.gz
+          key: entities-${{ github.run_id }}
+          restore-keys: entities-
+
+      - name: Build and publish
+        run: npm run nightly -- --upload --wait 120 ${{ inputs.date && format('--date {0}', inputs.date) || '' }} ${{ inputs.force && '--force' || '' }}
+        env:
+          SCOOP_URL: ${{ secrets.SCOOP_URL }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          CONTACT: ${{ secrets.CONTACT }}
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .cache/entities.json.gz
+          key: entities-${{ github.run_id }}

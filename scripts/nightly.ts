@@ -1,0 +1,342 @@
+// The nightly edition job (GitHub Actions, about 03:30 UTC; see .github/workflows/nightly.yml).
+//
+// What's Hot gets its lists from the full day of English Wikipedia views (Wikimedia's daily
+// pageview_complete dump, every article that got a view) instead of the top-1000 list:
+//   1. stream the dump and total each article's views (all access methods), keeping the top CANDIDATES;
+//   2. map titles to Wikidata items (Wikipedia API) and sort items into categories (Wikidata SPARQL),
+//      the same way the Worker's builder does. Both are cached between runs, so after the first night
+//      only new titles are looked up;
+//   3. per category, rank items by views (a redirect's views count for its article) and keep up to CAPS;
+//   4. build the rest of the edition (Pulse, Spike, the day list) with the Worker's builder, attach the
+//      category sizes and top answers, and upload: each category's match keys, then the edition.
+//
+// Usage: npm run nightly -- [--date 2026-12-03] [--dump file.bz2] [--upload] [--force] [--wait 120]
+// Env: SCOOP_URL + ADMIN_TOKEN (for --upload), CONTACT (a contact for the Wikimedia User-Agent).
+import { spawn, spawnSync } from 'node:child_process';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { addDays, buildEdition, classify, eligibleTitle, ymd, type Cat } from '../worker/build';
+import { HOT_QUESTIONS, hotKeyBuckets, prepHot } from '../shared/game';
+import type { DeepList, HotItem } from '../shared/types';
+
+/** Entries per category: broad categories have far more articles read on a given day than narrow ones. */
+const CAPS: Record<Cat, number> = { actor: 8000, music: 8000, sport: 8000, pol: 8000, film: 8000, tv: 4500, tech: 4500, biz: 4500 };
+/** Most-viewed eligible titles considered each night. */
+const CANDIDATES = 250_000;
+/** Articles with fewer views than this aren't kept while reading the dump (saves memory). */
+const MIN_VIEWS = 5;
+/** Top answers per category sent to the app (for review and "top answers were ..."). */
+const TOP = 50;
+/** Re-check an item's category after this many days, a page with no Wikidata item after this many. */
+const ENT_TTL = 120, PAGE_TTL = 7;
+
+// ---------------------------------------------------------------- args and env
+const args = process.argv.slice(2);
+const arg = (k: string) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : undefined; };
+const flag = (k: string) => args.includes(`--${k}`);
+const yesterday = () => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); return addDays(d, -1); };
+const day = arg('date') ? new Date(`${arg('date')}T00:00:00Z`) : yesterday();
+const date = ymd(day), compact = date.replace(/-/g, '');
+const root = join(dirname(new URL(import.meta.url).pathname), '..');
+const cacheFile = arg('cache') ?? join(root, '.cache/entities.json.gz');
+const outDir = arg('out') ?? join(root, '.cache/out');
+// Wikimedia asks for a User-Agent with a way to reach you, and rate-limits clients without one far harder.
+const UA = `ScoopGame/0.2 (daily trivia game; ${process.env.CONTACT || 'https://github.com/'}) nightly-build node`;
+const { SCOOP_URL, ADMIN_TOKEN } = process.env;
+const upload = flag('upload');
+if (upload && (!SCOOP_URL || !ADMIN_TOKEN)) { console.error('--upload needs SCOOP_URL and ADMIN_TOKEN'); process.exit(1); }
+
+const t0 = Date.now();
+const log = (...a: unknown[]) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s]`, ...a);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const today = Math.floor(Date.now() / 864e5);
+
+// ---------------------------------------------------------------- HTTP
+/**
+ * Wikimedia's API limit for an identified client is 200 requests a minute: stay under it per host.
+ * The query service limits by processing time instead, so its queries just run one at a time.
+ */
+const PACE: Record<string, number> = { 'en.wikipedia.org': 400, 'www.wikidata.org': 400, 'query.wikidata.org': 250 };
+const nextSlot = new Map<string, number>();
+async function paced(url: string) {
+  const host = new URL(url).host, gap = PACE[host];
+  if (!gap) return;
+  const at = Math.max(Date.now(), nextSlot.get(host) ?? 0);
+  nextSlot.set(host, at + gap);
+  if (at > Date.now()) await sleep(at - Date.now());
+}
+async function get(url: string, init: RequestInit = {}, tries = 6): Promise<Response> {
+  for (let i = 0; ; i++) {
+    await paced(url);
+    // A stalled connection would otherwise hang the night: give every request a deadline.
+    const r = await fetch(url, { signal: AbortSignal.timeout(90_000), ...init, headers: { 'User-Agent': UA, 'Api-User-Agent': UA, ...(init.headers ?? {}) } }).catch((e) => e as Error);
+    if (r instanceof Response && r.ok) return r;
+    const status = r instanceof Response ? r.status : 0;
+    if (i + 1 >= tries || (status && status !== 429 && status < 500)) throw new Error(`${status || (r as Error).message} ${url.slice(0, 160)}`);
+    // Respect Retry-After; otherwise back off from 5 seconds.
+    const wait = Number(r instanceof Response && r.headers.get('retry-after')) || 5 * 2 ** i;
+    log(`  ${status || 'network error'}: waiting ${Math.min(120, wait)}s`);
+    await sleep(Math.min(120, wait) * 1000);
+  }
+}
+/** A MediaWiki API call (POST, so long batches fit), retried while the servers are lagged or busy. */
+async function mw(base: string, params: Record<string, string>): Promise<any> {
+  for (let i = 0; ; i++) {
+    const r = await get(base, { method: 'POST', body: new URLSearchParams({ format: 'json', formatversion: '2', maxlag: '5', ...params }), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+    const j: any = await r.json();
+    if (!j.error) return j;
+    if (i >= 8 || !['maxlag', 'ratelimited', 'internal_api_error_DBQueryError'].some((c) => String(j.error.code).startsWith(c))) throw new Error(`API error ${j.error.code}: ${j.error.info}`);
+    await sleep(Math.min(60, 5 * 2 ** i) * 1000);
+  }
+}
+async function sparql(query: string): Promise<any> {
+  const r = await get('https://query.wikidata.org/sparql', {
+    method: 'POST', body: new URLSearchParams({ query }),
+    headers: { accept: 'application/sparql-results+json', 'content-type': 'application/x-www-form-urlencoded' },
+  });
+  return r.json();
+}
+/** Runs `fn` over `items` with `n` at a time. */
+async function pool<T>(items: T[], n: number, fn: (x: T, i: number) => Promise<void>) {
+  let next = 0;
+  await Promise.all(Array.from({ length: n }, async () => { while (next < items.length) { const i = next++; await fn(items[i], i); } }));
+}
+const chunks = <T>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
+
+// ---------------------------------------------------------------- cache
+/** title -> [QID or '' for none, day checked]; QID -> category ('' none, '!' grim), label, aliases, day checked. */
+interface Cache { pages: Record<string, [string, number]>; ents: Record<string, { c: string; l?: string; a?: string[]; d: number }> }
+function loadCache(): Cache {
+  if (!existsSync(cacheFile)) return { pages: {}, ents: {} };
+  try { return JSON.parse(gunzipSync(readFileSync(cacheFile)).toString()); } catch { return { pages: {}, ents: {} }; }
+}
+function saveCache(c: Cache) {
+  mkdirSync(dirname(cacheFile), { recursive: true });
+  writeFileSync(cacheFile, gzipSync(JSON.stringify(c)));
+}
+
+// ---------------------------------------------------------------- 1. the dump
+const DUMP_URL = `https://dumps.wikimedia.org/other/pageview_complete/${date.slice(0, 4)}/${date.slice(0, 7)}/pageviews-${compact}-user.bz2`;
+
+async function fetchDump(): Promise<string> {
+  const local = arg('dump');
+  if (local) return local;
+  const file = join(outDir, `pageviews-${compact}-user.bz2`);
+  if (existsSync(file)) return file;
+  // Published about 3 hours after the day ends: wait for it if we're early.
+  const deadline = Date.now() + Number(arg('wait') ?? 0) * 60e3;
+  for (;;) {
+    const h = await fetch(DUMP_URL, { method: 'HEAD', headers: { 'User-Agent': UA } });
+    if (h.ok) break;
+    if (Date.now() > deadline) throw new Error(`dump not published yet: ${DUMP_URL}`);
+    log('dump not out yet, waiting 5 minutes');
+    await sleep(5 * 60e3);
+  }
+  mkdirSync(outDir, { recursive: true });
+  log('downloading', DUMP_URL);
+  const r = await get(DUMP_URL);
+  await pipeline(Readable.fromWeb(r.body as any), createWriteStream(file));
+  return file;
+}
+
+/** Every English Wikipedia article's views for the day (summed over access methods), MIN_VIEWS and up. */
+async function readDump(file: string): Promise<Map<string, number>> {
+  const tool = spawnSync('lbzip2', ['--version']).error ? 'bzip2' : 'lbzip2';
+  log(`reading the dump with ${tool}`);
+  const p = spawn(tool, ['-dc', file], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const views = new Map<string, number>();
+  let cur = '', sum = 0, seen = false;
+  const flush = () => { if (cur && sum >= MIN_VIEWS) views.set(cur, (views.get(cur) ?? 0) + sum); };
+  // Rows: wiki title page_id access daily hourly (page_id missing on some rows). Sorted by wiki, then title.
+  for await (const line of createInterface({ input: p.stdout, crlfDelay: Infinity })) {
+    if (!line.startsWith('en.wikipedia ')) {
+      if (seen && line > 'en.wikipedia') break; // past English Wikipedia: done
+      continue;
+    }
+    seen = true;
+    const f = line.split(' ');
+    const title = f[1], v = Number(f[f.length - 2]) || 0;
+    if (title !== cur) { flush(); cur = title; sum = 0; }
+    sum += v;
+  }
+  flush();
+  p.kill();
+  return views;
+}
+
+// ---------------------------------------------------------------- 2. Wikidata
+/** Titles -> QIDs through the Wikipedia API (following redirects), for titles not cached. */
+async function lookupPages(titles: string[], cache: Cache) {
+  const todo = titles.filter((t) => { const c = cache.pages[t]; return !c || (!c[0] && today - c[1] > PAGE_TTL); });
+  log(`titles to look up: ${todo.length} of ${titles.length}`);
+  let done = 0;
+  await pool(chunks(todo, 50), 2, async (batch) => {
+    const j = await mw('https://en.wikipedia.org/w/api.php', { action: 'query', prop: 'pageprops', ppprop: 'wikibase_item', redirects: '1', titles: batch.map((t) => t.replace(/_/g, ' ')).join('|') });
+    const step = new Map<string, string>();
+    for (const n of j.query?.normalized ?? []) step.set(n.from, n.to);
+    for (const x of j.query?.redirects ?? []) step.set(x.from, x.to);
+    const byTitle = new Map<string, string>();
+    for (const p of j.query?.pages ?? []) if (p.pageprops?.wikibase_item) byTitle.set(p.title, p.pageprops.wikibase_item);
+    for (const t of batch) {
+      let k = t.replace(/_/g, ' ');
+      for (let hop = 0; hop < 3 && step.has(k); hop++) k = step.get(k)!;
+      cache.pages[t] = [byTitle.get(k) ?? '', today];
+    }
+    if (++done % 100 === 0) { log(`  titles ${done * 50}/${todo.length}`); saveCache(cache); }
+  });
+}
+
+/** Categories for QIDs not cached (or stale), from their P31 (instance of) and P106 (occupation). */
+async function lookupEntities(ids: string[], cache: Cache) {
+  const todo = ids.filter((q) => { const e = cache.ents[q]; return !e || today - e.d > ENT_TTL; });
+  log(`items to classify: ${todo.length} of ${ids.length}`);
+  let done = 0;
+  await pool(chunks(todo, 400), 1, async (batch) => {
+    const query = `SELECT ?i (GROUP_CONCAT(DISTINCT ?t) AS ?ts) (GROUP_CONCAT(DISTINCT ?o) AS ?os) WHERE {
+      VALUES ?i { ${batch.map((q) => `wd:${q}`).join(' ')} }
+      OPTIONAL { ?i wdt:P31 ?t } OPTIONAL { ?i wdt:P106 ?o } } GROUP BY ?i`;
+    const j = await sparql(query);
+    const qid = (u: string) => u.slice(u.lastIndexOf('/') + 1);
+    const got = new Set<string>();
+    for (const b of j.results.bindings) {
+      const id = qid(b.i.value);
+      const split = (s?: { value: string }) => (s?.value ? s.value.split(' ').map(qid) : []);
+      const { cat, grim } = classify({ aliases: [], p31: split(b.ts), p106: split(b.os) });
+      const prev = cache.ents[id];
+      cache.ents[id] = { c: grim ? '!' : cat ?? '', d: today, ...(prev?.c === (cat ?? '') && prev.l ? { l: prev.l, a: prev.a } : {}) };
+      got.add(id);
+    }
+    for (const id of batch) if (!got.has(id)) cache.ents[id] = { c: '', d: today };
+    if (++done % 25 === 0) log(`  items ${done * 400}/${todo.length}`);
+  });
+}
+
+/** English labels and aliases for items in a category that don't have them yet (query service, 200 at a time). */
+async function lookupLabels(ids: string[], cache: Cache) {
+  const todo = ids.filter((q) => cache.ents[q].l == null);
+  log(`labels to fetch: ${todo.length}`);
+  let done = 0;
+  await pool(chunks(todo, 200), 1, async (batch) => {
+    const query = `SELECT ?i (SAMPLE(?l) AS ?label) (GROUP_CONCAT(DISTINCT ?a; SEPARATOR="\\u001f") AS ?as) WHERE {
+      VALUES ?i { ${batch.map((q) => `wd:${q}`).join(' ')} }
+      OPTIONAL { ?i rdfs:label ?l FILTER(LANG(?l) = "en") }
+      OPTIONAL { ?i skos:altLabel ?a FILTER(LANG(?a) = "en") } } GROUP BY ?i`;
+    const j = await sparql(query);
+    for (const id of batch) cache.ents[id].l = cache.ents[id].l ?? '';
+    for (const b of j.results.bindings) {
+      const id = b.i.value.slice(b.i.value.lastIndexOf('/') + 1), e = cache.ents[id];
+      if (!e) continue;
+      e.l = b.label?.value ?? '';
+      e.a = b.as?.value ? b.as.value.split('\u001f').slice(0, 8) : [];
+    }
+    if (++done % 25 === 0) log(`  labels ${done * 200}/${todo.length}`);
+  });
+}
+
+// ---------------------------------------------------------------- 3. the lists
+function buildLists(views: Map<string, number>, titles: string[], cache: Cache) {
+  // Group titles (articles and redirects to them) by item.
+  const items = new Map<string, { v: number; titles: string[] }>();
+  for (const t of titles) {
+    const q = cache.pages[t]?.[0], e = q && cache.ents[q];
+    if (!e || !e.c || e.c === '!') continue;
+    const it = items.get(q) ?? { v: 0, titles: [] };
+    it.v += views.get(t)!;
+    it.titles.push(t);
+    items.set(q, it);
+  }
+  const lists: Partial<Record<Cat, HotItem[]>> = {};
+  const byCat = new Map<Cat, [string, { v: number; titles: string[] }][]>();
+  for (const [q, it] of items) {
+    const c = cache.ents[q].c as Cat;
+    (byCat.get(c) ?? byCat.set(c, []).get(c)!).push([q, it]);
+  }
+  for (const [c, arr] of byCat) {
+    if (!HOT_QUESTIONS[c]) continue;
+    arr.sort((x, y) => y[1].v - x[1].v);
+    lists[c] = arr.slice(0, CAPS[c]).map(([q, it]) => {
+      const e = cache.ents[q];
+      // The article's own title is the most-viewed one; redirects to it come along as aliases.
+      const main = it.titles.reduce((a, b) => (views.get(b)! > views.get(a)! ? b : a));
+      const raw = e.l || main.replace(/_/g, ' ');
+      const n = raw.charAt(0).toUpperCase() + raw.slice(1);
+      const plain = (t: string) => t.replace(/_/g, ' ').replace(/\s*\(.*?\)\s*/g, '').trim();
+      const a = [...new Set([plain(main), ...(e.a ?? []), ...it.titles.filter((t) => t !== main).slice(0, 8).map(plain)])].filter((x) => x && x !== n);
+      return a.length ? { n, v: it.v, a } : { n, v: it.v };
+    });
+  }
+  return lists;
+}
+
+// ---------------------------------------------------------------- 4. publish
+async function put(path: string, body: string) {
+  const r = await get(`${SCOOP_URL}${path}`, { method: 'PUT', body, headers: { authorization: `Bearer ${ADMIN_TOKEN}`, 'content-type': 'text/plain' } }, 3);
+  return r.json();
+}
+
+async function main() {
+  log(`edition ${date}`);
+  if (upload && !flag('force')) {
+    const r = await get(`${SCOOP_URL}/api/admin/edition/${date}/exists`, { headers: { authorization: `Bearer ${ADMIN_TOKEN}` } }, 3);
+    const { exists } = (await r.json()) as { exists: boolean };
+    // Never swap an edition people may already be playing.
+    if (exists) { log('already published; use --force to replace'); return; }
+  }
+
+  const cache = loadCache();
+  log(`cache: ${Object.keys(cache.pages).length} titles, ${Object.keys(cache.ents).length} items`);
+
+  const views = await readDump(await fetchDump());
+  log(`articles with ${MIN_VIEWS}+ views: ${views.size}`);
+  const titles = [...views.keys()].filter(eligibleTitle).sort((a, b) => views.get(b)! - views.get(a)!).slice(0, Number(arg('candidates') ?? CANDIDATES));
+  log(`candidates: ${titles.length} (down to ${views.get(titles[titles.length - 1])} views)`);
+
+  try {
+    await lookupPages(titles, cache);
+    const qids = [...new Set(titles.map((t) => cache.pages[t][0]).filter(Boolean))];
+    await lookupEntities(qids, cache);
+    await lookupLabels(qids.filter((q) => cache.ents[q].c && cache.ents[q].c !== '!'), cache);
+  } finally {
+    saveCache(cache); // keep what we learned even if a lookup failed
+  }
+
+  const lists = buildLists(views, titles, cache);
+  const deep: Record<string, DeepList> = {};
+  const buckets: Record<string, string> = {};
+  for (const [c, items] of Object.entries(lists)) {
+    if (!items || items.length < 6) continue;
+    deep[c] = { size: items.length, top: items.slice(0, TOP) };
+    const ranked = prepHot({ [c]: items })[c];
+    buckets[c] = Object.entries(hotKeyBuckets(ranked)).map(([b, keys]) => `${b}\t${JSON.stringify(keys)}`).join('\n');
+  }
+
+  log('building Pulse, Spike and the day list');
+  const { edition, calls } = await buildEdition(day, UA, Infinity);
+  edition.deep = deep;
+  log(`builder made ${calls} requests`);
+
+  // Report: sizes and the top of each list, to eyeball before (or after) it goes out.
+  const report = [`## Edition ${date}`, '', '| Category | Entries | Top 5 | Last |', '|---|---|---|---|',
+    ...Object.entries(lists).map(([c, l]) => `| ${c} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} views |`),
+    '', `Pulse ${edition.pulse.length} · Spike ${edition.spike.length} · day list ${Object.values(edition.hot).flat().length}`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
+  console.log('\n' + report + '\n');
+  if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, report + '\n', { flag: 'a' });
+
+  mkdirSync(outDir, { recursive: true });
+  const body = JSON.stringify(edition);
+  writeFileSync(join(outDir, `edition-${date}.json`), body);
+  for (const [c, text] of Object.entries(buckets)) writeFileSync(join(outDir, `hot-${date}-${c}.tsv`), text);
+  log(`edition ${(body.length / 1024).toFixed(0)} KB, keys ${(Object.values(buckets).reduce((s, x) => s + x.length, 0) / 1024 / 1024).toFixed(1)} MB`);
+
+  if (upload) {
+    // Lists first: the edition going up is what makes the day live.
+    for (const [c, text] of Object.entries(buckets)) log('uploaded', JSON.stringify(await put(`/api/admin/hot/${date}/${c}`, text)));
+    log('published', JSON.stringify(await put(`/api/admin/edition/${date}`, body)));
+  }
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });
