@@ -1,9 +1,9 @@
 // Things on the editor's desk around the paper: a press badge on its lanyard (with your byline),
 // a mug of coffee and the ring it left, a pencil, a reporter's notepad, paper clips, and
 // crumpled-up drafts. Purely decorative, behind everything, and only where the screen has room beside the paper.
+import { issueNo } from '../lib/format';
 import { usePlayer } from '../lib/player';
 
-const LAUNCH = new Date(2026, 11, 3);
 
 /** Small seeded RNG so each paper ball keeps its shape between renders. */
 function rng(seed: number) {
@@ -80,8 +80,7 @@ function PaperBall({ seed, className }: { seed: number; className: string }) {
 
 export function DeskDecor() {
   const player = usePlayer();
-  const now = new Date();
-  const no = Math.max(1, Math.round((+new Date(now.getFullYear(), now.getMonth(), now.getDate()) - +LAUNCH) / 864e5) + 1);
+  const no = issueNo();
   return (
     <div aria-hidden className="desk-decor">
       {/* ---- left of the paper ---- */}

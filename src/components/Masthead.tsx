@@ -1,13 +1,10 @@
 import { Link } from '@tanstack/react-router';
 import { TopBar } from './TopBar';
-
-const LAUNCH = new Date(2026, 11, 3);
+import { issueNo } from '../lib/format';
 
 /** The nameplate: menu note top-left, "The Daily Scoop." centred, the edition number top-right, one rule beneath. */
 export function Masthead() {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const no = Math.max(1, Math.round((+today - +LAUNCH) / 864e5) + 1);
+  const no = issueNo();
   return (
     <header className="relative border-b-2 border-ink px-[var(--gutter)]">
       <TopBar />
