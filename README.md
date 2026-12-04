@@ -99,6 +99,8 @@ Merging to main deploys the site (`.github/workflows/deploy.yml`): the same chec
 
 Without them the deploy job is skipped with a warning. Docs-only and nightly-script changes don't deploy.
 
+**Domain.** The site is `https://dailyscoop.app`, a domain in the same Cloudflare account. `routes` in `wrangler.jsonc` attach it and `www.dailyscoop.app` to the Worker as Custom Domains: deploying creates their DNS records and HTTPS certificates. The domain mustn't have its own DNS records or redirect rules for those two names, or the deploy can't attach them. `SITE_URL` is the address pages belong on: the Worker sends pages opened on `www.` or the old `scoop.imortle-inc.workers.dev` address there with a 301 (`canonicalRedirect` in `worker/http.ts`), while `/api/` answers on every address. To do that the Worker runs before every request except the hashed build files (`run_worker_first` in `wrangler.jsonc`).
+
 First-time setup, or deploying by hand:
 
 ```bash
@@ -114,7 +116,7 @@ npm run db:migrate
 openssl rand -hex 32 | npx wrangler secret put PIN_PEPPER
 # 5. Set the admin token, then build the first edition
 npx wrangler secret put ADMIN_TOKEN
-SCOOP_URL=https://scoop.<your-subdomain>.workers.dev ADMIN_TOKEN=<token> npm run build-edition
+SCOOP_URL=https://dailyscoop.app ADMIN_TOKEN=<token> npm run build-edition
 ```
 
 After that the nightly job (below) publishes each day, with the Worker's cron as a fallback. Logs are in the Cloudflare dashboard under Workers > scoop > Logs.
@@ -142,7 +144,7 @@ A player is a username plus a session token saved in the browser, so on its own 
 **Google.** Lets players keep their runs and daily streak across devices with one tap.
 
 1. In Google Cloud Console, create a project, then Google Auth Platform > Branding: app name, support email. Audience: External, and **Publish app** (while it's in Testing only listed test users can sign in; the basic scopes need no review).
-2. Clients > Create client > **Web application**. Under **Authorized JavaScript origins** add your site (e.g. `https://scoop.<your-subdomain>.workers.dev`, plus the custom domain once you have one) and `http://localhost:5173` for dev. No redirect URIs are needed (the button uses a popup).
+2. Clients > Create client > **Web application**. Under **Authorized JavaScript origins** add `https://dailyscoop.app` and `http://localhost:5173` for dev. No redirect URIs are needed (the button uses a popup).
 3. Put the client ID in `wrangler.jsonc` as `GOOGLE_CLIENT_ID` (it's public, not a secret) and deploy. With it empty, the Google button simply doesn't show.
 
 The Worker verifies each Google ID token itself (RS256 signature against Google's published keys, plus issuer, audience and expiry) in `worker/google.ts`. `GOOGLE_JWKS_URL` exists only so local tests can sign tokens with their own key; never set it in production.
@@ -176,7 +178,7 @@ Ads are Google AdSense banners (320×100) on the results screen and the leaderbo
 (300×600 on wide screens, 160×600 on narrower ones). Nothing shows while a question is live.
 They're off until AdSense is set up:
 
-1. Put the site on its own domain (AdSense won't approve `*.workers.dev`) and apply at adsense.google.com.
+1. Apply at adsense.google.com with `dailyscoop.app` (AdSense won't approve a `*.workers.dev` address).
 2. In AdSense, create three display ad units: two fixed 320×100 (results, board) and one responsive for the side rails.
 3. Fill `ADSENSE_CLIENT` (`ca-pub-…`), `ADSENSE_SLOT_RESULTS`, `ADSENSE_SLOT_BOARD` and `ADSENSE_SLOT_RAIL` in `wrangler.jsonc`, then deploy.
    The Worker then serves `/ads.txt` from the publisher id.

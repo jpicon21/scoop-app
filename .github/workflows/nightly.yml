@@ -2,7 +2,7 @@
 # Wikimedia posts the day's file about 3 hours after midnight UTC; the job waits for it if it's early.
 # The Worker's own cron (06:15 and 09:15 UTC) is the fallback if this hasn't published by then.
 #
-# Repository secrets: SCOOP_URL (https://scoop.<you>.workers.dev), ADMIN_TOKEN (same as the Worker's),
+# Repository secrets: SCOOP_URL (the site, e.g. https://dailyscoop.app), ADMIN_TOKEN (same as the Worker's),
 # CONTACT (a contact for the Wikimedia User-Agent, e.g. an email or the repo URL).
 # Repository variables (Claude through identity federation, no API key): ANTHROPIC_FEDERATION_RULE_ID,
 # ANTHROPIC_ORGANIZATION_ID, ANTHROPIC_WORKSPACE_ID, ANTHROPIC_SERVICE_ACCOUNT_ID. Without them the
