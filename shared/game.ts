@@ -340,7 +340,7 @@ export function dayTopics(edition: Edition): Topic[] {
 }
 
 /** How many of the day's other stories Spike shows under the chart. */
-export const SPIKE_CLUES = 4;
+export const SPIKE_CLUES = 3;
 /** Other stories from the day, shown as clues under a spike. `topic` is their shared category, if they have one. */
 export interface SpikeClues { topic: string | null; list: { n: string; v: number }[] }
 const cluesCache = new WeakMap<Edition, Map<string, SpikeClues>>();
@@ -368,7 +368,7 @@ export function spikeClues(edition: Edition, s: SpikeItem): SpikeClues {
     return out;
   };
   // Its What's Hot category if it has one, else its Pulse topic, else the day's top stories.
-  const cat = Object.keys(edition.hot).find((c) => HOT_NOUNS[c] && edition.hot[c].some((x) => x.n === s.n));
+  const cat = spikeCat(edition, s);
   const topic = edition.pulse.find((x) => x.n === s.n)?.t;
   const groups: [string, string[]][] = [];
   if (cat) groups.push([HOT_NOUNS[cat][0].toUpperCase() + HOT_NOUNS[cat].slice(1), edition.hot[cat].map((x) => x.n)]);
@@ -380,6 +380,60 @@ export function spikeClues(edition: Edition, s: SpikeItem): SpikeClues {
   }
   cache.set(s.n, out);
   return out;
+}
+
+/** A spike story's What's Hot category on the day's list, if it's in one. */
+const spikeCat = (edition: Edition, s: SpikeItem) => Object.keys(edition.hot).find((c) => HOT_NOUNS[c] && edition.hot[c].some((x) => x.n === s.n));
+
+/**
+ * What kind of story a spike can be, for its question: "What athlete caused this spike?" ('person': "Who caused
+ * this spike?"). The nightly job's Claude pass picks one per spike (SpikeItem.k).
+ */
+export const SPIKE_KINDS = [
+  'person', 'athlete', 'sports team', 'sports event', 'actor', 'musician', 'band', 'song', 'album', 'movie', 'TV show',
+  'video game', 'book', 'author', 'company', 'product', 'website', 'political figure', 'royal', 'business figure',
+  'online creator', 'event', 'holiday', 'place', 'fictional character', 'topic',
+] as const;
+/** Without Claude's kind: the spike's What's Hot category, worded like that section's question. */
+const KIND_OF_CAT: Record<string, string> = {
+  film: 'movie', actor: 'actor', tv: 'TV show', music: 'musician or band', sport: 'athlete',
+  tech: 'company, app or game', pol: 'politician', biz: 'business leader or creator',
+};
+/** A spike's question: what kind of story caused it, when that's known. */
+export function spikeHeadline(edition: Edition, s: SpikeItem): string {
+  const cat = spikeCat(edition, s);
+  const kind = s.k && (SPIKE_KINDS as readonly string[]).includes(s.k) ? s.k : cat && KIND_OF_CAT[cat];
+  if (!kind) return 'Whose spike is this?';
+  return kind === 'person' ? 'Who caused this spike?' : `What ${kind} caused this spike?`;
+}
+
+/** Spike hints: up to HINT_MAX per spike, each taking HINT_COST points off the section. */
+export const HINT_MAX = 2;
+export const HINT_COST = 2;
+const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'its', 'his', 'her', 'who', 'was', 'are', 'one', 'new']);
+const wordsOf = (s: string) =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\(.*?\)/g, ' ').split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w));
+/** True when a hint gives the answer away: a word of the name is in it (or a word starting with one, like "Swifties"). */
+export function hintLeaks(name: string, hint: string): boolean {
+  const ws = wordsOf(name), n = norm(name);
+  return (n.length >= 4 && norm(hint).includes(n)) || wordsOf(hint).some((h) => ws.some((w) => h === w || (w.length >= 4 && h.startsWith(w))));
+}
+const nameWords = (n: string) => n.replace(/\s*\(.*?\)\s*/g, ' ').split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+/** The fallback hints, from the name alone: its shape, then how its words start. */
+function nameHints(n: string): [string, string] {
+  const ws = nameWords(n), ls = ws.map((w) => w.length);
+  if (ws.length <= 1) return [`One word, ${ls[0] ?? 0} letters.`, `It starts with “${(ws[0] ?? '').slice(0, 2).toUpperCase()}”.`];
+  return [`${ws.length} words: ${ls.slice(0, -1).join(', ')} and ${ls[ls.length - 1]} letters.`, `Its words start with ${ws.map((w) => w[0].toUpperCase()).join(', ')}.`];
+}
+/**
+ * A spike's two hints, in the order they're given: Claude's (a nudge, then a sharper pointer), or, for any that's
+ * missing or gives the name away, one from the name itself (its shape, then its initials).
+ */
+export function spikeHints(s: SpikeItem): string[] {
+  return nameHints(s.n).map((f, i) => {
+    const h = s.h?.[i]?.trim();
+    return h && h.length <= 160 && !hintLeaks(s.n, h) ? h : f;
+  });
 }
 
 /**
@@ -408,10 +462,14 @@ export class InvalidRun extends Error {}
  * Replays a run from its raw answers, one per question, and scores it. Every question counts:
  * a right answer scores its value and adds its streak bonus to the total; a miss scores 0 and resets the streak. A run with every question answered is 'clear' when all
  * were right and 'miss' otherwise; fewer answers means the player left early ('quit').
+ * `hints` (Spike): hints taken per question; each takes HINT_COST off the section's points (never below 0).
  */
-export function replay(edition: Edition, mode: Mode, answers: string[], resolve?: HotResolve): RunLog {
+export function replay(edition: Edition, mode: Mode, answers: string[], resolve?: HotResolve, hints?: number[]): RunLog {
   const cap = capFor(edition, mode);
   if (answers.length > cap) throw new InvalidRun('more answers than questions');
+  if (hints && (mode !== 'spike' || hints.length > answers.length || !hints.every((h) => Number.isInteger(h) && h >= 0 && h <= HINT_MAX))) {
+    throw new InvalidRun('bad hints');
+  }
   const entries: RunEntry[] = [];
   let run = 0, best = 0;
   /** `value` is what the question was worth (What's Hot and Spike: given; Pulse: left out, the streak sets it). */
@@ -465,13 +523,15 @@ export function replay(edition: Edition, mode: Mode, answers: string[], resolve?
     answers.forEach((input, i) => {
       const s = order[i], q = spikeQuestion(edition, s), real = rankOn(edition, spikeViews(s));
       const truth: RunOption = { n: s.n, note: `#${real} today`, pts: SPIKE_EXACT, right: true };
-      if (input === TIMEOUT) return push({ q, a: 'Time ran out', ok: false, opts: [truth] }, 0);
+      const h = hints?.[i] ? { hints: hints[i] } : {};
+      if (input === TIMEOUT) return push({ q, a: 'Time ran out', ok: false, opts: [truth], ...h }, 0);
       const named = matchHot(dayTopics(edition), input);
-      if (!named || used.has(named.n)) return push({ q, a: input, ok: false, note: named ? 'Already used' : 'Not on the list', opts: [truth] }, 0);
+      if (!named || used.has(named.n)) return push({ q, a: input, ok: false, note: named ? 'Already used' : 'Not on the list', opts: [truth], ...h }, 0);
       used.add(named.n);
       const { value, yours, clue } = spikeScore(edition, s, named);
       const exact = named.n === s.n;
       push({
+        ...h,
         q, a: named.n, ok: value > 0, note: exact ? undefined : clue ? 'A clue, not the answer' : `${Math.abs(yours - real)} ranks off`,
         opts: exact ? [{ ...truth, picked: true }] : [truth, { n: named.n, note: `#${yours} today`, pts: value || undefined, picked: true, right: value > 0 }],
       }, value, exact ? 'the exact story' : `#${yours} vs #${real} today`);
@@ -481,6 +541,9 @@ export function replay(edition: Edition, mode: Mode, answers: string[], resolve?
   const right = entries.filter((e) => e.ok).length;
   const end: RunEnd = entries.length < cap ? 'quit' : right === cap ? 'clear' : 'miss';
   const bonus = end === 'clear' ? PERFECT_SECTION : 0;
+  // Hints count only on questions answered (leaving mid-question drops that one, hints and all).
+  const used = entries.reduce((s, e) => s + (e.hints ?? 0), 0);
+  const points = Math.max(0, entries.reduce((s, e) => s + e.pts, 0) + bonus - used * HINT_COST);
   // Streaks only exist in Pulse, so only Pulse runs report one (it feeds the leaderboard's streak column).
-  return { mode, streak: hasStreak(mode) ? best : 0, right, points: entries.reduce((s, e) => s + e.pts, 0) + bonus, bonus, end, entries };
+  return { mode, streak: hasStreak(mode) ? best : 0, right, points, bonus, ...(used ? { hints: used } : {}), end, entries };
 }

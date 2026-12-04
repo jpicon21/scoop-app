@@ -7,6 +7,7 @@ import {
   CAPS, HOT_MAX, InvalidRun, PERFECT_BONUS, PERFECT_SECTION, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
   hotStart, hotValue, ladderMax, SPIKE_EXACT, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
   rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, spikeClues, spikeStart, spikeViews, tierRule, dayTopics, likeness, suggests, typoOf, SUGGEST_AT,
+  HINT_COST, HINT_MAX, hintLeaks, spikeHeadline, spikeHints,
 } from '../shared/game';
 import { norm } from '../shared/format';
 
@@ -227,5 +228,69 @@ describe('replay', () => {
     const hits: (HotMatch | null)[] = [{ n: hot[order[0]][0].n, v: 1, rank: 1, exact: true }, null];
     const log = replay(edition, 'hot', answers, resolverFromHits(edition, answers, hits));
     expect(log.entries.map((e) => e.pts)).toEqual([75, 0]);
+  });
+});
+
+describe('Spike hints and questions', () => {
+  const spike = (n: string, more: Partial<Edition['spike'][number]> = {}) => ({ n, s: n.replace(/ /g, '_'), d: [1, 2, 3], ...more });
+
+  it('shows 3 clues, and 2 hints at 2 points each', () => {
+    expect(SPIKE_CLUES).toBe(3);
+    expect([HINT_MAX, HINT_COST]).toEqual([2, 2]);
+  });
+
+  it('asks what kind of story caused the spike', () => {
+    expect(spikeHeadline(edition, spike('Zzz Nobody', { k: 'athlete' }))).toBe('What athlete caused this spike?');
+    expect(spikeHeadline(edition, spike('Zzz Nobody', { k: 'political figure' }))).toBe('What political figure caused this spike?');
+    expect(spikeHeadline(edition, spike('Zzz Nobody', { k: 'person' }))).toBe('Who caused this spike?');
+    // A kind not on the list, and no What's Hot category: the plain question.
+    expect(spikeHeadline(edition, spike('Zzz Nobody', { k: 'sandwich' }))).toBe('Whose spike is this?');
+    // No kind from Claude: the story's What's Hot category, if it has one.
+    const [cat, list] = Object.entries(edition.hot).find(([c]) => c === 'sport')!;
+    expect(cat).toBe('sport');
+    expect(spikeHeadline(edition, spike(list[0].n))).toBe('What athlete caused this spike?');
+  });
+
+  it("catches a hint that gives the name away", () => {
+    expect(hintLeaks('Taylor Swift', 'Fans call themselves Swifties.')).toBe(true);
+    expect(hintLeaks('Taylor Swift', 'She sang about TAYLOR-made love.')).toBe(true);
+    expect(hintLeaks('Grammy Awards', 'A yearly awards night.')).toBe(true);
+    expect(hintLeaks('Beyoncé', 'Beyonce headlined Coachella.')).toBe(true);
+    expect(hintLeaks('Taylor Swift', 'A pop star whose Eras Tour broke records.')).toBe(false);
+    expect(hintLeaks('The Bear (TV series)', 'A drama set in a Chicago sandwich shop, about a TV chef.')).toBe(false);
+  });
+
+  it("gives Claude's hints, falling back to the name's shape and initials", () => {
+    expect(spikeHints(spike('Sabrina Carpenter'))).toEqual(['2 words: 7 and 9 letters.', 'Its words start with S, C.']);
+    expect(spikeHints(spike('Oppenheimer (film)'))).toEqual(['One word, 11 letters.', 'It starts with “OP”.']);
+    expect(spikeHints(spike('Super Bowl LX'))).toEqual(['3 words: 5, 4 and 2 letters.', 'Its words start with S, B, L.']);
+    expect(spikeHints(spike('Taylor Swift', { h: ['An American pop star.', 'Her Eras Tour broke records.'] }))).toEqual(['An American pop star.', 'Her Eras Tour broke records.']);
+    // One that names her (or is blank) is swapped for the name's own hint; the other stays.
+    expect(spikeHints(spike('Taylor Swift', { h: ['Taylor is a pop star.', 'Her Eras Tour broke records.'] }))).toEqual(['2 words: 6 and 5 letters.', 'Her Eras Tour broke records.']);
+    expect(spikeHints(spike('Taylor Swift', { h: ['An American pop star.', ''] }))).toEqual(['An American pop star.', 'Its words start with T, S.']);
+  });
+
+  it('each hint takes 2 points off the section; the questions keep their own points', () => {
+    const order = spikeStart(edition), cap = capFor(edition, 'spike');
+    const answers = order.slice(0, cap).map((s) => s.n);
+    const hints = [2, 1, 0, 0, 0, 1];
+    const log = replay(edition, 'spike', answers, undefined, hints);
+    expect(log.entries.map((e) => e.pts)).toEqual(Array(cap).fill(75));
+    expect(log.entries.map((e) => e.hints ?? 0)).toEqual(hints);
+    expect(log).toMatchObject({ end: 'clear', hints: 4, points: 6 * 75 + PERFECT_SECTION - 4 * HINT_COST });
+    // Hints on a miss still cost, but a section never goes below 0.
+    expect(replay(edition, 'spike', [TIMEOUT, TIMEOUT], undefined, [2, 2])).toMatchObject({ points: 0, hints: 4 });
+    expect(replay(edition, 'spike', [answers[0], TIMEOUT], undefined, [0, 2]).points).toBe(75 - 2 * HINT_COST);
+    // No hints: no `hints` on the log.
+    expect(replay(edition, 'spike', answers).hints).toBeUndefined();
+  });
+
+  it('refuses hints that could not have been taken', () => {
+    const answers = spikeStart(edition).slice(0, 2).map((s) => s.n);
+    expect(() => replay(edition, 'spike', answers, undefined, [HINT_MAX + 1, 0])).toThrow(InvalidRun);
+    expect(() => replay(edition, 'spike', answers, undefined, [-1, 0])).toThrow(InvalidRun);
+    expect(() => replay(edition, 'spike', answers, undefined, [0.5, 0])).toThrow(InvalidRun);
+    expect(() => replay(edition, 'spike', answers, undefined, [0, 0, 1])).toThrow(InvalidRun); // more than the answers
+    expect(() => replay(edition, 'pulse', ['up'], undefined, [1])).toThrow(InvalidRun);
   });
 });

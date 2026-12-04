@@ -6,7 +6,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { usePlayer } from '../lib/player';
 import type { Edition, Mode, RunEntry, RunLog } from '../../shared/types';
-import { HOT_QUESTIONS, REVIEW_MAX_RANK, capFor, hotOptions, hotStart } from '../../shared/game';
+import { HINT_COST, HOT_QUESTIONS, REVIEW_MAX_RANK, capFor, hotOptions, hotStart } from '../../shared/game';
+import { plural } from '../../shared/format';
 import { statsQuery } from '../lib/api';
 import { ShareButton } from '../components/ShareCard';
 import { LevelKey, QuestionCard, RankChart, ScoringKey, TrendChart } from '../components/Overview';
@@ -45,6 +46,7 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
         <p className="m-0 flex items-baseline gap-2" aria-label={`Your score: ${points} points`}>
           <span className="font-display text-[44px] leading-[.8] font-black text-press tabular-nums">{points}</span>
           <span className="font-sans text-[12px] font-semibold tracking-wider text-press uppercase">pts</span>
+          {!!log?.hints && <span className="font-sans text-[11.5px] text-mute">after 💡 {plural(log.hints, 'hint')} (−{log.hints * HINT_COST})</span>}
         </p>
         <ShareButton text={sectionShareText(mode, log)} label="Share this section" className="mt-2.5" />
       </div>

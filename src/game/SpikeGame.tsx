@@ -1,21 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSize } from '../components/useSize';
-import { SPIKE_SECONDS, TIMEOUT, capFor, dayTopics, exactHot, matchHot, rankOn, spikeClues, spikeScore, spikeStart, spikeViews, suggests, typoOf, type Spike, type SpikeClues, type Topic } from '../../shared/game';
+import { HINT_COST, HINT_MAX, SPIKE_SECONDS, TIMEOUT, capFor, dayTopics, exactHot, matchHot, rankOn, spikeClues, spikeHeadline, spikeHints, spikeScore, spikeStart, spikeViews, suggests, typoOf, type Spike, type SpikeClues, type Topic } from '../../shared/game';
 import { dayLabel as day, short } from '../../shared/format';
 import { AnswerBox, Countdown, DockHint } from './Dock';
 import { Paper, type Story } from './Paper';
 import type { RunProps } from './types';
 
 /**
- * Spike Watch plays like What's Hot: name the story behind the spike. The exact story is worth 75;
- * otherwise the closer your answer ranks to it on the day's list, the more it's worth. Keep guessing
- * until the clock runs out: a guess that wouldn't score is wiped, a misspelled one is corrected for you
- * when it's 80% right ("Did you mean") or else gets a nudge, and
+ * Spike Watch plays like What's Hot: name the story behind the spike. The question says what kind of story it
+ * is ("What athlete caused this spike?"). The exact story is worth 75; otherwise the closer your answer ranks to
+ * it on the day's list, the more it's worth. Keep guessing until the clock runs out: a guess that wouldn't score
+ * is wiped, a misspelled one is corrected for you when it's 80% right ("Did you mean") or else gets a nudge, and
  * when time's up whatever is in the box is the answer. Under the chart, other stories big that day give
- * a lead; they're never the answer, and naming one scores nothing. No scribbled copy: the score is
- * stamped straight over the page.
+ * a lead; they're never the answer, and naming one scores nothing. Stuck: "Give me a hint", up to two about
+ * the answer itself, each 2 points off the section. No scribbled copy: the score is stamped straight over the page.
  */
-export function SpikeGame({ edition, answered, points, landed, answer, next }: RunProps) {
+export function SpikeGame({ edition, answered, points, landed, answer, hint: payHint, next }: RunProps) {
   const [order] = useState(() => spikeStart(edition));
   const cap = capFor(edition, 'spike');
   const [round, setRound] = useState(0);
@@ -28,6 +28,10 @@ export function SpikeGame({ edition, answered, points, landed, answer, next }: R
   const [verdict, setVerdict] = useState<{ pts: number; text: string } | null>(null);
   const [value, setValue] = useState('');
   const input = useRef<HTMLInputElement>(null);
+  /** Hints taken on this spike (a ref too, for the clock's closure). */
+  const [shown, setShown] = useState(0);
+  const shownRef = useRef(0);
+  shownRef.current = shown;
 
   const s: Spike = order[round];
   const real = rankOn(edition, spikeViews(s));
@@ -39,8 +43,16 @@ export function SpikeGame({ edition, answered, points, landed, answer, next }: R
   const settle = (raw: string, pts: number, text: string, label = raw || 'Time ran out', stamp?: string) => {
     answer(raw, pts > 0, pts);
     setStories((x) => [...x, { label, pts, stamp }]);
-    setVerdict({ pts, text });
+    const n = shownRef.current;
+    setVerdict({ pts, text: n ? `${text} ${n === 1 ? 'The hint' : `The ${n} hints`} cost ${n * HINT_COST} points.` : text });
     setHint(null);
+  };
+  const takeHint = () => {
+    if (verdict || !landed || shownRef.current >= HINT_MAX) return;
+    payHint();
+    shownRef.current += 1; // a quick second tap sees this one
+    setShown(shownRef.current);
+    input.current?.focus();
   };
   /** Files a named story: scored by how close it ranks to the real one. */
   const file = (raw: string, named: Topic) => {
@@ -61,7 +73,7 @@ export function SpikeGame({ edition, answered, points, landed, answer, next }: R
     if (named && !used.includes(named.n)) return file(v, named);
     settle(v, 0, `Time's up. It was ${s.n} (#${real} on yesterday's list).`);
   };
-  const onNext = () => next(() => { setRound((r) => r + 1); setValue(''); setVerdict(null); setHint(null); });
+  const onNext = () => next(() => { setRound((r) => r + 1); setValue(''); setVerdict(null); setHint(null); setShown(0); });
 
   // One countdown per spike, stopped once it's answered.
   useEffect(() => {
@@ -110,11 +122,12 @@ export function SpikeGame({ edition, answered, points, landed, answer, next }: R
       answered={answered}
       points={points}
       stories={stories}
-      headline="Whose spike is this?"
+      headline={spikeHeadline(edition, s)}
       copy={false}
       art={<>
         <SpikeChart key={round} spike={s} dayLabel={dayLabel} />
         <Clues clues={spikeClues(edition, s)} />
+        <Hints hints={spikeHints(s).slice(0, shown)} onHint={landed && !verdict && shown < HINT_MAX ? takeHint : null} />
       </>}
       verdict={verdict && { ...verdict, last: answered >= cap, onNext }}
       controls={
@@ -146,6 +159,35 @@ export function Clues({ clues, compact }: { clues: SpikeClues; compact?: boolean
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+/**
+ * The hints taken on a spike, then "Give me a hint" for the next one (gone once both are out, or the spike is
+ * answered). Tapping it keeps the answer box focused. `compact`: smaller, for the example pop-up.
+ */
+export function Hints({ hints, onHint, compact }: { hints: string[]; onHint: (() => void) | null; compact?: boolean }) {
+  if (!hints.length && !onHint) return null;
+  return (
+    <div className="pb-1">
+      {hints.length > 0 && (
+        <ol className="m-0 list-none p-0">
+          {hints.map((h, i) => (
+            <li key={i} className={`flex items-baseline gap-2 border-b border-line font-sans ${compact ? 'py-1 text-[12.5px]/[1.3]' : 'py-1.5 text-[13.5px]/[1.3]'}`}>
+              <span className="shrink-0 text-[10px] font-semibold tracking-wider text-press uppercase">Hint {i + 1}</span>
+              <span className="min-w-0">{h}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {onHint && (
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onHint}
+          className="mt-2 inline-flex cursor-pointer items-baseline gap-1.5 rounded-[2px] border-[1.5px] border-ink bg-paper px-2.5 py-1 font-sans text-[13px] font-semibold hover:bg-ink hover:text-paper">
+          <span aria-hidden>💡</span>{hints.length ? 'Give me another hint' : 'Give me a hint'}
+          <span className="text-[11px] font-normal opacity-70">−{HINT_COST} pts</span>
+        </button>
+      )}
     </div>
   );
 }

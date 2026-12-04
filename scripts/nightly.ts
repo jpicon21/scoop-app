@@ -11,7 +11,8 @@
 //      category sizes and top answers, and upload: each category's match keys, then the edition.
 //
 //   3b. Claude (one Message Batch) sorts the most-read titles Wikidata couldn't place and adds nicknames
-//      for each category's top answers (scripts/claude-pass.ts); remembered in the same cache.
+//      for each category's top answers (scripts/claude-pass.ts); remembered in the same cache. The same batch
+//      writes each Spike Watch story's kind and two hints, from the start of its Wikipedia summary.
 //
 // Usage: npm run nightly -- [--date 2026-12-03] [--dump file.bz2] [--upload] [--force] [--wait 120] [--claude | --no-claude]
 // Env: SCOOP_URL + ADMIN_TOKEN (for --upload), CONTACT (a contact for the Wikimedia User-Agent).
@@ -302,6 +303,18 @@ function buildLists(views: Map<string, number>, titles: string[], cache: Cache) 
   return { lists, ids };
 }
 
+/** The start of an article's Wikipedia summary (its short description, then the lead), for the spike hints. '' if it can't be had. */
+async function aboutPage(title: string): Promise<string> {
+  try {
+    const r = await get(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`, {}, 3);
+    const j = (await r.json()) as { description?: string; extract?: string };
+    return [j.description, j.extract?.slice(0, 700)].filter(Boolean).join('. ');
+  } catch (e) {
+    log(`summary for ${title} failed:`, String(e));
+    return '';
+  }
+}
+
 // ---------------------------------------------------------------- 4. publish
 async function put(path: string, body: string) {
   const r = await get(`${SCOOP_URL}${path}`, { method: 'PUT', body, headers: { authorization: `Bearer ${ADMIN_TOKEN}`, 'content-type': 'text/plain' } }, 3);
@@ -343,6 +356,11 @@ async function main() {
 
   let { lists, ids } = buildLists(views, titles, cache);
 
+  // Built before the Claude pass, which writes the spikes' kinds and hints.
+  log('building Pulse, Spike and the day list');
+  const { edition, calls } = await buildEdition(day, UA, Infinity);
+  log(`builder made ${calls} requests`);
+
   // Claude: on in GitHub Actions when identity federation is set up (or with an API key), or with --claude.
   const useClaude = !flag('no-claude') && (flag('claude') || !!process.env.ANTHROPIC_FEDERATION_RULE_ID || !!process.env.ANTHROPIC_API_KEY);
   if (useClaude) {
@@ -352,7 +370,9 @@ async function main() {
       const q = cache.pages[t]?.[0];
       if (q && !seen.has(q) && cache.ents[q] && catOf(cache.ents[q]) === '') { seen.add(q); unplaced.push({ q, title: t }); }
     }
-    const changed = await claudePass(cache, { unplaced, tops: ids }, { today, waitMinutes: Number(arg('claude-wait') ?? 45), log });
+    const spikes = await Promise.all(edition.spike.map(async (x) => ({ n: x.n, about: await aboutPage(x.s) })));
+    const { changed, spikes: written } = await claudePass(cache, { unplaced, tops: ids, spikes }, { today, waitMinutes: Number(arg('claude-wait') ?? 45), log });
+    edition.spike = edition.spike.map((x, i) => (written[i] ? { ...x, ...written[i] } : x));
     if (changed) {
       await lookupLabels(Object.keys(cache.ents).filter((q) => catOf(cache.ents[q]) && catOf(cache.ents[q]) !== '!' && cache.ents[q].l == null), cache).catch((e) => log('labels failed:', String(e)));
       ({ lists, ids } = buildLists(views, titles, cache));
@@ -368,15 +388,12 @@ async function main() {
     buckets[c] = Object.entries(hotKeyBuckets(ranked)).map(([b, keys]) => `${b}\t${JSON.stringify(keys)}`).join('\n');
   }
 
-  log('building Pulse, Spike and the day list');
-  const { edition, calls } = await buildEdition(day, UA, Infinity);
   edition.deep = deep;
-  log(`builder made ${calls} requests`);
 
   // Report: sizes and the top of each list, to eyeball before (or after) it goes out.
   const report = [`## Edition ${date}`, '', '| Category | Entries | Top 5 | Last |', '|---|---|---|---|',
     ...Object.entries(lists).map(([c, l]) => `| ${c} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} views |`),
-    '', `Claude: ${useClaude ? CLAUDE_MODEL : 'off'}${cache.pending ? ` (batch ${cache.pending.id} pending)` : ''}`, `Pulse ${edition.pulse.length} · Spike ${edition.spike.length} · day list ${Object.values(edition.hot).flat().length}`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
+    '', `Claude: ${useClaude ? CLAUDE_MODEL : 'off'}${cache.pending ? ` (batch ${cache.pending.id} pending)` : ''}`, `Pulse ${edition.pulse.length} · Spike ${edition.spike.length} (${edition.spike.filter((x) => x.h).length} with Claude's hints: ${edition.spike.map((x) => x.k ?? '?').join(', ')}) · day list ${Object.values(edition.hot).flat().length}`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
   console.log('\n' + report + '\n');
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, report + '\n', { flag: 'a' });
 
