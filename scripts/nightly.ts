@@ -16,11 +16,9 @@
 // Usage: npm run nightly -- [--date 2026-12-03] [--dump file.bz2] [--upload] [--force] [--wait 120] [--claude | --no-claude]
 // Env: SCOOP_URL + ADMIN_TOKEN (for --upload), CONTACT (a contact for the Wikimedia User-Agent).
 import { spawn, spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { addDays, buildEdition, classify, eligibleTitle, ymd, type Cat } from '../worker/build';
 import { HOT_QUESTIONS, hotKeyBuckets, prepHot } from '../shared/game';
@@ -142,8 +140,12 @@ async function fetchDump(): Promise<string> {
   }
   mkdirSync(outDir, { recursive: true });
   log('downloading', DUMP_URL);
-  const r = await get(DUMP_URL);
-  await pipeline(Readable.fromWeb(r.body as any), createWriteStream(file));
+  // curl, not fetch: half a gigabyte needs no overall deadline, and it can retry and resume mid-file.
+  const part = `${file}.part`;
+  const r = spawnSync('curl', ['-fsSL', '--retry', '8', '--retry-delay', '15', '--retry-all-errors', '-C', '-', '-A', UA, '-o', part, DUMP_URL], { stdio: 'inherit' });
+  if (r.status !== 0) throw new Error(`dump download failed (curl exit ${r.status})`);
+  renameSync(part, file);
+  log('downloaded');
   return file;
 }
 
@@ -216,7 +218,7 @@ async function lookupEntities(ids: string[], cache: Cache) {
       got.add(id);
     }
     for (const id of batch) if (!got.has(id)) cache.ents[id] = { ...cache.ents[id], c: '', d: today };
-    if (++done % 25 === 0) log(`  items ${done * 400}/${todo.length}`);
+    if (++done % 25 === 0) { log(`  items ${done * 400}/${todo.length}`); saveCache(cache); }
   });
 }
 
