@@ -20,6 +20,11 @@ const SKIP_TITLE = /^(Main_Page|-|List_of_|Lists_of_|Deaths_in_|\d{4}$|\d{4}_in_
 const BLOCK = /^(XXX.*|XNXX|XHamster|Pornhub|Pornography|Sex|Sexual_intercourse|Beeg|XVideos|OnlyFans|Mia_Khalifa|Bonnie_Blue|\.xxx|Cleavage.*|Orgasm|Masturbation)$/i;
 // Violent or tragic events make for a bad game. Skip them by title and by Wikidata type.
 const GRIM_TITLE = /(shooting|massacre|murder|killing_of|death_of|disappearance_of|bombing|attack|assassination|stabbing|war_crime|genocide)/i;
+// Adult performers and films, by Wikidata occupation / type: kept out like the BLOCK titles.
+// Occupations: pornographic film actor, AV actress, erotic photography model, fetish model,
+// pornographic film director, pornographic film producer. Type: pornographic film.
+const ADULT_OCCUPATIONS = new Set(['Q488111', 'Q1079215', 'Q3286043', 'Q8193763', 'Q17456089', 'Q17456111']);
+const ADULT_TYPES = new Set(['Q185529']);
 const GRIM_TYPES = new Set(['Q21480300', 'Q2223653', 'Q132821', 'Q149086', 'Q3882219', 'Q2252077', 'Q1139665', 'Q13418847', 'Q750215', 'Q217327', 'Q41397', 'Q7283']);
 
 const TYPE_CAT: Record<string, Cat> = {
@@ -125,7 +130,8 @@ async function entities(f: Fetcher, ids: string[]): Promise<Map<string, Entity>>
 
 export function classify(e: Entity | undefined): { cat?: Cat; grim: boolean } {
   if (!e) return { grim: false };
-  if (e.p31.some((t) => GRIM_TYPES.has(t))) return { grim: true };
+  if (e.p31.some((t) => GRIM_TYPES.has(t) || ADULT_TYPES.has(t))) return { grim: true };
+  if (e.p106.some((o) => ADULT_OCCUPATIONS.has(o))) return { grim: true };
   if (e.p31.includes('Q5')) {
     for (const o of e.p106) if (OCC_CAT[o]) return { cat: OCC_CAT[o], grim: false };
     return { grim: false };
