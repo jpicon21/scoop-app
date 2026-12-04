@@ -8,10 +8,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import sample from '../src/lib/sample-edition.json' with { type: 'json' };
 import { HOT_QUESTIONS, hotStart } from '../shared/game';
+import { norm } from '../shared/format';
 import type { Edition } from '../shared/types';
 
 const { hot, order } = hotStart(sample as unknown as Edition);
 const cat = order[0], top = hot[cat][0];
+/** A longer answer in the same category, for "Did you mean" (one letter off a 10+ letter name is 90% right; 80% is enough). */
+const long = hot[cat].find((e) => norm(e.n).length >= 10)!;
 
 // One at a time: the tests share a database, and the review reads how many others have filed.
 test.describe.configure({ mode: 'serial' });
@@ -64,6 +67,11 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
 
   // What's Hot: name the category's #1, then leave: the section is filed with that one answer.
   await expect(page.getByText(HOT_QUESTIONS[cat]).first()).toBeVisible();
+  // A name one letter short is filled in for you, with "Did you mean" above the box.
+  await page.getByLabel('Your answer').fill(long.n.slice(0, -1));
+  await page.getByLabel('Your answer').press('Enter');
+  await expect(page.getByText(`Did you mean "${long.n}"?`)).toBeVisible();
+  await expect(page.getByLabel('Your answer')).toHaveValue(long.n);
   await page.getByLabel('Your answer').fill(top.n);
   await page.getByLabel('Your answer').press('Enter');
   await expect(page.getByText(`${top.n} is #1 in`)).toBeVisible();

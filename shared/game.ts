@@ -239,13 +239,24 @@ export function matchHot<T extends { keys: string[] }>(list: T[], input: string)
   const q = norm(input);
   if (!q) return null;
   for (const it of list) if (it.keys.includes(q)) return it;
-  if (q.length >= 5)
-    for (const it of list)
-      for (const k of it.keys) if (near(q, k)) return it;
-  return null;
+  return typoOf(list, input)?.it ?? null;
 }
 /** A small typo: both 5+ characters, 1 edit apart (2 when the answer is 9+). Lengths more than 2 apart can't be. */
 const near = (q: string, k: string) => k.length >= 5 && Math.abs(k.length - q.length) <= 2 && lev(q, k) <= (k.length >= 9 ? 2 : 1);
+/** The first entry (best rank first) a guess is a small typo of, and which of its keys. */
+export function typoOf<T extends { keys: string[] }>(list: T[], input: string): { it: T; k: string } | null {
+  const q = norm(input);
+  if (q.length < 5) return null;
+  for (const it of list) for (const k of it.keys) if (near(q, k)) return { it, k };
+  return null;
+}
+
+/** How alike a guess is to an answer's key, 0 to 1: the share of letters right (1 − edits / the longer length), on normalized text. */
+export const likeness = (q: string, k: string) => { const n = Math.max(q.length, k.length); return n ? 1 - lev(q, k) / n : 1; };
+/** "Did you mean": a typo at least this alike to what it's a typo of gets the answer filled in, for the player to file. */
+export const SUGGEST_AT = 0.8;
+/** Whether a guess is close enough to the key it's a typo of (`k`) to suggest that answer. */
+export const suggests = (input: string, k: string | undefined) => !!k && likeness(norm(input), k) >= SUGGEST_AT;
 
 /**
  * How a What's Hot guess is judged, given the category: the best-ranked entry it names exactly, else the
@@ -255,8 +266,9 @@ export type HotResolve = (cat: string, input: string) => HotMatch | null;
 /** Judges a guess against a list the app has (older editions). */
 export function localMatch(list: HotEntry[], input: string): HotMatch | null {
   const ex = exactHot(list, input);
-  const it = ex ?? matchHot(list, input);
-  return it ? { n: it.n, v: it.v, rank: it.rank, exact: !!ex } : null;
+  if (ex) return { n: ex.n, v: ex.v, rank: ex.rank, exact: true };
+  const t = typoOf(list, input);
+  return t ? { n: t.it.n, v: t.it.v, rank: t.it.rank, exact: false, k: t.k } : null;
 }
 
 /**
@@ -279,7 +291,7 @@ export function hotKeyBuckets(list: HotEntry[]): Record<string, HotKey[]> {
 /** Judges a normalized guess against its bucket (sorted by rank). */
 export function matchKeys(bucket: HotKey[], q: string): HotMatch | null {
   for (const [k, rank, n, v] of bucket) if (k === q) return { n, v, rank, exact: true };
-  if (q.length >= 5) for (const [k, rank, n, v] of bucket) if (near(q, k)) return { n, v, rank, exact: false };
+  if (q.length >= 5) for (const [k, rank, n, v] of bucket) if (near(q, k)) return { n, v, rank, exact: false, k };
   return null;
 }
 /** A resolver from the server's stored matches for a run's answers (in order). */
