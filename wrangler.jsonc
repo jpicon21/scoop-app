@@ -17,6 +17,6 @@
   "triggers": { "crons": ["15 6 * * *", "15 9 * * *"] },
   // GOOGLE_CLIENT_ID: OAuth "Web application" client ID from Google Cloud Console (public, not a secret).
   // Leave empty to hide Google sign-in.
-  "vars": { "CONTACT": "REPLACE_WITH_YOUR_EMAIL", "GOOGLE_CLIENT_ID": "" },
+  "vars": { "CONTACT": "jpicon21@gmail.com", "GOOGLE_CLIENT_ID": "" },
   "observability": { "enabled": true }
 }
