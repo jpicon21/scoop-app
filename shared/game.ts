@@ -10,8 +10,8 @@ import { makeRng } from './rng';
  *               up the category's list they are as a percentage (top 0.1% = 50, 1% = 35, 5% = 25,
  *               20% = 10, anywhere else = 5), so tiers stay in proportion however long the list is.
  *   Spike       closeness: you type the story you think made the spike; it scores by how near your
- *               answer ranks to the real story on the same list. The exact story = 75, within 3 ranks = 35,
- *               within 10 = 25, within 25 = 10, within 50 = 5; further off counts as a miss. Spikes come
+ *               answer ranks to the real story on the same list. The exact story = 75, within 2 ranks = 50,
+ *               within 8 = 35, within 15 = 25, within 30 = 10, within 50 = 5; further off counts as a miss. Spikes come
  *               from the day's own top stories, so both ranks are real.
  *   Pulse       the streak itself: each right guess is worth its place in the current run of right
  *               guesses (ladderValue): 5, 5, 10, 25, 35, 35, 35, 50, 50, and the 10th in a row is The
@@ -23,14 +23,14 @@ import { makeRng } from './rng';
  * Value tiers. `hot` is the share of a What's Hot category (from the top) that earns `min` (0: only #1);
  * `spike` the most ranks a Spike answer can be off (-1: only the exact story, null: not in Spike);
  * `run` how many right in a row a Pulse guess needs (null: not in Pulse). The Scoop is #1 in a What's Hot category,
- * the exact story in Spike and the 10th right in a row in Pulse; Breaking isn't in Spike.
+ * the exact story in Spike and the 10th right in a row in Pulse.
  */
 export const TIERS = [
   { min: 75, icon: '🔥', name: 'The Scoop', hot: 0, spike: -1, run: 10 },
-  { min: 50, icon: '🚨', name: 'Breaking', hot: 0.001, spike: null, run: 8 },
-  { min: 35, icon: '📡', name: 'Exclusive', hot: 0.01, spike: 3, run: 5 },
-  { min: 25, icon: '📺', name: 'Headline', hot: 0.05, spike: 10, run: 4 },
-  { min: 10, icon: '📻', name: 'Bulletin', hot: 0.2, spike: 25, run: 3 },
+  { min: 50, icon: '🚨', name: 'Breaking', hot: 0.001, spike: 2, run: 8 },
+  { min: 35, icon: '📡', name: 'Exclusive', hot: 0.01, spike: 8, run: 5 },
+  { min: 25, icon: '📺', name: 'Headline', hot: 0.05, spike: 15, run: 4 },
+  { min: 10, icon: '📻', name: 'Bulletin', hot: 0.2, spike: 30, run: 3 },
   { min: 5, icon: '📰', name: 'Brief', hot: 1, spike: 50, run: 1 },
 ] as const;
 export type Tier = (typeof TIERS)[number];

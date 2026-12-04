@@ -31,8 +31,9 @@ describe('tiers', () => {
     expect(tierRule('pulse', TIERS[5])).toBe('1st–2nd in a row');
   });
 
-  it('Spike skips Breaking: the exact story (75), then within 3, 10, 25 and 50 ranks', () => {
-    expect(tiersFor('spike').map((t) => t.min)).toEqual([75, 35, 25, 10, 5]);
+  it('Spike: the exact story (75), then within 2, 8, 15, 30 and 50 ranks', () => {
+    expect(tiersFor('spike').map((t) => [t.min, t.spike])).toEqual([[75, -1], [50, 2], [35, 8], [25, 15], [10, 30], [5, 50]]);
+    expect(tierRule('spike', TIERS[1])).toBe('within 2 ranks');
     expect(tiersFor('pulse').map((t) => t.min)).toEqual([75, 50, 35, 25, 10, 5]);
   });
 });
@@ -168,7 +169,7 @@ describe('replay', () => {
 
   it('Spike: naming a clue scores nothing, even one ranked close enough to count as a near miss', () => {
     const order = spikeStart(edition);
-    // The first question with a clue within 3 ranks of the answer (worth 35 if it weren't a clue).
+    // The first question with a clue within 3 ranks of the answer (worth 35 or 50 if it weren't a clue).
     const i = order.slice(0, CAPS.spike).findIndex((s) => spikeClues(edition, s).list.some((c) => Math.abs(rankOn(edition, c.v) - rankOn(edition, spikeViews(s))) <= 3));
     expect(i).toBeGreaterThanOrEqual(0);
     const s = order[i], clue = spikeClues(edition, s).list.find((c) => Math.abs(rankOn(edition, c.v) - rankOn(edition, spikeViews(s))) <= 3)!;
