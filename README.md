@@ -29,7 +29,7 @@ One Cloudflare Worker (`scoop`) serves both the API and the web app. Vite builds
 | `worker/http.ts`, `worker/memo.ts` | Shared Worker helpers: JSON responses, the admin check, per-IP rate limits; and the in-memory cache for popular database reads. |
 | `tests/`, `e2e/` | Unit tests (Vitest: scoring, replay, matching, the edition builder; `tests/worker/`: the cache and the rate limits) and browser tests (Playwright: a new player files a section and makes the leaderboard on a fresh database; the practice paper when the edition can't load). |
 | `.github/workflows/` | `checks.yml` on every pull request, `deploy.yml` on every push to main, `nightly.yml` for the daily edition. |
-| D1 `scoop-db` | `editions` (one JSON per day), `hot_keys` (each What's Hot category's match keys, bucketed by first two letters; pruned after a few days), `players` (unique usernames), `runs` (scored runs). Schema lives in `migrations/`. `plays` is the old anonymous results table, no longer written. |
+| D1 `scoop-db` | `editions` (one JSON per day), `hot_keys` (each What's Hot category's match keys, bucketed by first two letters; pruned after a few days), `players` (unique usernames), `runs` (scored runs). Schema lives in `migrations/`. |
 | Schedule | GitHub Actions builds and publishes yesterday's edition around 03:30-04:30 UTC. The Worker's cron (06:15 and 09:15 UTC) builds the smaller top-1000 edition only if the day is still missing. |
 
 API:
@@ -153,8 +153,6 @@ npm run build        # typecheck + production build into dist/
 Pull requests run `npm run check`, `npm test` and `npm run test:e2e` (`.github/workflows/checks.yml`); a failed browser test uploads its trace. The browser test uses the installed Google Chrome, so there's no browser download.
 
 The "Reset (testing)" link in the footer, for replaying today, shows in dev, or in production with `?dev` in the URL. In dev, empty ad slots show as dashed placeholders.
-
-The pre-React single-file version is kept in `legacy/index.html` for reference. Delete it once you no longer need it.
 
 ## Notes
 

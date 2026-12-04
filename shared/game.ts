@@ -341,9 +341,6 @@ export const TIMEOUT = '';
 /* ---------------------------------------------------------------- replay */
 export class InvalidRun extends Error {}
 
-/** Kept for What's Hot callers. */
-export const HOT_TIMEOUT = TIMEOUT;
-
 /**
  * Replays a run from its raw answers, one per question, and scores it. Every question counts:
  * a right answer scores its value and adds its streak bonus to the total; a miss scores 0 and resets the streak. A run with every question answered is 'clear' when all
@@ -370,7 +367,7 @@ export function replay(edition: Edition, mode: Mode, answers: string[], resolve?
     const used = new Set<string>();
     answers.forEach((input, i) => {
       const cat = order[i % order.length], list = hot[cat], q = HOT_QUESTIONS[cat], size = sizes[cat];
-      if (input === HOT_TIMEOUT) return push({ q, a: 'Time ran out', ok: false, opts: hotOptions(edition, list, { size }) }, 0, '');
+      if (input === TIMEOUT) return push({ q, a: 'Time ran out', ok: false, opts: hotOptions(edition, list, { size }) }, 0, '');
       const it = find(cat, input);
       if (it && !used.has(it.n)) {
         used.add(it.n);
