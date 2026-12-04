@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { HotMatch } from '../../shared/types';
-import { HOT_NOUNS, HOT_QUESTIONS, HOT_SECONDS, TIMEOUT, capFor, hotStart, hotValue, suggests } from '../../shared/game';
+import { HOT_NOUNS, HOT_QUESTIONS, HOT_SECONDS, TIMEOUT, capFor, hotStart, hotValue, partOf, suggests } from '../../shared/game';
 import { checkHot } from '../lib/hotCheck';
 import { AnswerBox, Countdown, DockHint } from './Dock';
 import { Paper, type Story } from './Paper';
@@ -9,7 +9,8 @@ import type { RunProps } from './types';
 /**
  * Name anything in the category from yesterday's most-read list; the category's #1 is The Scoop (75), and less
  * the further down it ranks. Keep guessing until the clock runs out: an answer that isn't on the list is
- * wiped, a misspelled one is corrected for you when it's 80% right ("Did you mean") or else gets a nudge to fix it,
+ * wiped, a misspelled one is corrected for you when it's 80% right or part of a longer name ("Did you mean") or else
+ * gets a nudge to fix it,
  * and when time's up whatever is in the box is the answer.
  */
 export function HotGame({ edition, answered, points, landed, answer, next }: RunProps) {
@@ -89,10 +90,12 @@ export function HotGame({ edition, answered, points, landed, answer, next }: Run
     const it = m?.exact ? m : null;
     if (it && usedAlready(it.n)) { setHint(`Already used ${it.n}. Try another.`); setValue(''); return; }
     if (it) return score(v, it);
-    // At least 80% right: the answer is filled in for them to file. Any other typo: a nudge to fix it.
-    if (m && suggests(v, m.k)) {
-      if (usedAlready(m.n)) { setHint(`Already used ${m.n}. Try another.`); setValue(''); return; }
-      setValue(m.n); setHint(`Did you mean "${m.n}"?`); return;
+    // At least 80% right, or part of a longer name in the category (among the answers the app has: all of them on
+    // older editions, the top ones on deep editions): the name is filled in for them to file. Any other typo: a nudge.
+    const sug = m && suggests(v, m.k) ? m.n : partOf(list, v)?.it.n;
+    if (sug) {
+      if (usedAlready(sug)) { setHint(`Already used ${sug}. Try another.`); setValue(''); return; }
+      setValue(sug); setHint(`Did you mean "${sug}"?`); return;
     }
     if (m) { setHint(`"${v}" looks misspelled. Fix it and try again.`); return; }
     setHint(`"${v}" isn't on the list. Keep guessing.`);

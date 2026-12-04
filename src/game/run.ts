@@ -5,11 +5,8 @@ import { HINT_COST, HINT_MAX, capFor, replay } from '../../shared/game';
 import { setLog, setResult } from '../lib/results';
 import { hotResolver } from '../lib/hotCheck';
 
-/**
- * `earned`: the answers' points; `hints`: hints taken per question (Spike). `points` is what the run stands at, hints
- * paid for: it can dip below 0 while playing (hints before any points), though a filed section never does.
- */
-export interface LiveRun { date: string; mode: Mode; cap: number; answers: string[]; right: number; inRow: number; earned: number; hints: number[]; points: number }
+/** `hints`: hints taken per question (Spike). `points` is what the run stands at, hints paid for: never below 0. */
+export interface LiveRun { date: string; mode: Mode; cap: number; answers: string[]; right: number; inRow: number; hints: number[]; points: number }
 export interface Score { answered: number; right: number; inRow: number; points: number }
 
 let live: LiveRun | null = null;
@@ -24,14 +21,13 @@ export const takeFocus = () => { const f = focus; focus = null; return f; };
 
 /** Starts a run. It counts from this moment: no restarting a bad one. */
 export function startRun(edition: Edition, mode: Mode) {
-  live = { date: edition.date, mode, cap: capFor(edition, mode), answers: [], right: 0, inRow: 0, earned: 0, hints: [], points: 0 };
+  live = { date: edition.date, mode, cap: capFor(edition, mode), answers: [], right: 0, inRow: 0, hints: [], points: 0 };
   score = { answered: 0, right: 0, inRow: 0, points: 0 };
   setResult(edition.date, mode, 0);
   emit();
 }
 
 const rescore = (r: LiveRun) => {
-  r.points = r.earned - HINT_COST * r.hints.reduce((s, h) => s + (h ?? 0), 0);
   score = { answered: r.answers.length, right: r.right, inRow: r.inRow, points: r.points };
   emit();
 };
@@ -41,17 +37,23 @@ export function answerRun(raw: string, ok: boolean, value: number) {
   const r = live;
   if (!r) return;
   r.answers.push(raw);
-  if (ok) { r.inRow++; r.right++; r.earned += value; } else r.inRow = 0;
+  if (ok) { r.inRow++; r.right++; r.points += value; } else r.inRow = 0;
   setResult(r.date, r.mode, r.right);
   rescore(r);
 }
 
-/** Spike: a hint on the current question (up to HINT_MAX), paid for at once. */
-export function hintRun() {
+/**
+ * Spike: a hint on the current question (up to HINT_MAX), paid for at once, the way replay charges it: HINT_COST
+ * off the score, which never goes below 0. Returns what it cost (0 at 0 points).
+ */
+export function hintRun(): number {
   const r = live, i = r?.answers.length ?? 0;
-  if (!r || (r.hints[i] ?? 0) >= HINT_MAX) return;
+  if (!r || (r.hints[i] ?? 0) >= HINT_MAX) return 0;
   r.hints[i] = (r.hints[i] ?? 0) + 1;
+  const cost = Math.min(HINT_COST, r.points);
+  r.points -= cost;
   rescore(r);
+  return cost;
 }
 
 /**
