@@ -35,6 +35,10 @@ const MIN_VIEWS = 5;
 const TOP = 50;
 /** Re-check an item's category after this many days, a page with no Wikidata item after this many. */
 const ENT_TTL = 120, PAGE_TTL = 7;
+/** Items' re-checks are spread over this many days after ENT_TTL, so they don't all come due the same night. */
+const ENT_SPREAD = 30;
+/** Forget a title that hasn't been among the candidates for this many days (and items no title points to). */
+const KEEP_UNSEEN = 60;
 /** Bump when the category rules in worker/build.ts change: every cached item is sorted again (labels and Claude's work are kept). */
 const RULES_VERSION = 2;
 
@@ -112,11 +116,23 @@ async function pool<T>(items: T[], n: number, fn: (x: T, i: number) => Promise<v
 const chunks = <T>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
 // ---------------------------------------------------------------- cache
-/** title -> [QID or '' for none, day checked]; QID -> category ('' none, '!' grim), label, aliases, day checked. */
-interface Cache extends PassCache { pages: Record<string, [string, number]>; ents: Record<string, Ent>; rules?: number }
+/**
+ * title -> [QID or '' for none, day checked, day last among the candidates];
+ * QID -> category ('' none, '!' grim), label, aliases, day checked (see Ent).
+ */
+interface Cache extends PassCache { pages: Record<string, [string, number, number?]>; ents: Record<string, Ent>; rules?: number }
 function loadCache(): Cache {
   if (!existsSync(cacheFile)) return { pages: {}, ents: {} };
   try { return JSON.parse(gunzipSync(readFileSync(cacheFile)).toString()); } catch { return { pages: {}, ents: {} }; }
+}
+/** Drops titles not seen in KEEP_UNSEEN days, then items no title points to, so the cache doesn't grow forever. */
+function pruneCache(c: Cache) {
+  let titles = 0, items = 0;
+  for (const [t, p] of Object.entries(c.pages)) if (today - (p[2] ?? p[1]) > KEEP_UNSEEN) { delete c.pages[t]; titles++; }
+  const live = new Set(Object.values(c.pages).map((p) => p[0]));
+  for (const ids of Object.values(c.pending?.chunks ?? {})) for (const q of ids) live.add(q); // a batch still out
+  for (const q of Object.keys(c.ents)) if (!live.has(q)) { delete c.ents[q]; items++; }
+  if (titles || items) log(`cache: forgot ${titles} titles and ${items} items not seen in ${KEEP_UNSEEN} days`);
 }
 function saveCache(c: Cache) {
   mkdirSync(dirname(cacheFile), { recursive: true });
@@ -200,7 +216,9 @@ async function lookupPages(titles: string[], cache: Cache) {
 
 /** Categories for QIDs not cached (or stale), from their P31 (instance of) and P106 (occupation). */
 async function lookupEntities(ids: string[], cache: Cache) {
-  const todo = ids.filter((q) => { const e = cache.ents[q]; return !e || today - e.d > ENT_TTL; });
+  // Each item's re-check day is spread by its id, so a night only re-checks a slice of them.
+  const ttl = (q: string) => ENT_TTL + (Number(q.slice(1)) % ENT_SPREAD);
+  const todo = ids.filter((q) => { const e = cache.ents[q]; return !e || today - e.d > ttl(q); });
   log(`items to classify: ${todo.length} of ${ids.length}`);
   let done = 0;
   await pool(chunks(todo, 400), 1, async (batch) => {
@@ -314,10 +332,12 @@ async function main() {
 
   try {
     await lookupPages(titles, cache);
+    for (const t of titles) if (cache.pages[t]) cache.pages[t][2] = today;
     const qids = [...new Set(titles.map((t) => cache.pages[t][0]).filter(Boolean))];
     await lookupEntities(qids, cache);
     await lookupLabels(qids.filter((q) => catOf(cache.ents[q]) && catOf(cache.ents[q]) !== '!'), cache);
   } finally {
+    pruneCache(cache);
     saveCache(cache); // keep what we learned even if a lookup failed
   }
 
