@@ -6,7 +6,7 @@ import type { Edition, HotMatch } from '../shared/types';
 import {
   CAPS, HOT_MAX, InvalidRun, PERFECT_BONUS, PERFECT_SECTION, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
   hotStart, hotValue, ladderMax, SPIKE_EXACT, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
-  rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, spikeClues, spikeStart, spikeViews, tierRule, dayTopics, likeness, suggests, typoOf,
+  rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, spikeClues, spikeStart, spikeViews, tierRule, dayTopics, likeness, suggests, typoOf, SUGGEST_AT,
 } from '../shared/game';
 import { norm } from '../shared/format';
 
@@ -100,7 +100,7 @@ describe('What\'s Hot matching', () => {
   });
 });
 
-describe('"Did you mean": autocorrect at 90% alike', () => {
+describe('"Did you mean": autocorrect at 80% alike', () => {
   const { hot, order } = hotStart(edition);
   const list = hot[order[0]];
 
@@ -110,10 +110,13 @@ describe('"Did you mean": autocorrect at 90% alike', () => {
     expect(likeness('same', 'same')).toBe(1);
   });
 
-  it('suggests only at 90% or more: one wrong letter needs a name of 10+ letters', () => {
-    expect(suggests('Warren Buffet', 'warrenbuffett')).toBe(true);
-    expect(suggests('leonardo dicapro', 'leonardodicaprio')).toBe(true);
-    expect(suggests('Zendya', 'zendaya')).toBe(false); // still a typo (a nudge, and it counts when time's up), not a suggestion
+  it('suggests at 80% or more: one wrong letter on 5+ letters, two on 10+', () => {
+    expect(SUGGEST_AT).toBe(0.8);
+    expect(suggests('Warren Buffet', 'warrenbuffett')).toBe(true); // 92%
+    expect(suggests('Zendya', 'zendaya')).toBe(true); // 86%
+    expect(suggests('Rihana', 'rihanna')).toBe(true); // 86%
+    expect(suggests('leonrdo dicapro', 'leonardodicaprio')).toBe(true); // 2 off 16: 88%
+    expect(suggests('abcdefgxy', 'abcdefghi')).toBe(false); // 2 off 9: 78%, still a typo (a nudge, and it counts when time's up)
     expect(suggests('anything', undefined)).toBe(false);
   });
 

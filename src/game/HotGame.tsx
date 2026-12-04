@@ -9,7 +9,7 @@ import type { RunProps } from './types';
 /**
  * Name anything in the category from yesterday's most-read list; the category's #1 is The Scoop (75), and less
  * the further down it ranks. Keep guessing until the clock runs out: an answer that isn't on the list is
- * wiped, a misspelled one is corrected for you when it's 90% right ("Did you mean") or else gets a nudge to fix it,
+ * wiped, a misspelled one is corrected for you when it's 80% right ("Did you mean") or else gets a nudge to fix it,
  * and when time's up whatever is in the box is the answer.
  */
 export function HotGame({ edition, answered, points, landed, answer, next }: RunProps) {
@@ -89,7 +89,7 @@ export function HotGame({ edition, answered, points, landed, answer, next }: Run
     const it = m?.exact ? m : null;
     if (it && usedAlready(it.n)) { setHint(`Already used ${it.n}. Try another.`); setValue(''); return; }
     if (it) return score(v, it);
-    // At least 90% right: the answer is filled in for them to file. Any other typo: a nudge to fix it.
+    // At least 80% right: the answer is filled in for them to file. Any other typo: a nudge to fix it.
     if (m && suggests(v, m.k)) {
       if (usedAlready(m.n)) { setHint(`Already used ${m.n}. Try another.`); setValue(''); return; }
       setValue(m.n); setHint(`Did you mean "${m.n}"?`); return;

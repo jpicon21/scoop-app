@@ -254,7 +254,7 @@ export function typoOf<T extends { keys: string[] }>(list: T[], input: string): 
 /** How alike a guess is to an answer's key, 0 to 1: the share of letters right (1 − edits / the longer length), on normalized text. */
 export const likeness = (q: string, k: string) => { const n = Math.max(q.length, k.length); return n ? 1 - lev(q, k) / n : 1; };
 /** "Did you mean": a typo at least this alike to what it's a typo of gets the answer filled in, for the player to file. */
-export const SUGGEST_AT = 0.9;
+export const SUGGEST_AT = 0.8;
 /** Whether a guess is close enough to the key it's a typo of (`k`) to suggest that answer. */
 export const suggests = (input: string, k: string | undefined) => !!k && likeness(norm(input), k) >= SUGGEST_AT;
 

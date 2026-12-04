@@ -13,7 +13,7 @@ import type { Edition } from '../shared/types';
 
 const { hot, order } = hotStart(sample as unknown as Edition);
 const cat = order[0], top = hot[cat][0];
-/** A longer answer in the same category, for "Did you mean" (one letter off a 10+ letter name is 90%+ right). */
+/** A longer answer in the same category, for "Did you mean" (one letter off a 10+ letter name is 90% right; 80% is enough). */
 const long = hot[cat].find((e) => norm(e.n).length >= 10)!;
 
 // One at a time: the tests share a database, and the review reads how many others have filed.
