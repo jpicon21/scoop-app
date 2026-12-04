@@ -7,7 +7,7 @@ import {
   CAPS, HOT_MAX, InvalidRun, PERFECT_BONUS, PERFECT_SECTION, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
   hotStart, hotValue, ladderMax, SPIKE_EXACT, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
   rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, spikeClues, spikeStart, spikeViews, tierRule, dayTopics, likeness, suggests, typoOf, SUGGEST_AT,
-  HINT_COST, HINT_MAX, hintLeaks, spikeHeadline, spikeHints, editsWithin, partOf,
+  HINT_COST, HINT_MAX, hintLeaks, spikeHeadline, spikeHints, editsWithin, partOf, listFromBuckets, prepHot,
 } from '../shared/game';
 import { norm } from '../shared/format';
 
@@ -335,6 +335,20 @@ describe('"Did you mean" for part of a longer name', () => {
     expect(partOf(items('Grand Slam', 'Grand Prix'), 'grand')?.it.n).toBe('Grand Slam');
     // The same length or shorter is a typo, not a part: typoOf's job.
     expect(partOf(items('Drake'), 'drake')).toBeNull();
+  });
+
+  it("searches a deep edition's whole category (thousands of names) in a blink", () => {
+    const W = ['amber', 'brook', 'cedar', 'delta', 'ember', 'flint', 'grove', 'harbor', 'indigo', 'juniper'];
+    const names = Array.from({ length: 8000 }, (_, i) => ({ n: `${W[i % 10]} ${W[Math.floor(i / 10) % 10]} ${W[Math.floor(i / 100) % 10]}son ${i}`, v: 8000 - i }));
+    const list = listFromBuckets(Object.values(hotKeyBuckets(prepHot({ actor: names }).actor)));
+    expect(list.length).toBe(8000);
+    let t = performance.now();
+    // The best-ranked of the (equally long) names with it inside: "amber brook cedarson 7210".
+    expect(partOf(list, 'brook cedarson 7')?.it.n).toBe('amber brook cedarson 7210');
+    expect(performance.now() - t).toBeLessThan(100);
+    t = performance.now();
+    expect(partOf(list, 'zzqqx wwvvy uutts')).toBeNull(); // nothing close: the slow path, mostly skipped by the letter-pair check
+    expect(performance.now() - t).toBeLessThan(250);
   });
 
   it('is fast enough to run on every guess against the whole day', () => {

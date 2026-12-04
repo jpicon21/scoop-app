@@ -4,7 +4,10 @@
 // stale; only use it for data that's the same for every player. Concurrent misses for the same key share one
 // read. (Cloudflare's own edge cache would bill every static file as a Worker request; this doesn't.)
 
-/** Most entries kept per isolate; the oldest go first. What's Hot buckets are the bulk (a few KB to ~50 KB each). */
+/**
+ * Most entries kept per isolate; the oldest go first. What's Hot buckets are the bulk (a few KB to ~50 KB each), plus
+ * a whole category's list for /api/hot/list (0.3 to 1.5 MB each, a few at a time).
+ */
 const MAX_ENTRIES = 400;
 
 const store = new Map<string, { at: number; ttl: number; value: Promise<unknown> }>();

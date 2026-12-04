@@ -3,9 +3,10 @@
 //   - a trend chart: points per question drawn left to right like an episode-ratings graph, each answer
 //     a tier-shaded marker, a dashed trend line through the run, and today's average as a dotted reference.
 //     For the whole edition the three sections sit side by side as shaded "seasons".
-import { MODE_IDS, type Distribution, type Mode, type RunEntry } from '../../shared/types';
-import { HINT_COST, PERFECT_BONUS, PERFECT_SECTION, TIERS, deskLadder, hasStreak, maxPoints, rankFor, rankRange, tierFor, tierRule, tiersFor, type Tier } from '../../shared/game';
-import { fmt, plural } from '../../shared/format';
+import { useMemo, useRef, useState } from 'react';
+import { MODE_IDS, type Distribution, type Mode, type RunEntry, type RunOption } from '../../shared/types';
+import { HINT_COST, PERFECT_BONUS, PERFECT_SECTION, TIERS, deskLadder, hasStreak, maxPoints, partOf, rankFor, rankRange, tierFor, tierRule, tiersFor, typoOf, type Tier } from '../../shared/game';
+import { fmt, norm, plural } from '../../shared/format';
 import { useSize } from './useSize';
 
 const FONT = 'Libre Franklin,system-ui,sans-serif';
@@ -255,12 +256,82 @@ export function ScoringKey({ mode, brief, fold, className = '' }: { mode: Mode; 
   );
 }
 
+/** An answer in a question card's list; `keys` (its normalized names) make it searchable. */
+export type SearchOption = RunOption & { keys?: string[] };
+
+/** One answer in a question card's list: its tier, name ("you" on yours), and rank and points. */
+function OptionRow({ o, style }: { o: SearchOption; style?: React.CSSProperties }) {
+  return (
+    <li style={style} className={`flex items-center gap-1.5 py-px font-sans text-[10px] ${o.picked ? 'font-semibold' : ''}`}>
+      <span className={`w-4 shrink-0 text-center ${o.right ? 'text-ok' : 'text-mute'}`}>{o.pts != null ? tierFor(o.pts).icon : o.right ? '✓' : '·'}</span>
+      <span className={`min-w-0 truncate ${o.picked && !o.right ? 'text-press line-through' : ''}`}>{o.n}</span>
+      {o.picked && <span className="shrink-0 text-[8.5px] tracking-wider text-press uppercase">you</span>}
+      <span className="ml-auto shrink-0 text-right text-mute tabular-nums">{[o.note, o.pts != null ? `${o.pts}` : null].filter(Boolean).join(' · ')}</span>
+    </li>
+  );
+}
+
+/** Rows in AnswerSearch: their height, and the list's (about 11 rows). */
+const ROW_H = 18, LIST_H = 198;
+/**
+ * Every answer a question could have had (thousands in a What's Hot category), with a search box to find where any
+ * answer ranks and what it's worth. Yours is pinned on top. Only the rows in view are drawn, so the whole list scrolls.
+ */
+function AnswerSearch({ opts, total, loading }: { opts: SearchOption[]; total: number; loading: boolean }) {
+  const [query, setQuery] = useState('');
+  const [top, setTop] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const mine = opts.find((o) => o.picked);
+  const shown = useMemo(() => {
+    const q = norm(query);
+    if (!q) return opts;
+    const keyed = opts.map((o) => ({ o, keys: o.keys ?? [norm(o.n)] }));
+    const hits = keyed.filter((x) => x.keys.some((k) => k.includes(q))).map((x) => x.o);
+    if (hits.length) return hits;
+    // Nothing has it: the answer it's a typo of, if any.
+    const near = typoOf(keyed, query) ?? partOf(keyed, query);
+    return near ? [near.it.o] : [];
+  }, [opts, query]);
+  const first = Math.max(0, Math.floor(top / ROW_H) - 5), last = Math.min(shown.length, first + Math.ceil(LIST_H / ROW_H) + 10);
+
+  return (
+    <div className="border-t border-line px-2.5 pt-1.5 pb-1">
+      <input
+        type="search" value={query} aria-label="Search the answers"
+        onChange={(e) => { setQuery(e.target.value); setTop(0); box.current?.scrollTo(0, 0); }}
+        placeholder={`Search all ${fmt(total)} answers`}
+        className="w-full rounded-[2px] border border-ink bg-paper px-2 py-1 font-sans text-[16px]/[1.2] outline-none placeholder:text-mute focus:border-press md:text-[13px]"
+      />
+      <div className="mt-1 flex justify-between font-sans text-[9.5px] tracking-wider text-mute uppercase">
+        <span>{loading ? 'Loading every answer…' : query ? `${fmt(shown.length)} of ${fmt(opts.length)}` : `${fmt(opts.length)} answers`}</span>
+        <span>Rank · points</span>
+      </div>
+      {mine && !query && (
+        <ul className="m-0 list-none border-b border-line p-0 pb-0.5" aria-label="Your answer"><OptionRow o={mine} /></ul>
+      )}
+      {shown.length ? (
+        <div ref={box} onScroll={(e) => setTop(e.currentTarget.scrollTop)} className="relative overflow-y-auto" style={{ height: Math.min(LIST_H, shown.length * ROW_H) }}>
+          <ul className="relative m-0 list-none p-0" style={{ height: shown.length * ROW_H }}>
+            {shown.slice(first, last).map((o, i) => (
+              <OptionRow key={`${first + i}:${o.n}`} o={o} style={{ position: 'absolute', left: 0, right: 0, top: (first + i) * ROW_H, height: ROW_H }} />
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="m-0 py-1.5 font-sans text-[11px] text-mute">Nothing like “{query}” in this category.</p>
+      )}
+    </div>
+  );
+}
+
 /** What hints cost, for the review: "−4", or "free" when taken at 0 points. */
 export const hintCostText = (cost: number) => (cost ? `−${cost}` : 'free');
 
 /** One question as a collapsible card: what was asked and what you said; open it for every possible answer. */
-export function QuestionCard({ entry, n, opts, open, onToggle }: {
-  entry: RunEntry; n: number; opts: RunEntry['opts']; open: boolean; onToggle: (open: boolean) => void;
+export function QuestionCard({ entry, n, opts, open, onToggle, search }: {
+  entry: RunEntry; n: number; opts: SearchOption[] | undefined; open: boolean; onToggle: (open: boolean) => void;
+  /** A long list (What's Hot): searchable, with `total` answers in all (`loading` while the rest arrive). */
+  search?: { total: number; loading: boolean };
 }) {
   const t = tierFor(entry.pts);
   const head = (
@@ -279,16 +350,9 @@ export function QuestionCard({ entry, n, opts, open, onToggle }: {
   );
   const body = (
     <>
-      {opts?.length ? (
-        <ul className={`m-0 list-none overflow-y-auto border-t border-line px-2.5 py-1.5 max-h-44`}>
-          {opts.map((o) => (
-            <li key={o.n} className={`flex items-center gap-1.5 py-px font-sans text-[10px] ${o.picked ? 'font-semibold' : ''}`}>
-              <span className={`w-4 shrink-0 text-center ${o.right ? 'text-ok' : 'text-mute'}`}>{o.pts != null ? tierFor(o.pts).icon : o.right ? '✓' : '·'}</span>
-              <span className={`min-w-0 truncate ${o.picked && !o.right ? 'text-press line-through' : ''}`}>{o.n}</span>
-              {o.picked && <span className="shrink-0 text-[8.5px] tracking-wider text-press uppercase">you</span>}
-              <span className="ml-auto shrink-0 text-right text-mute tabular-nums">{[o.note, o.pts != null ? `${o.pts}` : null].filter(Boolean).join(' · ')}</span>
-            </li>
-          ))}
+      {search && opts ? <AnswerSearch opts={opts} {...search} /> : opts?.length ? (
+        <ul className="m-0 max-h-44 list-none overflow-y-auto border-t border-line px-2.5 py-1.5">
+          {opts.map((o) => <OptionRow key={o.n} o={o} />)}
         </ul>
       ) : null}
       {/* A miss already shows in red; "Not on the list" would only repeat it. */}
