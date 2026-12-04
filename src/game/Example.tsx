@@ -63,9 +63,9 @@ function SpikeExample() {
   const pts = BREAKING.min;
   return (
     <>
-      <Step n={1} title="The question" text="Whose spike is this? A month of views for one story, and a few other stories big that day as clues.">
-        <SpikeChart spike={SPIKE} dayLabel={(i) => dayLabel('2026-01-08', i)} className="h-[130px]" />
-        <Clues clues={{ topic: 'Music', list: [{ n: 'Bad Bunny', v: 412_000 }, { n: 'Billie Eilish', v: 268_000 }, { n: 'Sabrina Carpenter', v: 191_000 }] }} />
+      <Step n={1} title="The question" text="Name the story behind this month of views.">
+        <SpikeChart spike={SPIKE} dayLabel={(i) => dayLabel('2026-01-08', i)} className="h-[100px]" />
+        <Clues compact clues={{ topic: 'Music', list: [{ n: 'Bad Bunny', v: 412_000 }, { n: 'Billie Eilish', v: 268_000 }, { n: 'Sabrina Carpenter', v: 191_000 }] }} />
       </Step>
       <Step n={2} title="You answer" text={<>A {short(Math.max(...SPIKE.d))} spike, musicians in the news… it was awards night. Type the story and file it.</>}>
         <Typed>{SPIKE.n}</Typed>
@@ -102,7 +102,10 @@ function PulseExample() {
 
 const EXAMPLES: Record<Mode, () => ReactNode> = { hot: HotExample, spike: SpikeExample, pulse: PulseExample };
 
-/** The example as a pop-up: close it, or start playing from it. */
+/**
+ * The example as a pop-up: close it (×, Esc or a tap outside), or start playing from it. The example scrolls if it
+ * has to; "Let's play" stays pinned to the bottom.
+ */
 export function Example({ mode, onPlay, onClose }: { mode: Mode; onPlay: (() => void) | null; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
@@ -113,19 +116,23 @@ export function Example({ mode, onPlay, onClose }: { mode: Mode; onPlay: (() => 
       onClose={onClose}
       onClick={(e) => { if (e.target === e.currentTarget) dialog.current?.close(); }} // a tap outside the card
       aria-labelledby="example-title"
-      className="m-auto max-h-[92dvh] w-[min(94vw,460px)] overflow-y-auto border border-ink bg-paper grain p-0 text-ink outline outline-offset-3 outline-ink backdrop:bg-ink/55"
+      className="m-auto max-h-[92dvh] w-[min(94vw,460px)] flex-col overflow-hidden border border-ink bg-paper grain p-0 text-ink outline outline-offset-3 outline-ink backdrop:bg-ink/55 open:flex"
     >
-      <div className="grid gap-4 p-4 md:p-6">
-        <div>
-          <Kicker>{modeInfo(mode).nm} · Example</Kicker>
-          <h2 id="example-title" className="m-0 mt-0.5 font-serif text-[clamp(22px,5.4vw,28px)]/[1.1] font-extrabold">How one question works</h2>
+      <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 md:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <Kicker>{modeInfo(mode).nm} · Example</Kicker>
+            <h2 id="example-title" className="m-0 mt-0.5 font-serif text-[clamp(22px,5.4vw,28px)]/[1.1] font-extrabold">How one question works</h2>
+          </div>
+          <button type="button" onClick={() => dialog.current?.close()} aria-label="Close" className="-mt-2 -mr-2 grid size-10 shrink-0 cursor-pointer place-items-center font-sans text-[28px] leading-none hover:text-press">×</button>
         </div>
         <Body />
-        <div className="grid gap-2 pt-1">
-          {onPlay && <Button tone="primary" wide onClick={() => { dialog.current?.close(); onPlay(); }}>Let's play →</Button>}
-          <Button wide onClick={() => dialog.current?.close()}>Close</Button>
-        </div>
       </div>
+      {onPlay && (
+        <div className="shrink-0 border-t border-line px-4 py-3 md:px-6 md:py-4">
+          <Button tone="primary" wide onClick={() => { dialog.current?.close(); onPlay(); }}>Let's play →</Button>
+        </div>
+      )}
     </dialog>
   );
 }
