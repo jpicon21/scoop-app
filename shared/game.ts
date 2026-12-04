@@ -323,13 +323,60 @@ export function dayTopics(edition: Edition): Topic[] {
   return out;
 }
 
-/** Spike scoring: how near the named story ranks to the real one. 0 = too far off (a miss). */
-export function spikeScore(edition: Edition, s: Spike, named: Topic): { value: number; real: number; yours: number } {
+/** How many of the day's other stories Spike shows under the chart. */
+export const SPIKE_CLUES = 4;
+/** Other stories from the day, shown as clues under a spike. `topic` is their shared category, if they have one. */
+export interface SpikeClues { topic: string | null; list: { n: string; v: number }[] }
+const cluesCache = new WeakMap<Edition, Map<string, SpikeClues>>();
+/**
+ * The clues under a spike: the day's most-read stories in its category (its Pulse topic, plus its What's Hot list),
+ * or the day's top stories when that finds too few. Never a spike story (each one answers some question), nor
+ * one whose name contains a spike's or is contained in one; naming a clue scores nothing (spikeScore).
+ */
+export function spikeClues(edition: Edition, s: SpikeItem): SpikeClues {
+  let cache = cluesCache.get(edition);
+  if (!cache) cluesCache.set(edition, (cache = new Map()));
+  const hit = cache.get(s.n);
+  if (hit) return hit;
+
+  const topics = dayTopics(edition), byName = new Map(topics.map((t) => [t.n, t]));
+  const spikeKeys = new Set(edition.spike.flatMap((x) => byName.get(x.n)?.keys ?? [norm(x.n)]));
+  const spikeNames = edition.spike.map((x) => norm(x.n)).filter((k) => k.length >= 5);
+  const allowed = (t: Topic) => !t.keys.some((k) => spikeKeys.has(k)) &&
+    !spikeNames.some((k) => { const m = norm(t.n); return m.length >= 5 && (m.includes(k) || k.includes(m)); });
+
+  // Most-read first; one article can be listed under two names, so a repeat view count is skipped.
+  const pick = (names?: Set<string>) => {
+    const out: { n: string; v: number }[] = [];
+    for (const t of topics) if ((!names || names.has(t.n)) && allowed(t) && !out.some((o) => o.v === t.v) && out.push({ n: t.n, v: t.v }) >= SPIKE_CLUES) break;
+    return out;
+  };
+  // Its What's Hot category if it has one, else its Pulse topic, else the day's top stories.
+  const cat = Object.keys(edition.hot).find((c) => HOT_NOUNS[c] && edition.hot[c].some((x) => x.n === s.n));
+  const topic = edition.pulse.find((x) => x.n === s.n)?.t;
+  const groups: [string, string[]][] = [];
+  if (cat) groups.push([HOT_NOUNS[cat][0].toUpperCase() + HOT_NOUNS[cat].slice(1), edition.hot[cat].map((x) => x.n)]);
+  if (topic) groups.push([topic, edition.pulse.filter((x) => x.t === topic).map((x) => x.n)]);
+  let out: SpikeClues = { topic: null, list: pick() };
+  for (const [label, names] of groups) {
+    const list = pick(new Set(names));
+    if (list.length >= 3) { out = { topic: label, list }; break; }
+  }
+  cache.set(s.n, out);
+  return out;
+}
+
+/**
+ * Spike scoring: how near the named story ranks to the real one. 0 = too far off (a miss), or `clue`: it's one
+ * of the clues shown under the chart, which never score.
+ */
+export function spikeScore(edition: Edition, s: Spike, named: Topic): { value: number; real: number; yours: number; clue: boolean } {
   const real = rankOn(edition, spikeViews(s)), yours = rankOn(edition, named.v);
-  if (named.n === s.n) return { value: BREAKING.min, real, yours };
+  if (named.n === s.n) return { value: BREAKING.min, real, yours, clue: false };
+  if (spikeClues(edition, s).list.some((c) => c.n === named.n)) return { value: 0, real, yours, clue: true };
   const off = Math.abs(yours - real);
   const t = TIERS.find((x) => x.spike != null && x.spike >= 0 && off <= x.spike);
-  return { value: t ? t.min : 0, real, yours };
+  return { value: t ? t.min : 0, real, yours, clue: false };
 }
 
 /* ---------------------------------------------------------------- share wording */
@@ -406,10 +453,10 @@ export function replay(edition: Edition, mode: Mode, answers: string[], resolve?
       const named = matchHot(dayTopics(edition), input);
       if (!named || used.has(named.n)) return push({ q, a: input, ok: false, note: named ? 'Already used' : 'Not on the list', opts: [truth] }, 0);
       used.add(named.n);
-      const { value, yours } = spikeScore(edition, s, named);
+      const { value, yours, clue } = spikeScore(edition, s, named);
       const exact = named.n === s.n;
       push({
-        q, a: named.n, ok: value > 0, note: exact ? undefined : `${Math.abs(yours - real)} ranks off`,
+        q, a: named.n, ok: value > 0, note: exact ? undefined : clue ? 'A clue, not the answer' : `${Math.abs(yours - real)} ranks off`,
         opts: exact ? [{ ...truth, picked: true }] : [truth, { n: named.n, note: `#${yours} today`, pts: value || undefined, picked: true, right: value > 0 }],
       }, value, exact ? 'the exact story' : `#${yours} vs #${real} today`);
     });

@@ -6,7 +6,7 @@ import type { Edition, HotMatch } from '../shared/types';
 import {
   CAPS, HOT_MAX, InvalidRun, PERFECT_BONUS, PERFECT_SECTION, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
   hotStart, hotValue, ladderMax, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
-  resolverFromHits, sectionMax, spikeStart, tierRule,
+  rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, spikeClues, spikeStart, spikeViews, tierRule,
 } from '../shared/game';
 import { norm } from '../shared/format';
 
@@ -143,6 +143,28 @@ describe('replay', () => {
     const answers = spikeStart(edition).slice(0, capFor(edition, 'spike')).map((s) => s.n);
     const log = replay(edition, 'spike', answers);
     expect(log).toMatchObject({ end: 'clear', right: answers.length, points: answers.length * 50 + PERFECT_SECTION });
+  });
+
+  it('Spike clues are other stories from the day, never a spike story', () => {
+    const spikes = new Set(edition.spike.map((x) => norm(x.n)));
+    for (const s of spikeStart(edition)) {
+      const { list } = spikeClues(edition, s);
+      expect(list.length).toBeGreaterThanOrEqual(3);
+      expect(list.length).toBeLessThanOrEqual(SPIKE_CLUES);
+      for (const c of list) expect(spikes.has(norm(c.n))).toBe(false);
+      expect(new Set(list.map((c) => c.v)).size).toBe(list.length); // one article listed under two names shows once
+      expect(list.map((c) => c.v)).toEqual([...list.map((c) => c.v)].sort((x, y) => y - x));
+    }
+  });
+
+  it('Spike: naming a clue scores nothing, even one ranked close enough to count as a near miss', () => {
+    const order = spikeStart(edition);
+    // The first question with a clue within 3 ranks of the answer (worth 35 if it weren't a clue).
+    const i = order.findIndex((s) => spikeClues(edition, s).list.some((c) => Math.abs(rankOn(edition, c.v) - rankOn(edition, spikeViews(s))) <= 3));
+    expect(i).toBeGreaterThanOrEqual(0);
+    const s = order[i], clue = spikeClues(edition, s).list.find((c) => Math.abs(rankOn(edition, c.v) - rankOn(edition, spikeViews(s))) <= 3)!;
+    const log = replay(edition, 'spike', [...order.slice(0, i).map((x) => x.n), clue.n]);
+    expect(log.entries[i]).toMatchObject({ ok: false, pts: 0, note: 'A clue, not the answer' });
   });
 
   it('refuses bad runs', () => {

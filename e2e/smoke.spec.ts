@@ -1,5 +1,6 @@
 // The game against a fresh database with the built-in sample published as the edition (e2e/server.sh).
-//  - A visitor plays without a byline (asked once whether to make one first), reads the review, then creates
+//  - A visitor plays without a byline (asked once whether to make one first), reads the review, answers a
+//    Pulse question (stamped straight away, the streak in the coffee), then creates
 //    a byline in Account: the run they played is filed to it and they're on the leaderboard.
 //  - When the edition can't be loaded, a practice paper that says so.
 //  - A byline with a PIN, signed into again from a browser that has nothing saved.
@@ -72,6 +73,11 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await page.getByRole('tab', { name: /Pulse/ }).click();
   await page.getByRole('button', { name: "Let's play →" }).click();
   await expect(page.getByRole('heading', { name: 'Save your runs?' })).toHaveCount(0);
+  // Pulse: the stamp lands straight away (no pencil) and the coffee shows the streak.
+  await page.getByRole('button', { name: '▲ Higher' }).click();
+  await expect(page.getByRole('img', { name: /^(5 points, Streak ×1|No points)$/ })).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Streak: [01] in a row$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
   await page.getByRole('button', { name: 'Leave and file this section' }).click();
 
   // Create a byline: the runs played so far are filed to it.

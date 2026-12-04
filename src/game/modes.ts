@@ -27,6 +27,7 @@ export const RULES: Record<Mode, { h: string; points: string[] }> = {
     h: 'Whose spike is this?',
     points: [
       'You see a month of daily views for one mystery story from yesterday’s most-read list.',
+      'Under it, a few other stories big that day, often from the same category: clues, never the answer, and naming one scores nothing.',
       'Type the story you think made that spike. You have 30 seconds.',
       'The exact story scores 50. A story ranked near it on the list still scores: within 3 ranks 35, 10 ranks 25, 25 ranks 10, 50 ranks 5.',
       'A guess that wouldn’t score is wiped and you keep guessing until time runs out. When time’s up, whatever is in the box is your answer.',
