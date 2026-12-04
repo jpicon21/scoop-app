@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSize } from '../components/useSize';
-import { HINT_COST, HINT_MAX, SPIKE_SECONDS, TIMEOUT, capFor, dayTopics, exactHot, matchHot, rankOn, spikeClues, spikeHeadline, spikeHints, spikeScore, spikeStart, spikeViews, suggests, typoOf, type Spike, type SpikeClues, type Topic } from '../../shared/game';
+import { HINT_COST, HINT_MAX, SPIKE_SECONDS, TIMEOUT, capFor, dayTopics, exactHot, matchHot, partOf, rankOn, spikeClues, spikeHeadline, spikeHints, spikeScore, spikeStart, spikeViews, suggests, typoOf, type Spike, type SpikeClues, type Topic } from '../../shared/game';
 import { dayLabel as day, short } from '../../shared/format';
 import { AnswerBox, Countdown, DockHint } from './Dock';
 import { Paper, type Story } from './Paper';
@@ -10,10 +10,11 @@ import type { RunProps } from './types';
  * Spike Watch plays like What's Hot: name the story behind the spike. The question says what kind of story it
  * is ("What athlete caused this spike?"). The exact story is worth 75; otherwise the closer your answer ranks to
  * it on the day's list, the more it's worth. Keep guessing until the clock runs out: a guess that wouldn't score
- * is wiped, a misspelled one is corrected for you when it's 80% right ("Did you mean") or else gets a nudge, and
+ * is wiped, a misspelled one is corrected for you when it's 80% right or part of a longer name ("Did you mean")
+ * or else gets a nudge, and
  * when time's up whatever is in the box is the answer. Under the chart, other stories big that day give
  * a lead; they're never the answer, and naming one scores nothing. Stuck: "Give me a hint", up to two about
- * the answer itself, each 2 points off the section. No scribbled copy: the score is stamped straight over the page.
+ * the answer itself, each 2 points off the score so far (never below 0). No scribbled copy: the score is stamped straight over the page.
  */
 export function SpikeGame({ edition, answered, points, landed, answer, hint: payHint, next }: RunProps) {
   const [order] = useState(() => spikeStart(edition));
@@ -28,10 +29,11 @@ export function SpikeGame({ edition, answered, points, landed, answer, hint: pay
   const [verdict, setVerdict] = useState<{ pts: number; text: string } | null>(null);
   const [value, setValue] = useState('');
   const input = useRef<HTMLInputElement>(null);
-  /** Hints taken on this spike (a ref too, for the clock's closure). */
+  /** Hints taken on this spike (a ref too, for the clock's closure), and what they cost (less at a low score). */
   const [shown, setShown] = useState(0);
   const shownRef = useRef(0);
   shownRef.current = shown;
+  const paid = useRef(0);
 
   const s: Spike = order[round];
   const real = rankOn(edition, spikeViews(s));
@@ -43,13 +45,14 @@ export function SpikeGame({ edition, answered, points, landed, answer, hint: pay
   const settle = (raw: string, pts: number, text: string, label = raw || 'Time ran out', stamp?: string) => {
     answer(raw, pts > 0, pts);
     setStories((x) => [...x, { label, pts, stamp }]);
-    const n = shownRef.current;
-    setVerdict({ pts, text: n ? `${text} ${n === 1 ? 'The hint' : `The ${n} hints`} cost ${n * HINT_COST} points.` : text });
+    const n = shownRef.current, them = n === 1 ? 'The hint' : `The ${n} hints`;
+    const cost = !n ? '' : paid.current ? ` ${them} cost ${paid.current} ${paid.current === 1 ? 'point' : 'points'}.` : ` ${them} cost nothing: your score can't go below 0.`;
+    setVerdict({ pts, text: text + cost });
     setHint(null);
   };
   const takeHint = () => {
     if (verdict || !landed || shownRef.current >= HINT_MAX) return;
-    payHint();
+    paid.current += payHint();
     shownRef.current += 1; // a quick second tap sees this one
     setShown(shownRef.current);
     input.current?.focus();
@@ -73,7 +76,7 @@ export function SpikeGame({ edition, answered, points, landed, answer, hint: pay
     if (named && !used.includes(named.n)) return file(v, named);
     settle(v, 0, `Time's up. It was ${s.n} (#${real} on yesterday's list).`);
   };
-  const onNext = () => next(() => { setRound((r) => r + 1); setValue(''); setVerdict(null); setHint(null); setShown(0); });
+  const onNext = () => next(() => { setRound((r) => r + 1); setValue(''); setVerdict(null); setHint(null); setShown(0); paid.current = 0; });
 
   // One countdown per spike, stopped once it's answered.
   useEffect(() => {
@@ -103,11 +106,13 @@ export function SpikeGame({ edition, answered, points, landed, answer, hint: pay
     if (named && sc?.value) return file(v, named);
     if (named && sc?.clue) { setHint(`${named.n} is a clue, not the answer. Keep guessing.`); setValue(''); return; }
     if (named) { setHint(`Not ${named.n}: too far off. Keep guessing.`); setValue(''); return; }
-    // At least 80% right: the answer is filled in for them to file. Any other typo: a nudge to fix it.
+    // At least 80% right, or part of a longer name ("uk championship" for "2026 UK Championship"): the name is
+    // filled in for them to file. Any other typo: a nudge to fix it.
     const typo = typoOf(topics, v);
-    if (typo && suggests(v, typo.k)) {
-      if (used.includes(typo.it.n)) { setHint(`Already used ${typo.it.n}. Try another.`); setValue(''); return; }
-      setValue(typo.it.n); setHint(`Did you mean "${typo.it.n}"?`); return;
+    const sug = typo && suggests(v, typo.k) ? typo.it : partOf(topics, v)?.it;
+    if (sug) {
+      if (used.includes(sug.n)) { setHint(`Already used ${sug.n}. Try another.`); setValue(''); return; }
+      setValue(sug.n); setHint(`Did you mean "${sug.n}"?`); return;
     }
     if (typo) { setHint(`"${v}" looks misspelled. Fix it and try again.`); return; }
     setHint(`"${v}" isn't on the list. Keep guessing.`);

@@ -1,13 +1,14 @@
 // The game against a fresh database with the built-in sample published as the edition (e2e/server.sh).
 //  - A visitor opens a section's example, plays without a byline (asked once whether to make one first), reads the review, answers a
-//    Pulse question (stamped straight away, the streak in the coffee), names a Spike story after a hint (2 points off),
+//    Pulse question (stamped straight away, the streak in the coffee), names two Spike stories after a hint each (free at
+//    0 points, 2 points off after that; one named from part of it with "Did you mean"),
 //    then creates a byline in Account: the runs they played are filed to it and they're on the leaderboard.
 //  - When the edition can't be loaded, a practice paper that says so.
 //  - A byline with a PIN, signed into again from a browser that has nothing saved.
 // Any uncaught error on the page fails a test.
 import { expect, test, type Page } from '@playwright/test';
 import sample from '../src/lib/sample-edition.json' with { type: 'json' };
-import { HINT_COST, HOT_QUESTIONS, SPIKE_EXACT, hotStart, spikeHints, spikeStart } from '../shared/game';
+import { HINT_COST, HOT_QUESTIONS, SPIKE_EXACT, dayTopics, hotStart, partOf, spikeHints, spikeStart } from '../shared/game';
 import { norm } from '../shared/format';
 import type { Edition } from '../shared/types';
 
@@ -15,8 +16,9 @@ const { hot, order } = hotStart(sample as unknown as Edition);
 const cat = order[0], top = hot[cat][0];
 /** A longer answer in the same category, for "Did you mean" (one letter off a 10+ letter name is 90% right; 80% is enough). */
 const long = hot[cat].find((e) => norm(e.n).length >= 10)!;
-/** Spike Watch's first story. */
-const spike = spikeStart(sample as unknown as Edition)[0];
+/** Spike Watch's first two stories, and a word of the second's name that "Did you mean" turns into all of it. */
+const [spike, spike2] = spikeStart(sample as unknown as Edition);
+const part = spike2.n.split(' ').find((w) => norm(w).length >= 5 && partOf(dayTopics(sample as unknown as Edition), w)?.it.n === spike2.n)!;
 
 // One at a time: the tests share a database, and the review reads how many others have filed.
 test.describe.configure({ mode: 'serial' });
@@ -106,18 +108,29 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByText("Today's edition", { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: "Share today's edition" })).toBeEnabled();
 
-  // Spike Watch: a hint costs 2 points straight away, then the exact story still stamps 75.
+  // Spike Watch: a hint at 0 points is free (the score never goes below 0), and the exact story stamps 75.
   await page.getByRole('tab', { name: /Spike Watch/ }).click();
   await page.getByRole('button', { name: "Let's play →" }).click();
   await page.getByRole('button', { name: /Give me a hint/ }).click();
   await expect(page.getByText(spikeHints(spike)[0])).toBeVisible();
-  await expect(page.getByRole('img', { name: `Score: ${-HINT_COST} points` })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Score: 0 points' })).toBeVisible();
   await page.getByPlaceholder('Name the story').fill(spike.n);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('img', { name: `${SPIKE_EXACT} points, Exact story` })).toBeVisible();
+  await expect(page.getByText(/cost nothing/)).toBeVisible();
+  await expect(page.getByRole('img', { name: `Score: ${SPIKE_EXACT} points` })).toBeVisible();
+  // The next hint costs 2; part of the name gets "Did you mean" with the whole name filled in.
+  await page.getByRole('button', { name: 'Next question →' }).click();
+  await page.getByRole('button', { name: /Give me a hint/ }).click();
   await expect(page.getByRole('img', { name: `Score: ${SPIKE_EXACT - HINT_COST} points` })).toBeVisible();
+  await page.getByPlaceholder('Name the story').fill(part);
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(`Did you mean "${spike2.n}"?`)).toBeVisible();
+  await expect(page.getByPlaceholder('Name the story')).toHaveValue(spike2.n);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('img', { name: `Score: ${2 * SPIKE_EXACT - HINT_COST} points` })).toBeVisible();
   await page.getByRole('button', { name: 'Leave and file this section' }).click();
-  await expect(page.getByText(`after 💡 1 hint (−${HINT_COST})`)).toBeVisible();
+  await expect(page.getByText(`after 💡 2 hints (−${HINT_COST})`)).toBeVisible();
 
   // Create a byline: the runs played so far are filed to it.
   await page.goto('/account');

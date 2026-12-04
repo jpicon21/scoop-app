@@ -248,12 +248,15 @@ export function ScoringKey({ mode, brief, fold, className = '' }: { mode: Mode; 
     <KeyTable title="Scoring" big={brief} fold={fold} className={className} rows={brief ? tiers : [
       ...tiers,
       { icon: '❌', value: 0, text: hasStreak(mode) ? 'Miss (resets your streak)' : 'Miss' },
-      ...(mode === 'spike' ? [{ icon: '💡', value: `−${HINT_COST}`, text: 'Each hint taken' }] : []),
+      ...(mode === 'spike' ? [{ icon: '💡', value: `−${HINT_COST}`, text: 'Each hint (never below 0)' }] : []),
       { icon: '⭐', value: `+${PERFECT_SECTION}`, text: 'Perfect section' },
       { icon: '🗞️', value: `+${PERFECT_BONUS}`, text: 'Every question right today' },
     ]} />
   );
 }
+
+/** What hints cost, for the review: "−4", or "free" when taken at 0 points. */
+export const hintCostText = (cost: number) => (cost ? `−${cost}` : 'free');
 
 /** One question as a collapsible card: what was asked and what you said; open it for every possible answer. */
 export function QuestionCard({ entry, n, opts, open, onToggle }: {
@@ -268,7 +271,7 @@ export function QuestionCard({ entry, n, opts, open, onToggle }: {
         </span>
         <span className="mt-0.5 block font-sans text-[11.5px]/[1.3] text-mute">
           <b className="font-semibold">Q{n}</b> · {entry.q}{entry.ok && <> · <b className="text-ink">{entry.pts} pts</b></>}
-          {!!entry.hints && <> · 💡 {plural(entry.hints, 'hint')} (−{entry.hints * HINT_COST})</>}
+          {!!entry.hints && <> · 💡 {plural(entry.hints, 'hint')} ({hintCostText(entry.hintCost ?? entry.hints * HINT_COST)})</>}
         </span>
       </span>
       <span aria-hidden className="shrink-0 font-sans text-xs leading-5 text-mute transition-transform group-open:rotate-180">▾</span>

@@ -7,7 +7,7 @@ import {
   CAPS, HOT_MAX, InvalidRun, PERFECT_BONUS, PERFECT_SECTION, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
   hotStart, hotValue, ladderMax, SPIKE_EXACT, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
   rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, spikeClues, spikeStart, spikeViews, tierRule, dayTopics, likeness, suggests, typoOf, SUGGEST_AT,
-  HINT_COST, HINT_MAX, hintLeaks, spikeHeadline, spikeHints,
+  HINT_COST, HINT_MAX, hintLeaks, spikeHeadline, spikeHints, editsWithin, partOf,
 } from '../shared/game';
 import { norm } from '../shared/format';
 
@@ -270,19 +270,33 @@ describe('Spike hints and questions', () => {
     expect(spikeHints(spike('Taylor Swift', { h: ['An American pop star.', ''] }))).toEqual(['An American pop star.', 'Its words start with T, S.']);
   });
 
-  it('each hint takes 2 points off the section; the questions keep their own points', () => {
+  it('each hint takes 2 points off the score so far, which never goes below 0; the questions keep their own points', () => {
     const order = spikeStart(edition), cap = capFor(edition, 'spike');
     const answers = order.slice(0, cap).map((s) => s.n);
     const hints = [2, 1, 0, 0, 0, 1];
     const log = replay(edition, 'spike', answers, undefined, hints);
     expect(log.entries.map((e) => e.pts)).toEqual(Array(cap).fill(75));
     expect(log.entries.map((e) => e.hints ?? 0)).toEqual(hints);
-    expect(log).toMatchObject({ end: 'clear', hints: 4, points: 6 * 75 + PERFECT_SECTION - 4 * HINT_COST });
-    // Hints on a miss still cost, but a section never goes below 0.
-    expect(replay(edition, 'spike', [TIMEOUT, TIMEOUT], undefined, [2, 2])).toMatchObject({ points: 0, hints: 4 });
+    // Q1's hints are taken at 0 points, so they're free; Q2's and Q6's cost 2 each.
+    expect(log.entries.map((e) => e.hintCost)).toEqual([0, 2, undefined, undefined, undefined, 2]);
+    expect(log).toMatchObject({ end: 'clear', hints: 4, hintCost: 4, points: 6 * 75 + PERFECT_SECTION - 2 * HINT_COST });
+    // Hints on a miss still cost what there is to take, and never more.
+    expect(replay(edition, 'spike', [TIMEOUT, TIMEOUT], undefined, [2, 2])).toMatchObject({ points: 0, hints: 4, hintCost: 0 });
     expect(replay(edition, 'spike', [answers[0], TIMEOUT], undefined, [0, 2]).points).toBe(75 - 2 * HINT_COST);
+    expect(replay(edition, 'spike', [answers[0], TIMEOUT, TIMEOUT], undefined, [0, 2, 2]).points).toBe(75 - 4 * HINT_COST);
     // No hints: no `hints` on the log.
     expect(replay(edition, 'spike', answers).hints).toBeUndefined();
+  });
+
+  it('a score is never below 0, at any point of a run', () => {
+    const order = spikeStart(edition), cap = capFor(edition, 'spike');
+    for (let mask = 0; mask < 64; mask++) {
+      const answers = order.slice(0, cap).map((s, i) => (mask >> i) & 1 ? s.n : TIMEOUT);
+      const log = replay(edition, 'spike', answers, undefined, Array(cap).fill(HINT_MAX));
+      let run = 0;
+      for (const e of log.entries) { run -= e.hintCost ?? 0; expect(run).toBeGreaterThanOrEqual(0); run += e.pts; }
+      expect(log.points).toBeGreaterThanOrEqual(0);
+    }
   });
 
   it('refuses hints that could not have been taken', () => {
@@ -292,5 +306,40 @@ describe('Spike hints and questions', () => {
     expect(() => replay(edition, 'spike', answers, undefined, [0.5, 0])).toThrow(InvalidRun);
     expect(() => replay(edition, 'spike', answers, undefined, [0, 0, 1])).toThrow(InvalidRun); // more than the answers
     expect(() => replay(edition, 'pulse', ['up'], undefined, [1])).toThrow(InvalidRun);
+  });
+});
+
+describe('"Did you mean" for part of a longer name', () => {
+  const items = (...names: string[]) => names.map((n) => ({ n, keys: [norm(n)] }));
+
+  it('finds what was typed inside a name, typos and all', () => {
+    expect(editsWithin('ukchampionship', '2026ukchampionship')).toBe(0);
+    expect(editsWithin('ukchampoinship', '2026ukchampionship')).toBe(2);
+    const list = items('Taylor Swift', '2026 UK Championship', 'Snooker');
+    expect(partOf(list, 'uk championship')?.it.n).toBe('2026 UK Championship');
+    expect(partOf(list, 'uk champion')?.it.n).toBe('2026 UK Championship');
+    expect(partOf(list, 'UK Champoinship')?.it.n).toBe('2026 UK Championship'); // 2 typos in 14 letters: 86% right
+  });
+
+  it('needs 5 letters, and 8 before it forgives a typo', () => {
+    const list = items('2026 UK Championship');
+    expect(partOf(list, 'uk')).toBeNull();
+    expect(partOf(list, 'champ')?.it.n).toBe('2026 UK Championship');
+    expect(partOf(list, 'chqmp')).toBeNull(); // short and misspelled: too loose to guess at
+    expect(partOf(list, 'uk chqmpionsxyz')).toBeNull(); // more than 20% wrong
+  });
+
+  it('prefers no typos, then the name the guess covers most of, then list order', () => {
+    expect(partOf(items('Taylor Swift Eras Tour', 'Taylor Swift'), 'swift')?.it.n).toBe('Taylor Swift');
+    expect(partOf(items('Swiftly Tilting Planet', 'Taylor Swift'), 'taylorswft')?.it.n).toBe('Taylor Swift');
+    expect(partOf(items('Grand Slam', 'Grand Prix'), 'grand')?.it.n).toBe('Grand Slam');
+    // The same length or shorter is a typo, not a part: typoOf's job.
+    expect(partOf(items('Drake'), 'drake')).toBeNull();
+  });
+
+  it('is fast enough to run on every guess against the whole day', () => {
+    const topics = dayTopics(edition), t = performance.now();
+    partOf(topics, 'zzzqqq zzzqqq xx'); // no match: every key is checked with typos allowed
+    expect(performance.now() - t).toBeLessThan(150);
   });
 });

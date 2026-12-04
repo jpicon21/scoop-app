@@ -44,14 +44,17 @@ export interface RunOption { n: string; note?: string; pts?: number; right?: boo
  * list", "#8 vs #1 today", "7 in a row"); `run` is how many right in a row it made (0 on a miss).
  * `pts` = value when right, 0 when wrong.
  */
-/** `hints`: Spike hints taken on this question (their cost comes off the section's points, not `pts`). */
-export interface RunEntry { q: string; a: string; ok: boolean; pts: number; value?: number; why?: string; run?: number; note?: string; opts?: RunOption[]; hints?: number }
+/**
+ * `hints`: Spike hints taken on this question, and `hintCost` what they took off the score so far (less than 2 each
+ * when the score was under that: it never goes below 0). Their cost isn't in `pts`, the question's own points.
+ */
+export interface RunEntry { q: string; a: string; ok: boolean; pts: number; value?: number; why?: string; run?: number; note?: string; opts?: RunOption[]; hints?: number; hintCost?: number }
 /**
  * `streak` is Pulse's longest run of right guesses in a row (0 in What's Hot and Spike, which have no streaks);
  * `right` is how many were right in all. `points` is every question's points plus `bonus` (the perfect-section bonus),
- * less HINT_COST for each of the `hints` taken (Spike), and never below 0.
+ * less `hintCost`, what the Spike `hints` taken cost (never taking the score below 0).
  */
-export interface RunLog { mode: Mode; streak: number; right: number; points: number; bonus?: number; hints?: number; end: RunEnd; entries: RunEntry[] }
+export interface RunLog { mode: Mode; streak: number; right: number; points: number; bonus?: number; hints?: number; hintCost?: number; end: RunEnd; entries: RunEntry[] }
 
 /**
  * What the app submits: the raw answers, in order. The Worker replays them against the

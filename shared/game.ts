@@ -258,6 +258,42 @@ export const SUGGEST_AT = 0.8;
 /** Whether a guess is close enough to the key it's a typo of (`k`) to suggest that answer. */
 export const suggests = (input: string, k: string | undefined) => !!k && likeness(norm(input), k) >= SUGGEST_AT;
 
+/** The fewest edits that turn `q` into a run of letters somewhere inside `k`: 0 when `k` contains `q`. */
+export function editsWithin(q: string, k: string): number {
+  // Edit distance where the match may start and end anywhere in k (a free prefix and suffix).
+  let prev: number[] = new Array(k.length + 1).fill(0), cur: number[] = new Array(k.length + 1);
+  for (let i = 1; i <= q.length; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= k.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (q[i - 1] === k[j - 1] ? 0 : 1));
+    [prev, cur] = [cur, prev];
+  }
+  return Math.min(...prev);
+}
+/** "Did you mean" for part of a longer answer: at least this many letters, and typos only from PART_TYPO_MIN up. */
+export const PART_MIN = 5;
+export const PART_TYPO_MIN = 8;
+/**
+ * The answer a guess is part of: one of its keys includes what was typed ("uk championship" in "2026 UK
+ * Championship"), forgiving typos in longer guesses as long as it's 80% right ("uk champoinship" too). The fewest
+ * typos wins, then the answer the guess covers most of, then list order (best-ranked or most-read first).
+ * Only for suggesting: a part of a name is never filed as the answer.
+ */
+export function partOf<T extends { keys: string[] }>(list: T[], input: string): { it: T; k: string } | null {
+  const q = norm(input);
+  if (q.length < PART_MIN) return null;
+  const most = q.length >= PART_TYPO_MIN ? Math.floor(q.length * (1 - SUGGEST_AT) + 1e-9) : 0;
+  let best: { it: T; k: string; d: number; cover: number } | null = null;
+  for (const it of list)
+    for (const k of it.keys) {
+      if (k.length <= q.length) continue; // the same length or shorter is a typo, not a part (typoOf)
+      const d = k.includes(q) ? 0 : most ? editsWithin(q, k) : 1;
+      if (d > most) continue;
+      const cover = q.length / k.length;
+      if (!best || d < best.d || (d === best.d && cover > best.cover)) best = { it, k, d, cover };
+    }
+  return best && { it: best.it, k: best.k };
+}
+
 /**
  * How a What's Hot guess is judged, given the category: the best-ranked entry it names exactly, else the
  * best-ranked one it's a small typo of, else null. Deep editions ask the server; older ones look locally.
@@ -407,7 +443,7 @@ export function spikeHeadline(edition: Edition, s: SpikeItem): string {
   return kind === 'person' ? 'Who caused this spike?' : `What ${kind} caused this spike?`;
 }
 
-/** Spike hints: up to HINT_MAX per spike, each taking HINT_COST points off the section. */
+/** Spike hints: up to HINT_MAX per spike, each taking HINT_COST points off the score so far (never below 0). */
 export const HINT_MAX = 2;
 export const HINT_COST = 2;
 const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'its', 'his', 'her', 'who', 'was', 'are', 'one', 'new']);
@@ -462,7 +498,7 @@ export class InvalidRun extends Error {}
  * Replays a run from its raw answers, one per question, and scores it. Every question counts:
  * a right answer scores its value and adds its streak bonus to the total; a miss scores 0 and resets the streak. A run with every question answered is 'clear' when all
  * were right and 'miss' otherwise; fewer answers means the player left early ('quit').
- * `hints` (Spike): hints taken per question; each takes HINT_COST off the section's points (never below 0).
+ * `hints` (Spike): hints taken per question; each takes HINT_COST off the score so far, which never goes below 0.
  */
 export function replay(edition: Edition, mode: Mode, answers: string[], resolve?: HotResolve, hints?: number[]): RunLog {
   const cap = capFor(edition, mode);
@@ -541,9 +577,17 @@ export function replay(edition: Edition, mode: Mode, answers: string[], resolve?
   const right = entries.filter((e) => e.ok).length;
   const end: RunEnd = entries.length < cap ? 'quit' : right === cap ? 'clear' : 'miss';
   const bonus = end === 'clear' ? PERFECT_SECTION : 0;
-  // Hints count only on questions answered (leaving mid-question drops that one, hints and all).
-  const used = entries.reduce((s, e) => s + (e.hints ?? 0), 0);
-  const points = Math.max(0, entries.reduce((s, e) => s + e.pts, 0) + bonus - used * HINT_COST);
+  // Hints are paid before their question's answer, and the score never goes below 0: a hint taken at 0 is free.
+  // They count only on questions answered (leaving mid-question drops that one, hints and all).
+  let points = 0, used = 0, paid = 0;
+  for (const e of entries) {
+    if (e.hints) {
+      e.hintCost = Math.min(points, e.hints * HINT_COST);
+      points -= e.hintCost; used += e.hints; paid += e.hintCost;
+    }
+    points += e.pts;
+  }
+  points += bonus;
   // Streaks only exist in Pulse, so only Pulse runs report one (it feeds the leaderboard's streak column).
-  return { mode, streak: hasStreak(mode) ? best : 0, right, points, bonus, ...(used ? { hints: used } : {}), end, entries };
+  return { mode, streak: hasStreak(mode) ? best : 0, right, points, bonus, ...(used ? { hints: used, hintCost: paid } : {}), end, entries };
 }
