@@ -11,6 +11,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     // Runs worker/worker.ts (API + cron) inside the Vite dev server with a local D1.
-    cloudflare(),
+    // The browser tests (E2E=1) use their own, empty local database.
+    cloudflare(process.env.E2E ? { persistState: { path: '.wrangler/e2e' } } : {}),
   ],
 });

@@ -17,7 +17,7 @@
   --color-ok: #1d6b3c;
 
   --font-sans: "Libre Franklin", system-ui, sans-serif;
-  --font-serif: Newsreader, Georgia, serif;
+  --font-serif: "Newsreader Variable", Newsreader, Georgia, serif;
   --font-display: "Playfair Display", Georgia, serif;
 
   /* Phone sizing everywhere: the paper is a phone-width column even on desktop, so no breakpoint
