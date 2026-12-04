@@ -8,6 +8,7 @@ import { MODE_IDS, type Board, type Distribution, type GameScore, type Leaderboa
 import { PERFECT_BONUS } from '../shared/game';
 import { DATE, error, json, type Env } from './http';
 import { authPlayer } from './players';
+import { memo } from './memo';
 
 const LIMIT = 100;
 /** How many of a player's runs that day were cleared (every question right). */
@@ -22,7 +23,7 @@ export async function leaderboard(req: Request, url: URL, env: Env) {
   }
   let date = q.get('date');
   if (date && !DATE.test(date)) return error(400, 'bad date');
-  date ||= (await env.DB.prepare('SELECT MAX(date) AS d FROM editions').first<{ d: string | null }>())?.d ?? null;
+  date ||= await memo('edition:newest-date', 60e3, async () => (await env.DB.prepare('SELECT MAX(date) AS d FROM editions').first<{ d: string | null }>())?.d ?? null);
   if (!date) return json({ date, board, sort, players: 0, rows: [], me: null } satisfies LeaderboardResponse);
 
   const order = sort === 'points' ? 'points DESC, streak DESC' : 'streak DESC, points DESC';
@@ -44,12 +45,17 @@ export async function leaderboard(req: Request, url: URL, env: Env) {
     SELECT b.*, games.games, p.username, RANK() OVER (ORDER BY ${order}) AS rank, COUNT(*) OVER () AS players
     FROM b JOIN games USING (player_id) JOIN players p ON p.id = b.player_id`;
 
-  const player = await authPlayer(req, env);
   type Raw = { player_id: string; players: number; rank: number; username: string; points: number; streak: number; correct: number; games: string };
-  const [top, mine] = await env.DB.batch<Raw>([
-    env.DB.prepare(`${ranked} ORDER BY rank, p.username_key LIMIT ${LIMIT}`).bind(date, board),
-    env.DB.prepare(`SELECT * FROM (${ranked}) WHERE player_id = ?3`).bind(date, board, player?.id ?? ''),
+  // The top 100 is the same for everyone: shared for a few seconds. Your own row is read fresh (unless you're
+  // in that top 100), so a run you just filed shows up in "You're #N" straight away.
+  const day = date;
+  const [player, rows] = await Promise.all([
+    authPlayer(req, env),
+    memo(`board:${day}:${board}:${sort}`, 15e3, async () =>
+      (await env.DB.prepare(`${ranked} ORDER BY rank, p.username_key LIMIT ${LIMIT}`).bind(day, board).all<Raw>()).results),
   ]);
+  const mine = player && (rows.find((r) => r.player_id === player.id)
+    ?? await env.DB.prepare(`SELECT * FROM (${ranked}) WHERE player_id = ?3`).bind(day, board, player.id).first<Raw>());
 
   const clean = (r: Raw): LeaderRow => {
     const games: LeaderRow['games'] = {};
@@ -58,18 +64,22 @@ export async function leaderboard(req: Request, url: URL, env: Env) {
     }
     return { rank: r.rank, username: r.username, points: r.points, streak: r.streak, right: r.correct, games };
   };
-  const rows = top.results;
   return json({
     date, board, sort,
-    players: rows[0]?.players ?? 0,
+    players: Math.max(rows[0]?.players ?? 0, mine ? mine.players : 0),
     rows: rows.map(clean),
-    me: mine.results[0] ? clean(mine.results[0]) : null,
+    me: mine ? clean(mine) : null,
   } satisfies LeaderboardResponse, { headers: { 'cache-control': 'private, no-cache' } });
 }
 
 /** Score distributions for one day (for the "better than X% of today's players" curve). */
 export async function stats(date: string, env: Env) {
   if (!DATE.test(date)) return error(400, 'bad date');
+  // The same for everyone, so shared for a few seconds.
+  return json(await memo(`stats:${date}`, 15e3, () => dayStats(date, env)), { headers: { 'cache-control': 'no-cache' } });
+}
+
+async function dayStats(date: string, env: Env): Promise<StatsResponse> {
   const BIN = 20;
   const [modes, edition] = await env.DB.batch<{ mode?: Mode; b: number; n: number; pts: number; ans: number }>([
     // BIN is inlined: a bound number arrives as REAL in D1, which would turn this into float division.
@@ -90,5 +100,5 @@ export async function stats(date: string, env: Env) {
     const rows = modes.results.filter((r) => r.mode === m);
     if (rows.length) out.modes[m] = dist(rows);
   }
-  return json(out, { headers: { 'cache-control': 'no-cache' } });
+  return out;
 }

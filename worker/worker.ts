@@ -1,5 +1,6 @@
 import { buildEdition, addDays, ymd } from './build';
-import { DATE, error, json, type Env } from './http';
+import { DATE, error, isAdmin, json, rateLimited, type Env } from './http';
+import { memo } from './memo';
 import { available, config, getMe, googleAuth, logout, register, rename } from './players';
 import { history, myRuns, submitRun } from './runs';
 import { leaderboard, stats } from './leaderboard';
@@ -29,15 +30,18 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const p = url.pathname;
+    const limited = await rateLimited(req, env, p);
+    if (limited) return limited;
 
     if (p === '/api/edition' || p.startsWith('/api/edition/')) {
       const date = p.split('/')[3];
       if (date && !DATE.test(date)) return error(400, 'bad date');
-      const row = date
+      // The newest edition changes when the next one is published; a dated one only if it's rebuilt.
+      const data = await memo(`edition:${date ?? 'newest'}`, date ? 5 * 60e3 : 60e3, async () => (date
         ? await env.DB.prepare('SELECT data FROM editions WHERE date = ?').bind(date).first<{ data: string }>()
-        : await env.DB.prepare('SELECT data FROM editions ORDER BY date DESC LIMIT 1').first<{ data: string }>();
-      if (!row) return json({ error: 'no edition yet' }, { status: 404 });
-      return new Response(row.data, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300' } });
+        : await env.DB.prepare('SELECT data FROM editions ORDER BY date DESC LIMIT 1').first<{ data: string }>())?.data ?? null);
+      if (!data) return json({ error: 'no edition yet' }, { status: 404 });
+      return new Response(data, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300' } });
     }
 
     if (p === '/api/config') return config(env);
@@ -68,7 +72,7 @@ export default {
     if (p.startsWith('/api/admin/edition/') && seg[5] === 'exists') return editionExists(req, env, seg[4]);
 
     if (p === '/api/admin/build' && req.method === 'POST') {
-      if (!env.ADMIN_TOKEN || req.headers.get('authorization') !== `Bearer ${env.ADMIN_TOKEN}`) return json({ error: 'unauthorized' }, { status: 401 });
+      if (!(await isAdmin(req, env))) return json({ error: 'unauthorized' }, { status: 401 });
       const d = url.searchParams.get('date');
       if (d && !DATE.test(d)) return error(400, 'bad date');
       const day = d ? new Date(`${d}T00:00:00Z`) : yesterdayUTC();
