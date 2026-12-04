@@ -2,13 +2,14 @@
 // Subrequest budget per run: the Workers free plan allows 50. The fixed part (top list + Wikidata) uses
 // about 15; Spike Watch's per-topic series fill the rest, stopping at SUBREQUESTS.
 const SUBREQUESTS = 48;
-/** Spike Watch asks up to 8 questions. */
-const SPIKES_WANTED = 8;
+/** Spike Watch asks up to CAPS.spike (6) questions. */
+const SPIKES_WANTED = CAPS.spike;
 /** Spike stories are drawn from this many of the day's top stories, so their ranks spread out. */
 const SPIKE_POOL = 100;
 
 import type { Edition, HotItem, PulseItem, SpikeItem } from '../shared/types';
 import { makeRng } from '../shared/rng';
+import { CAPS } from '../shared/game';
 export type { Edition, HotItem, PulseItem, SpikeItem };
 
 export type Cat = 'film' | 'tv' | 'actor' | 'music' | 'sport' | 'tech' | 'pol' | 'biz';

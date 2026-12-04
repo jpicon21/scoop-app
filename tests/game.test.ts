@@ -5,7 +5,7 @@ import sample from '../src/lib/sample-edition.json';
 import type { Edition, HotMatch } from '../shared/types';
 import {
   CAPS, HOT_MAX, InvalidRun, PERFECT_BONUS, PERFECT_SECTION, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
-  hotStart, hotValue, ladderMax, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
+  hotStart, hotValue, ladderMax, SPIKE_EXACT, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
   rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, spikeClues, spikeStart, spikeViews, tierRule,
 } from '../shared/game';
 import { norm } from '../shared/format';
@@ -13,10 +13,11 @@ import { norm } from '../shared/format';
 const edition = sample as unknown as Edition;
 
 describe('tiers', () => {
-  it('What\'s Hot tops out at The Scoop (75); the others at Breaking (50)', () => {
+  it('every section tops out at The Scoop (75)', () => {
     expect(maxPoints('hot')).toBe(75);
-    expect(maxPoints('pulse')).toBe(50);
-    expect(maxPoints('spike')).toBe(50);
+    expect(maxPoints('pulse')).toBe(75);
+    expect(maxPoints('spike')).toBe(75);
+    expect(SPIKE_EXACT).toBe(75);
     expect(HOT_MAX).toBe(8 * 75 + PERFECT_SECTION);
   });
 
@@ -24,9 +25,17 @@ describe('tiers', () => {
     expect(tierRule('hot', TIERS[0])).toBe('The Scoop: #1 in the category');
     expect(tierRule('hot', TIERS[1])).toBe('Top 0.1% of the category');
     expect(tierRule('hot', TIERS[5])).toBe('Anywhere else on the list');
-    expect(tierRule('spike', TIERS[1])).toBe('the exact story');
-    expect(tierRule('pulse', TIERS[1])).toBe('8th+ in a row');
+    expect(tierRule('spike', TIERS[0])).toBe('the exact story');
+    expect(tierRule('pulse', TIERS[0])).toBe('10th in a row');
+    expect(tierRule('pulse', TIERS[1])).toBe('8th–9th in a row');
     expect(tierRule('pulse', TIERS[5])).toBe('1st–2nd in a row');
+  });
+
+  it('Spike: the exact story (75), then within 3, 10, 25, 50 and 100 ranks', () => {
+    expect(tiersFor('spike').map((t) => [t.min, t.spike])).toEqual([[75, -1], [50, 3], [35, 10], [25, 25], [10, 50], [5, 100]]);
+    expect(tierRule('spike', TIERS[1])).toBe('within 3 ranks');
+    expect(tierRule('spike', TIERS[5])).toBe('within 100 ranks');
+    expect(tiersFor('pulse').map((t) => t.min)).toEqual([75, 50, 35, 25, 10, 5]);
   });
 });
 
@@ -45,9 +54,9 @@ describe('What\'s Hot values', () => {
 
 describe('Pulse ladder', () => {
   it('climbs with the streak', () => {
-    expect(Array.from({ length: 9 }, (_, i) => ladderValue(i + 1))).toEqual([5, 5, 10, 25, 35, 35, 35, 50, 50]);
+    expect(Array.from({ length: 10 }, (_, i) => ladderValue(i + 1))).toEqual([5, 5, 10, 25, 35, 35, 35, 50, 50, 75]);
   });
-  it('12 for 12 is 402', () => expect(ladderMax(12)).toBe(402));
+  it('10 for 10 is 327', () => expect(ladderMax(10)).toBe(327));
 });
 
 describe('edition bonus', () => {
@@ -112,7 +121,7 @@ describe('replay', () => {
     expect(log.streak).toBe(0); // no streaks outside Pulse
   });
 
-  it('Pulse: every guess right is 402, clear, streak 12', () => {
+  it('Pulse: every guess right is 327, clear, streak 10', () => {
     const { deck } = pulseStart(edition);
     let { a, b } = pulseStart(edition);
     const answers: string[] = [];
@@ -121,7 +130,8 @@ describe('replay', () => {
       a = b; b = deck.pop()!;
     }
     const log = replay(edition, 'pulse', answers);
-    expect(log).toMatchObject({ end: 'clear', right: 12, streak: 12, points: 402 });
+    expect(log).toMatchObject({ end: 'clear', right: 10, streak: 10, points: 327 });
+    expect(log.entries.at(-1)!.pts).toBe(75); // the 10th in a row is The Scoop
     expect(log.points).toBe(sectionMax(edition, 'pulse') + PERFECT_SECTION);
   });
 
@@ -139,10 +149,11 @@ describe('replay', () => {
     if (!log.entries[2].ok) expect(log.entries.map((e) => e.pts)).toEqual([5, 5, 0, 5]);
   });
 
-  it('Spike: naming every story exactly is 402', () => {
+  it('Spike: 6 questions; naming every story exactly is 452', () => {
     const answers = spikeStart(edition).slice(0, capFor(edition, 'spike')).map((s) => s.n);
     const log = replay(edition, 'spike', answers);
-    expect(log).toMatchObject({ end: 'clear', right: answers.length, points: answers.length * 50 + PERFECT_SECTION });
+    expect(answers.length).toBe(CAPS.spike);
+    expect(log).toMatchObject({ end: 'clear', right: 6, points: 6 * 75 + PERFECT_SECTION });
   });
 
   it('Spike clues are other stories from the day, never a spike story', () => {
@@ -159,8 +170,8 @@ describe('replay', () => {
 
   it('Spike: naming a clue scores nothing, even one ranked close enough to count as a near miss', () => {
     const order = spikeStart(edition);
-    // The first question with a clue within 3 ranks of the answer (worth 35 if it weren't a clue).
-    const i = order.findIndex((s) => spikeClues(edition, s).list.some((c) => Math.abs(rankOn(edition, c.v) - rankOn(edition, spikeViews(s))) <= 3));
+    // The first question with a clue within 3 ranks of the answer (worth 50 if it weren't a clue).
+    const i = order.slice(0, CAPS.spike).findIndex((s) => spikeClues(edition, s).list.some((c) => Math.abs(rankOn(edition, c.v) - rankOn(edition, spikeViews(s))) <= 3));
     expect(i).toBeGreaterThanOrEqual(0);
     const s = order[i], clue = spikeClues(edition, s).list.find((c) => Math.abs(rankOn(edition, c.v) - rankOn(edition, spikeViews(s))) <= 3)!;
     const log = replay(edition, 'spike', [...order.slice(0, i).map((x) => x.n), clue.n]);

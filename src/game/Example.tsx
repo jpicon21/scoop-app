@@ -3,7 +3,7 @@
 // it gives nothing away; the points come from the real rules.
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Mode, PulseItem } from '../../shared/types';
-import { BREAKING, HOT_QUESTIONS, HOT_NOUNS, hotValue, ladderValue, tierFor, tierRule, type Spike } from '../../shared/game';
+import { SPIKE_EXACT, HOT_QUESTIONS, HOT_NOUNS, hotValue, ladderValue, tierFor, tierRule, type Spike } from '../../shared/game';
 import { dayLabel, fmt, short } from '../../shared/format';
 import { Button, Kicker } from '../components/ui';
 import { modeInfo } from './modes';
@@ -60,7 +60,7 @@ const SPIKE: Spike = {
 };
 
 function SpikeExample() {
-  const pts = BREAKING.min;
+  const pts = SPIKE_EXACT;
   return (
     <>
       <Step n={1} title="The question" text="Name the story behind this month of views.">
@@ -93,7 +93,7 @@ function PulseExample() {
       <Step n={2} title="You answer" text={<>Did {B.n} get more views? You think so: Higher.</>}>
         <div className="pointer-events-none" aria-hidden><Choices first={{ label: '▲ Higher', onClick: () => {} }} second={{ label: '▼ Lower', onClick: () => {} }} /></div>
       </Step>
-      <Step n={3} title="You score" text={<>{B.n} had {fmt(B.v)} views, {short(B.v - A.v)} more: right, <b>{pts} points</b>. Every right guess in a row is worth more, up to 50; a miss starts the streak again.</>}>
+      <Step n={3} title="You score" text={<>{B.n} had {fmt(B.v)} views, {short(B.v - A.v)} more: right, <b>{pts} points</b>. Every right guess in a row is worth more, and the 10th is The Scoop, worth 75; a miss starts the streak again.</>}>
         <div className="py-2 pl-3"><ScoreStamp mini story={{ label: B.n, pts, stamp: 'Streak ×1' }} /></div>
       </Step>
     </>

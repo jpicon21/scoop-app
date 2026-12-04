@@ -10,7 +10,7 @@
 // paper scaled to fit, and the answer controls floating at the bottom, above the keyboard.
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { Edition, Mode } from '../../shared/types';
-import { BREAKING, capFor, maxPoints, sectionMax, tierFor } from '../../shared/game';
+import { SCOOP, capFor, maxPoints, sectionMax, tierFor } from '../../shared/game';
 import { usePageTurn } from './pageTurn';
 import { modeInfo } from './modes';
 import { Button } from '../components/ui';
@@ -335,7 +335,7 @@ export function Paper({ edition, mode, answered, points, stories, headline, art,
  */
 export function ScoreStamp({ story, mini }: { story: Story; mini?: boolean }) {
   const hit = story.pts > 0;
-  const label = story.stamp ?? (story.pts > BREAKING.min ? 'The Scoop' : undefined);
+  const label = story.stamp ?? (story.pts >= SCOOP.min ? 'The Scoop' : undefined);
   return (
     <div className={`score-stamp ${mini ? 'is-mini' : ''} ${hit ? '' : 'is-miss'} ${label ? 'has-label' : ''}`} role="img" aria-label={`${hit ? `${story.pts} points` : 'No points'}${label ? `, ${label}` : ''}`}>
       <span className="score-stamp-icon">{hit ? tierFor(story.pts).icon : '❌'}</span>
