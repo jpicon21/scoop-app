@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query
 import type { Board, Edition, GoogleAuthResponse, HistoryResponse, LeaderboardResponse, Me, MyRun, RegisterResponse, RunBody, Sort, StatsResponse } from '../../shared/types';
 import { clearPlayer, getPlayer, savePlayer } from './player';
 import { clearAllLocalRuns } from './results';
+import { store } from './storage';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -20,15 +21,21 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 /* ---------- edition ---------- */
 async function fetchEdition(): Promise<Edition> {
-  try {
-    const r = await fetch('/api/edition', { signal: AbortSignal.timeout(4000), headers: { accept: 'application/json' } });
-    if (r.ok && (r.headers.get('content-type') || '').includes('json')) {
-      const j = (await r.json()) as Edition;
-      if (j?.date && j.hot) return j;
-    }
-  } catch { /* fall through to the sample */ }
-  // No edition yet (fresh deploy, local dev without a build): never show a blank page.
-  return (await import('./sample-edition.json')).default as Edition;
+  // A slow or failed request is tried again before giving up: the sample's runs can't count.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await fetch('/api/edition', { signal: AbortSignal.timeout(8000), headers: { accept: 'application/json' } });
+      if (r.status === 404) break; // no edition published yet
+      if (r.ok && (r.headers.get('content-type') || '').includes('json')) {
+        const j = (await r.json()) as Edition;
+        if (j?.date && j.hot) return j;
+      }
+    } catch { /* timed out or blocked: try again */ }
+    await new Promise((res) => setTimeout(res, 1000 * (attempt + 1)));
+  }
+  // No edition (fresh deploy, local dev, or the request keeps failing): never a blank page, but a practice
+  // paper, marked so the app says so and doesn't file runs the server would turn away.
+  return { ...((await import('./sample-edition.json')).default as Edition), practice: true };
 }
 
 export const editionQuery = queryOptions({
@@ -106,12 +113,32 @@ export function useRename() {
 }
 
 /* ---------- runs + standings ---------- */
+// A filed run waits on this device until the Worker has it, so one that never got through (offline, a browser
+// extension in the way, the tab closed) is sent again on the next visit. Kept per player.
+const OUTBOX = 'scoop:outbox';
+type Queued = RunBody & { pid: string };
+const queued = (): Queued[] => { try { return JSON.parse(store.get(OUTBOX) ?? '[]') as Queued[]; } catch { return []; } };
+const setQueued = (l: Queued[]) => (l.length ? store.set(OUTBOX, JSON.stringify(l)) : store.del(OUTBOX));
+const same = (x: Queued, run: RunBody, pid: string) => x.pid === pid && x.date === run.date && x.mode === run.mode;
+const unqueue = (run: RunBody, pid?: string) => pid && setQueued(queued().filter((x) => !same(x, run, pid)));
+/** This player's runs that haven't reached the server yet. */
+export const unsentRuns = (pid: string): RunBody[] =>
+  queued().filter((x) => x.pid === pid).map((x) => ({ date: x.date, mode: x.mode, answers: x.answers }));
+
 export function useSubmitRun() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (run: RunBody) => api<{ recorded: boolean; streak: number; points: number }>('/api/runs', { method: 'POST', body: JSON.stringify(run), keepalive: true }),
-    // 404 = the sample edition (nothing to score against); 400/401 won't get better on retry.
+    onMutate: (run) => {
+      const pid = getPlayer()?.id;
+      if (pid) setQueued([...queued().filter((x) => !same(x, run, pid)), { ...run, pid }]);
+      return pid;
+    },
+    // 400/401/404 (a bad run, unknown player, or a day no longer open) won't get better on retry.
     retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2,
+    onSuccess: (_r, run, pid) => unqueue(run, pid),
+    // Those also leave the outbox; rate limits, server errors and network failures stay for next time.
+    onError: (e, run, pid) => { if (e instanceof ApiError && e.status < 500 && e.status !== 408 && e.status !== 429) unqueue(run, pid); },
     onSettled: () => { for (const k of ['leaderboard', 'history', 'stats']) qc.invalidateQueries({ queryKey: [k] }); },
   });
 }

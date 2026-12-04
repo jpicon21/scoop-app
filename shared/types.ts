@@ -17,6 +17,8 @@ export interface Edition {
    * What's Hot plays from `hot`, which ships whole.
    */
   deep?: Record<string, DeepList>;
+  /** App only: the built-in sample, shown when the real edition couldn't be loaded. Its runs don't count. */
+  practice?: boolean;
 }
 export interface DeepList { size: number; top: HotItem[] }
 /** A What's Hot guess the server found on a category's list: `exact` false = a near miss (a typo). */

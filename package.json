@@ -14,7 +14,7 @@
     "nightly": "tsx scripts/nightly.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "e2e:server": "rm -rf .wrangler/e2e && wrangler d1 migrations apply scoop-db --local --persist-to .wrangler/e2e && E2E=1 vite build && E2E=1 vite preview --host 127.0.0.1 --port 4173 --strictPort"
+    "e2e:server": "sh e2e/server.sh"
   },
   "dependencies": {
     "@fontsource-variable/newsreader": "^5.3.0",
