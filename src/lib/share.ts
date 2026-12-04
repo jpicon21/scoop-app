@@ -1,5 +1,6 @@
 // Spoiler-free share text: everyone plays the same edition, so no questions or answers.
 // What's Hot and Spike show one icon per question (❌ for a miss); Pulse shows its streak.
+// One section at a time (sectionShareText), or every section played today at once (editionShareText).
 import type { RunLog } from '../../shared/types';
 import type { Mode } from '../../shared/types';
 import { hasStreak, tierFor } from '../../shared/game';
@@ -20,6 +21,19 @@ const answerRow = (mode: Mode, log: RunLog | null) =>
 export function sectionShareText(mode: Mode, log: RunLog | null) {
   const row = answerRow(mode, log);
   return [`The Daily Scoop · ${today()}`, sectionLine(mode, log), '', ...(row ? [row, ''] : []), link()].join('\n');
+}
+
+/**
+ * Every section played today in one share, each as its own share shows it (name and points, then its icons),
+ * under the edition's total: a quicker way than sharing them one by one.
+ */
+export function editionShareText(played: { mode: Mode; log: RunLog | null }[], points: number, bonus: number) {
+  const total = ["Today's edition", plural(points, 'pt'), bonus ? `🗞️ +${bonus}` : null].filter(Boolean).join(' · ');
+  const sections = played.flatMap(({ mode, log }) => {
+    const row = answerRow(mode, log);
+    return [sectionLine(mode, log), ...(row ? [row] : []), ''];
+  });
+  return [`The Daily Scoop · ${today()}`, total, '', ...sections, link()].join('\n');
 }
 
 /** Native share sheet where there is one (phones), clipboard otherwise. */
