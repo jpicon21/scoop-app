@@ -27,7 +27,7 @@ One Cloudflare Worker (`scoop`) serves both the API and the web app. Vite builds
 | `worker/hot.ts` | Judges What's Hot guesses on deep editions (the lists stay on the server) and takes the nightly job's uploads. |
 | `shared/game.ts`, `shared/types.ts` | Scoring and replay (run by the app while you play and by the Worker to score a filed run), and the edition and API types. |
 | `worker/http.ts`, `worker/memo.ts` | Shared Worker helpers: JSON responses, the admin check, per-IP rate limits; and the in-memory cache for popular database reads. |
-| `tests/`, `e2e/` | Unit tests (Vitest: scoring, replay, matching, the edition builder; `tests/worker/`: the cache and the rate limits) and a browser smoke test (Playwright: a new player files a section on a fresh database). |
+| `tests/`, `e2e/` | Unit tests (Vitest: scoring, replay, matching, the edition builder; `tests/worker/`: the cache and the rate limits) and browser tests (Playwright: a new player files a section and makes the leaderboard on a fresh database; the practice paper when the edition can't load). |
 | `.github/workflows/` | `checks.yml` on every pull request, `deploy.yml` on every push to main, `nightly.yml` for the daily edition. |
 | D1 `scoop-db` | `editions` (one JSON per day), `hot_keys` (each What's Hot category's match keys, bucketed by first two letters; pruned after a few days), `players` (unique usernames), `runs` (scored runs). Schema lives in `migrations/`. `plays` is the old anonymous results table, no longer written. |
 | Schedule | GitHub Actions builds and publishes yesterday's edition around 03:30-04:30 UTC. The Worker's cron (06:15 and 09:15 UTC) builds the smaller top-1000 edition only if the day is still missing. |
@@ -43,7 +43,7 @@ API:
 - `GET /api/runs?date=YYYY-MM-DD` (auth): my runs for a day with raw answers, so a new device can restore them.
 - `GET /api/history` (auth): every day I've played, plus my daily streak (consecutive editions with at least one run).
 - `GET /api/config`: public settings for the app: `{googleClientId, ads, contact}` (`ads` is null until AdSense is set up).
-- `POST /api/runs` `{date, mode, answers}` (auth): files a run, one raw answer per question (`""` for a What's Hot timeout). The Worker replays the raw answers against the stored edition with `shared/game.ts` (the same code the app plays with) to get the longest streak, right count and points, so clients can't claim scores. First run per player per section per day counts. Only the two newest editions accept runs.
+- `POST /api/runs` `{date, mode, answers}` (auth): files a run, one raw answer per question (`""` for a What's Hot timeout). The Worker replays the raw answers against the stored edition with `shared/game.ts` (the same code the app plays with) to get the longest streak, right count and points, so clients can't claim scores. First run per player per section per day counts. Only the two newest editions accept runs. The app keeps each run in a local outbox (`scoop:outbox`) until the Worker has it, and sends any still there on the next visit; a run the Worker turns away (400/401/404) leaves the outbox, while a network failure, 429 or 5xx stays for next time.
 - `GET /api/leaderboard?board=edition|hot|pulse|spike&sort=points|streak[&date=YYYY-MM-DD]`: one day's board (default: the newest edition), top 100 plus your own row (when authed). Each row carries the player's three section scores and ranks.
 - `GET /api/stats/2026-12-02`: today's score distributions (20-point bins) per section and for the whole edition, for the overview curve.
 - `GET /api/hot/check?date=&cat=&q=`: how a What's Hot guess is judged on a deep edition: `{match: {n, v, rank, exact} | null}`.
@@ -85,7 +85,7 @@ Shares are spoiler-free (everyone plays the same edition): right answers, best s
 
 The leaderboard (Top Bylines) is today's only: you have to play today to be on it. It ranks by total points (ties broken by streak) or by longest Pulse streak, for all three sections together or one at a time. Changing the formula changes past scores only for runs filed afterwards, since points are stored when a run is filed.
 
-If the API has no edition yet, the app loads a built-in Dec 2, 2026 sample (`src/lib/sample-edition.json`, its own lazy chunk), so it never shows a blank page.
+If the edition can't be loaded (none published yet, or the request still fails after three tries), the app shows a **practice paper**: the built-in Dec 2, 2026 sample (`src/lib/sample-edition.json`, its own lazy chunk), marked as practice with a notice and a "Try again" button, and its runs aren't filed. So it never shows a blank page. The same sample is the browser tests' edition.
 
 ## Deploy
 
@@ -146,7 +146,7 @@ npm run db:local     # create/upgrade the tables in the local D1 (re-run after a
 npm run dev          # Vite dev server with HMR; the Worker API and local D1 run inside it
 npm run check        # typecheck the app, the Worker, the scripts and the tests
 npm test             # unit tests (Vitest, tests/)
-npm run test:e2e     # browser smoke test (Playwright, e2e/): builds, serves with an empty local D1, plays in Chrome
+npm run test:e2e     # browser tests (Playwright, e2e/): builds, serves with a fresh local D1 holding the sample edition, plays in Chrome
 npm run build        # typecheck + production build into dist/
 ```
 

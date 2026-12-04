@@ -44,7 +44,7 @@ export function PlayScene({ edition, mode, onDone }: { edition: Edition; mode: M
   /** File the run (home shows its overview), slide this paper off and the front page back in. */
   const finish = () => {
     const b = fileRun(edition);
-    if (b && getPlayer()) submit.mutate(b);
+    if (b && getPlayer() && !edition.practice) submit.mutate(b);
     scrollTo(0, 0);
     setPhase('leave');
     setHomeSlide('back');

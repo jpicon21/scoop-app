@@ -6,7 +6,7 @@ import { MODE_IDS, type Edition, type Mode } from '../../shared/types';
 import { hasSpikes, replay, resolverFromHits } from '../../shared/game';
 import { clearResults, getLogs, getResults, setLog, useLogs, useResults } from '../lib/results';
 import { getPlayer, usePlayer } from '../lib/player';
-import { myRunsQuery, useSubmitRun } from '../lib/api';
+import { myRunsQuery, unsentRuns, useSubmitRun } from '../lib/api';
 import { SectionTabs } from '../components/SectionTabs';
 import { Footer } from '../components/Footer';
 import { Intro } from './Intro';
@@ -29,11 +29,15 @@ export function Game({ edition }: { edition: Edition }) {
   const play = (m: Mode) => { startRun(edition, m); setHomeSlide('out'); setPlaying(m); };
   useEffect(() => () => setHomeSlide(null), []);
 
-  // A run left mid-way (e.g. the page was left while playing) is filed with what it had.
+  // A run left mid-way (e.g. the page was left while playing) is filed with what it had, and runs that never
+  // reached the server (offline, closed tab) are sent again.
   useEffect(() => {
-    if (getLive()?.date !== date) return;
-    const body = fileRun(edition);
-    if (body && getPlayer()) submit.mutate(body);
+    const p = getPlayer();
+    if (getLive()?.date === date) {
+      const body = fileRun(edition);
+      if (body && p && !edition.practice) submit.mutate(body);
+    }
+    if (p && !edition.practice) for (const b of unsentRuns(p.id)) submit.mutate(b);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -70,6 +74,12 @@ export function Game({ edition }: { edition: Edition }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Edge to edge like the masthead; everything under it sits inside the page's gutter. */}
+      {edition.practice && (
+        <p role="status" className="m-0 mt-1.5 border border-press px-2 py-1 font-sans text-[12px] leading-snug text-press">
+          Today's edition couldn't be loaded, so this is a practice paper: scores won't count.{' '}
+          <button className="cursor-pointer font-semibold underline" onClick={() => location.reload()}>Try again</button>
+        </p>
+      )}
       <EditionOverview edition={edition} results={results} logs={logs} />
       <div className="-mx-[var(--gutter)] border-t border-ink"><SectionTabs current={current} results={results} points={points} onOpen={setCurrent} /></div>
       <section className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-2.5">{body}</section>
