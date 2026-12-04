@@ -2,7 +2,8 @@ import { buildEdition, addDays, ymd } from './build';
 import { DATE, error, json, type Env } from './http';
 import { available, config, getMe, googleAuth, logout, register, rename } from './players';
 import { history, myRuns, submitRun } from './runs';
-import { leaderboard } from './leaderboard';
+import { leaderboard, stats } from './leaderboard';
+import { checkHot, editionExists, putEdition, putHot } from './hot';
 
 const userAgent = (env: Env) => `ScoopGame/0.1 (https://github.com/; ${env.CONTACT})`;
 
@@ -51,12 +52,14 @@ export default {
     if (p === '/api/history') return history(req, env);
     if (p === '/api/leaderboard') return leaderboard(req, url, env);
 
-    if (p.startsWith('/api/stats/')) {
-      const date = p.split('/')[3];
-      if (!DATE.test(date)) return error(400, 'bad date');
-      const { results } = await env.DB.prepare('SELECT mode, streak AS pages, COUNT(*) AS players FROM runs WHERE date = ? GROUP BY mode, streak ORDER BY mode, streak').bind(date).all();
-      return json({ date, results }, { headers: { 'cache-control': 'public, max-age=60' } });
-    }
+    if (p.startsWith('/api/stats/')) return stats(p.split('/')[3], env);
+    if (p === '/api/hot/check') return checkHot(url, env);
+
+    // The nightly job's uploads: /api/admin/hot/:date/:cat, then /api/admin/edition/:date.
+    const seg = p.split('/');
+    if (p.startsWith('/api/admin/hot/') && req.method === 'PUT') return putHot(req, env, seg[4], seg[5]);
+    if (p.startsWith('/api/admin/edition/') && req.method === 'PUT') return putEdition(req, env, seg[4]);
+    if (p.startsWith('/api/admin/edition/') && seg[5] === 'exists') return editionExists(req, env, seg[4]);
 
     if (p === '/api/admin/build' && req.method === 'POST') {
       if (!env.ADMIN_TOKEN || req.headers.get('authorization') !== `Bearer ${env.ADMIN_TOKEN}`) return json({ error: 'unauthorized' }, { status: 401 });
@@ -71,7 +74,8 @@ export default {
   },
 
   async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
-    // Runs twice a day; the second run only fills in if the first one failed.
+    // A fallback for the nightly job (GitHub Actions, about 03:30 UTC): builds the smaller edition only if
+    // that one hasn't published by now. The second run fills in if the first failed.
     ctx.waitUntil(build(env, yesterdayUTC()).then((r) => console.log('edition', JSON.stringify(r))).catch((e) => console.error('build failed', e)));
   },
 } satisfies ExportedHandler<Env>;

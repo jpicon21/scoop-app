@@ -1,18 +1,17 @@
 // Scored runs. The client sends raw answers; we replay them against the stored edition
 // with the same rules the app uses (shared/game.ts) and store the result.
 import { MODE_IDS, type Edition, type HistoryDay, type HistoryResponse, type Mode, type MyRun, type RunBody, type RunEnd } from '../shared/types';
-import { InvalidRun, replay } from '../shared/game';
+import { InvalidRun, editionBonus, replay, resolverFromHits } from '../shared/game';
+import { resolveHot } from './hot';
 import { DATE, error, json, readJson, type Env } from './http';
 import { authPlayer } from './players';
-
-const ENDS = new Set<RunEnd>(['miss', 'timeout', 'clear', 'quit']);
 
 export async function submitRun(req: Request, env: Env) {
   const player = await authPlayer(req, env);
   if (!player) return error(401, 'unknown player');
 
   const b = await readJson<RunBody>(req);
-  if (!b || !DATE.test(b.date) || !MODE_IDS.includes(b.mode as Mode) || !ENDS.has(b.end)
+  if (!b || !DATE.test(b.date) || !MODE_IDS.includes(b.mode as Mode)
     || !Array.isArray(b.answers) || b.answers.length > 500 || !b.answers.every((a) => typeof a === 'string' && a.length <= 120)) {
     return error(400, 'bad run');
   }
@@ -22,16 +21,19 @@ export async function submitRun(req: Request, env: Env) {
   const row = results.find((r) => r.date === b.date);
   if (!row) return error(404, 'edition not open for runs');
 
+  const edition = JSON.parse(row.data) as Edition;
+  // Deep editions: What's Hot guesses are judged against the lists on the server.
+  const hits = b.mode === 'hot' && edition.deep ? await resolveHot(env, edition, b.answers) : null;
   let log;
-  try { log = replay(JSON.parse(row.data) as Edition, b.mode, b.answers, b.end); } catch (e) {
+  try { log = replay(edition, b.mode, b.answers, hits ? resolverFromHits(edition, b.answers, hits) : undefined); } catch (e) {
     if (e instanceof InvalidRun) return error(400, e.message);
     throw e;
   }
 
   // First run per player per section per day wins: no replays.
   const ins = await env.DB.prepare(
-    'INSERT INTO runs (date, mode, player_id, streak, points, ended, answers) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (date, mode, player_id) DO NOTHING',
-  ).bind(b.date, b.mode, player.id, log.streak, log.points, log.end, JSON.stringify(b.answers)).run();
+    'INSERT INTO runs (date, mode, player_id, streak, correct, points, ended, answers, hits) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (date, mode, player_id) DO NOTHING',
+  ).bind(b.date, b.mode, player.id, log.streak, log.right, log.points, log.end, JSON.stringify(b.answers), hits && JSON.stringify(hits)).run();
 
   return json({ recorded: ins.meta.changes > 0, streak: log.streak, points: log.points }, { status: ins.meta.changes > 0 ? 201 : 200 });
 }
@@ -42,28 +44,33 @@ export async function myRuns(req: Request, url: URL, env: Env) {
   if (!player) return error(401, 'unknown player');
   const date = url.searchParams.get('date') || '';
   if (!DATE.test(date)) return error(400, 'bad date');
-  const { results } = await env.DB.prepare('SELECT date, mode, streak, points, ended, answers FROM runs WHERE player_id = ? AND date = ?')
-    .bind(player.id, date).all<Omit<MyRun, 'answers'> & { answers: string }>();
-  return json(results.map((r) => ({ ...r, answers: JSON.parse(r.answers) })) satisfies MyRun[], { headers: { 'cache-control': 'private, no-store' } });
+  const { results } = await env.DB.prepare('SELECT date, mode, streak, correct, points, ended, answers, hits FROM runs WHERE player_id = ? AND date = ?')
+    .bind(player.id, date).all<Omit<MyRun, 'answers' | 'hits'> & { answers: string; hits: string | null }>();
+  return json(results.map((r) => ({ ...r, answers: JSON.parse(r.answers), hits: r.hits ? JSON.parse(r.hits) : null })) satisfies MyRun[], { headers: { 'cache-control': 'private, no-store' } });
 }
 
 /** Every day I've played, newest first, plus my daily streak (consecutive editions with a run). */
 export async function history(req: Request, env: Env) {
   const player = await authPlayer(req, env);
   if (!player) return error(401, 'unknown player');
-  const [runs, eds] = await env.DB.batch<{ date: string; mode?: Mode; streak?: number; points?: number }>([
-    env.DB.prepare('SELECT date, mode, streak, points FROM runs WHERE player_id = ? ORDER BY date DESC').bind(player.id),
+  const [runs, eds] = await env.DB.batch<{ date: string; mode?: Mode; streak?: number; correct?: number; points?: number; ended?: RunEnd }>([
+    env.DB.prepare('SELECT date, mode, streak, correct, points, ended FROM runs WHERE player_id = ? ORDER BY date DESC').bind(player.id),
     env.DB.prepare('SELECT date FROM editions ORDER BY date DESC'),
   ]);
 
   const byDate = new Map<string, HistoryDay>();
   let bestStreak = 0, points = 0;
   for (const r of runs.results) {
-    const d = byDate.get(r.date) ?? { date: r.date, runs: {}, points: 0, pages: 0 };
-    d.runs[r.mode!] = { streak: r.streak!, points: r.points! };
-    d.points += r.points!; d.pages += r.streak!;
+    const d = byDate.get(r.date) ?? { date: r.date, runs: {}, points: 0, pages: 0, bonus: 0 };
+    d.runs[r.mode!] = { streak: r.streak!, correct: r.correct!, points: r.points!, ended: r.ended! };
+    d.points += r.points!; d.pages += r.correct!;
     byDate.set(r.date, d);
     bestStreak = Math.max(bestStreak, r.streak!); points += r.points!;
+  }
+
+  for (const d of byDate.values()) {
+    d.bonus = editionBonus({ hot: d.runs.hot?.ended, pulse: d.runs.pulse?.ended, spike: d.runs.spike?.ended });
+    d.points += d.bonus; points += d.bonus;
   }
 
   // Daily streak runs over editions (not calendar days), so a missed build never breaks it.

@@ -1,53 +1,166 @@
 // The game rules, shared by the app (to play) and the Worker (to replay and score submitted runs).
-// Everything here must be deterministic: same edition + same answers = same streak and points.
-import type { Edition, HotItem, Mode, PulseItem, RunEnd, RunEntry, RunLog, SpikeItem } from './types';
+// Everything here must be deterministic: same edition + same answers = same score.
+import type { Edition, HotItem, HotKey, HotMatch, Mode, PulseItem, RunEnd, RunEntry, RunLog, RunOption, SpikeItem } from './types';
 import { dayLabel, lev, norm, short } from './format';
-import { makeRng, type Rng } from './rng';
+import { makeRng } from './rng';
 
 /* ---------------------------------------------------------------- scoring
- * Each right answer is worth 10–50 points depending on how hard it was. Difficulty comes
- * straight from the edition's own data, so scores are free, instant, and identical for everyone.
- *   What's Hot  obscurity: where the answer's views sit between the category's most- and
- *               least-read entries, on a log scale. Naming the #1 film = 10, a deep cut = 50.
- *   Pulse       closeness: the ratio of the two view counts. 10x apart = ~14, near-tie = ~50.
- *   Spike       decoys: how close the nearest wrong option's peak is to the real one.
- *               2 days apart = 50, 8+ days apart = 10.
+ * Every right answer is worth one of 5 / 10 / 25 / 35 / 50 (What's Hot adds 75 for The Scoop). What sets it depends on the section:
+ *   What's Hot  share of the category: #1 in the category is The Scoop (75); the rest score by how far
+ *               up the category's list they are as a percentage (top 0.1% = 50, 1% = 35, 5% = 25,
+ *               20% = 10, anywhere else = 5), so tiers stay in proportion however long the list is.
+ *   Spike       closeness: you type the story you think made the spike; it scores by how near your
+ *               answer ranks to the real story on the same list. The exact story = 50, within 3 ranks = 35,
+ *               within 10 = 25, within 25 = 10, within 50 = 5; further off counts as a miss. Spikes come
+ *               from the day's own top stories, so both ranks are real.
+ *   Pulse       the streak itself: each right guess is worth its place in the current run of right
+ *               guesses (ladderValue). A yes/no game, so it tests staying power: 12 questions, and
+ *               12 for 12 (402 with the perfect bonus) equals the best possible What's Hot or Spike run.
+ * What's Hot and Spike have no streaks: each answer stands alone. A wrong answer scores 0 and the run
+ * goes on until every question is answered. A perfect section (every question right) adds PERFECT_SECTION.
  */
-export const MIN_POINTS = 10, MAX_POINTS = 50;
-const scale = (t: number) => MIN_POINTS + Math.round((MAX_POINTS - MIN_POINTS) * Math.min(1, Math.max(0, t)));
-
-export function hotPoints(list: HotEntry[], it: HotEntry) {
-  const top = list[0].v, low = list[list.length - 1].v;
-  if (top <= low) return MIN_POINTS;
-  return scale((Math.log(top) - Math.log(it.v)) / (Math.log(top) - Math.log(low)));
-}
-
-export const pulsePoints = (a: PulseItem, b: PulseItem) =>
-  scale(Math.min(a.v, b.v) / Math.max(a.v, b.v, 1));
-
-export function spikePoints(r: SpikeRound) {
-  const nearest = Math.min(...r.opts.filter((o) => o !== r.s).map((o) => Math.abs(o.pk - r.s.pk)));
-  return scale((8 - nearest) / 6);
-}
-
-/** Point tiers, each a step up the news ladder. Used in shares, in-game chips and the leaderboard legend. */
+/**
+ * Value tiers. `hot` is the share of a What's Hot category (from the top) that earns `min` (0: only #1);
+ * `spike` the most ranks a Spike answer can be off (-1: only the exact story, null: not in Spike);
+ * `run` how many right in a row a Pulse guess needs (null: not in Pulse). The Scoop is What's Hot only.
+ */
 export const TIERS = [
-  { min: 42, icon: '🚨', name: 'Breaking' },
-  { min: 34, icon: '📡', name: 'Exclusive' },
-  { min: 26, icon: '📺', name: 'Headline' },
-  { min: 18, icon: '📻', name: 'Bulletin' },
-  { min: MIN_POINTS, icon: '📰', name: 'Brief' },
+  { min: 75, icon: '🔥', name: 'The Scoop', hot: 0, spike: null, run: null },
+  { min: 50, icon: '🚨', name: 'Breaking', hot: 0.001, spike: -1, run: 8 },
+  { min: 35, icon: '📡', name: 'Exclusive', hot: 0.01, spike: 3, run: 5 },
+  { min: 25, icon: '📺', name: 'Headline', hot: 0.05, spike: 10, run: 4 },
+  { min: 10, icon: '📻', name: 'Bulletin', hot: 0.2, spike: 25, run: 3 },
+  { min: 5, icon: '📰', name: 'Brief', hot: 1, spike: 50, run: 1 },
 ] as const;
 export type Tier = (typeof TIERS)[number];
-export const tierFor = (pts: number): Tier => TIERS.find((t) => pts >= t.min) ?? TIERS[TIERS.length - 1];
-/** "10–17" style range for a tier, for legends. */
-export const tierRange = (t: Tier) => {
-  const i = TIERS.indexOf(t);
-  return `${t.min}–${i === 0 ? MAX_POINTS : TIERS[i - 1].min - 1}`;
+/** The top tier of Spike and Pulse: the exact story, or 8+ in a row. */
+export const BREAKING = TIERS[1];
+/** The tiers a section can award, best first. */
+export const tiersFor = (m: Mode): readonly Tier[] => (m === 'hot' ? TIERS : TIERS.slice(1));
+/** Most a single question in a section is worth: 75 in What's Hot, 50 elsewhere. */
+export const maxPoints = (m: Mode) => tiersFor(m)[0].min;
+/** The tier for a question's value (not counting What's Hot's streak bonus). */
+export const tierFor = (value: number): Tier => TIERS.find((t) => value >= t.min) ?? TIERS[TIERS.length - 1];
+/** Pulse: what the `inRow`-th right guess in a row is worth. 5, 5, 10, 25, 35, 35, 35, then 50 from the 8th on. */
+export const ladderValue = (inRow: number) => (TIERS.find((t) => t.run != null && inRow >= t.run) ?? TIERS[TIERS.length - 1]).min;
+
+/** What earns a tier in each section, for the legend: "#1 in the category", "8th+ in a row", ... */
+export function tierRule(m: Mode, t: Tier): string {
+  const i = TIERS.indexOf(t), prev = i ? TIERS[i - 1] : null;
+  if (m === 'hot') return t.hot === 0 ? 'The Scoop: #1 in the category' : t.hot >= 1 ? 'Anywhere else on the list' : `Top ${+(t.hot * 100).toFixed(1)}% of the category`;
+  if (m === 'spike') return t.spike == null ? '' : t.spike < 0 ? 'the exact story' : `within ${t.spike} ranks`;
+  if (t.run == null) return '';
+  if (!prev || prev.run == null) return `${ordinal(t.run)}+ in a row`;
+  const to = prev.run - 1;
+  return to === t.run ? `${ordinal(t.run)} in a row` : `${ordinal(t.run)}–${ordinal(to)} in a row`;
+}
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+
+export const PERFECT_SECTION = 2;
+/** Only Pulse has streaks (its values climb with them); What's Hot and Spike score each answer alone. */
+export const hasStreak = (m: Mode) => m === 'pulse';
+
+/** The day's most-read list: every topic in the edition, views high to low. */
+const lists = new WeakMap<Edition, number[]>();
+export function dayList(edition: Edition): number[] {
+  let l = lists.get(edition);
+  if (!l) {
+    const seen = new Map<string, number>();
+    for (const items of Object.values(edition.hot)) for (const x of items) seen.set(x.n, Math.max(seen.get(x.n) ?? 0, x.v));
+    for (const x of edition.pulse) seen.set(x.n, Math.max(seen.get(x.n) ?? 0, x.v));
+    for (const x of edition.spike) if (!seen.has(x.n)) seen.set(x.n, spikeViews(x));
+    l = [...seen.values()].sort((a, b) => b - a);
+    lists.set(edition, l);
+  }
+  return l;
+}
+/** Where a view count would rank on the day's list (1 = most read). */
+export const rankOn = (edition: Edition, views: number) => 1 + dayList(edition).filter((v) => v > views).length;
+/**
+ * What's Hot: the lowest rank in a category of `size` entries that still earns each tier. #1 alone is The
+ * Scoop; each tier after reaches at least one rank further than the last, so short lists still have every tier.
+ */
+export function hotCuts(size: number): number[] {
+  const cuts: number[] = [];
+  for (const t of TIERS) {
+    const prev = cuts[cuts.length - 1] ?? 0;
+    cuts.push(t.hot === 0 ? 1 : t.hot >= 1 ? Infinity : Math.max(prev + 1, Math.ceil(size * t.hot)));
+  }
+  return cuts;
+}
+/** What's Hot: value of naming the story ranked `rank` in a category of `size` entries (#1 = The Scoop, 75). */
+export const hotValue = (rank: number, size: number) => {
+  const cuts = hotCuts(size);
+  return TIERS[cuts.findIndex((c) => rank <= c)].min;
 };
+
+/** Questions per section. A perfect edition is 8 + 12 + 8 = 28. */
+export const CAPS: Record<Mode, number> = { hot: 8, pulse: 12, spike: 8 };
+export const EDITION_CAP = CAPS.hot + CAPS.pulse + CAPS.spike;
+/** A section's question count on a given day: smaller when the edition has fewer questions (e.g. a quiet day for spikes). */
+export const capFor = (edition: Edition, m: Mode) =>
+  m === 'hot' ? CAPS.hot : m === 'pulse' ? Math.min(CAPS.pulse, edition.pulse.length - 1) : Math.min(CAPS.spike, edition.spike.length);
+/** Best possible streak bonus for n questions, all right in one run, plus the perfect-section bonus. */
+/** Best possible What's Hot run: The Scoop every time, plus the perfect bonus. 8 x 75 + 2 = 602. */
+export const HOT_MAX = CAPS.hot * maxPoints('hot') + PERFECT_SECTION;
+/** Best Pulse run: n right in a row on the ladder, plus the perfect bonus. 12 for 12 = 402. */
+export const ladderMax = (n: number) => Array.from({ length: n }, (_, i) => ladderValue(i + 1)).reduce((a, b) => a + b, 0) + PERFECT_SECTION;
+/** "Front Page" bonus for a perfect edition: every question right in all three sections on the same day. */
+export const PERFECT_BONUS = 150;
+/** Bonus for one day, given how each section's run ended (null = not played). */
+export const editionBonus = (ends: Partial<Record<Mode, RunEnd | null | undefined>>) =>
+  (['hot', 'pulse', 'spike'] as const).every((m) => ends[m] === 'clear') ? PERFECT_BONUS : 0;
+
+/**
+ * A best-case day, used to size the newsroom titles: What's Hot with the top answer in each category
+ * (HOT_MAX = 602 is the ceiling), every spike named exactly (402),
+ * 12 for 12 in Pulse (402), plus the Front Page bonus. A fixed yardstick, not an exact max: values depend on the day's topics.
+ */
+export const EDITION_PAR = 1250;
+
+/** Newsroom titles for a day's edition total: fixed shares of EDITION_PAR, rounded to 50. */
+const r50 = (f: number) => Math.round((EDITION_PAR * f) / 50) * 50;
+export const RANKS = [
+  { min: r50(0.85), name: 'Editor-in-Chief', icon: '👑' },
+  { min: r50(0.7), name: 'Editor', icon: '🖋️' },
+  { min: r50(0.55), name: 'Columnist', icon: '📝' },
+  { min: r50(0.4), name: 'Correspondent', icon: '🌍' },
+  { min: r50(0.25), name: 'Reporter', icon: '🎙️' },
+  { min: r50(0.1), name: 'Stringer', icon: '✏️' },
+  { min: 0, name: 'Intern', icon: '☕' },
+] as const;
+export interface Rank { min: number; name: string; icon: string }
+/** A ladder of titles, highest first. */
+export type Ladder = readonly Rank[];
+export const rankFor = (points: number, ladder: Ladder = RANKS): Rank => ladder.find((r) => points >= r.min) ?? ladder[ladder.length - 1];
+export const rankRange = (r: Rank, ladder: Ladder = RANKS) => {
+  const i = ladder.indexOf(r);
+  return i === 0 ? `${r.min}+` : `${r.min}–${ladder[i - 1].min - 1}`;
+};
+
+/** Each section is a desk in the newsroom, with its own ladder up to running it. */
+export const DESKS: Record<Mode, string> = { hot: 'Trends', spike: 'Investigations', pulse: 'Data' };
+/** Desk titles for one section's points on a day (a section's best is 402; What's Hot typically tops out near 300). */
+const deskTitles = (m: Mode): Ladder => [
+  { min: 300, name: `${DESKS[m]} Editor`, icon: '👑' },
+  { min: 220, name: 'Deputy Editor', icon: '🖋️' },
+  { min: 140, name: 'Senior Reporter', icon: '📝' },
+  { min: 60, name: 'Reporter', icon: '🎙️' },
+  { min: 0, name: 'Intern', icon: '☕' },
+];
+const DESK_LADDERS: Record<Mode, Ladder> = { hot: deskTitles('hot'), spike: deskTitles('spike'), pulse: deskTitles('pulse') };
+export const deskLadder = (m: Mode): Ladder => DESK_LADDERS[m];
+
+/** The most a section's answers can score that day (no bonus): reaching it is a perfect score. */
+export const sectionMax = (edition: Edition, m: Mode) =>
+  m === 'pulse' ? ladderMax(capFor(edition, m)) - PERFECT_SECTION : capFor(edition, m) * maxPoints(m);
 
 /* ---------------------------------------------------------------- What's Hot */
 export const HOT_SECONDS = 25;
+/** What's Hot categories, as a short plural for "#1 in movies". */
+export const HOT_NOUNS: Record<string, string> = {
+  film: 'movies', actor: 'actors', tv: 'TV shows', music: 'music', sport: 'sports', tech: 'tech', pol: 'politics', biz: 'business',
+};
 export const HOT_QUESTIONS: Record<string, string> = {
   film: 'Name a movie people are reading about',
   actor: 'Name an actor or actress in the news',
@@ -83,22 +196,93 @@ export function prepHot(hot: Record<string, HotItem[]>): HotLists {
   return out;
 }
 
-/** The day's category order. Round i asks order[i % order.length]. */
+/**
+ * The day's categories, in order (round i asks order[i % order.length]), with each one's list for the
+ * app (the whole list on older editions, the top few on deep ones) and its full size, which sets the tiers.
+ */
 export function hotStart(edition: Edition) {
-  const hot = prepHot(edition.hot);
-  const order = makeRng(edition.date + 'hot').shuffle(Object.keys(hot).filter((k) => HOT_QUESTIONS[k] && hot[k].length >= 6));
-  return { hot, order };
+  const deep = edition.deep;
+  const hot = prepHot(deep ? Object.fromEntries(Object.entries(deep).map(([k, d]) => [k, d.top])) : edition.hot);
+  const sizes: Record<string, number> = Object.fromEntries(Object.keys(hot).map((k) => [k, deep ? deep[k].size : hot[k].length]));
+  const order = makeRng(edition.date + 'hot').shuffle(Object.keys(hot).filter((k) => HOT_QUESTIONS[k] && sizes[k] >= 6));
+  return { hot, order, sizes };
+}
+
+/** Review lists stop at this rank on the day's list. */
+export const REVIEW_MAX_RANK = 500;
+
+/**
+ * For review: the most-read answers in the category (plus yours), with their rank in the category and value.
+ * `limit` caps the count; `maxRank` stops at a rank on the day's list; `size` is the category's full length;
+ * `mine` is your answer when it's further down than `list` reaches (deep editions).
+ */
+export function hotOptions(edition: Edition, list: HotEntry[], o: { picked?: string; limit?: number; maxRank?: number; size?: number; mine?: HotMatch | null } = {}): RunOption[] {
+  const { picked, limit = 5, maxRank = Infinity, size = list.length } = o;
+  const top: { n: string; rank: number }[] = list.slice(0, limit).filter((it) => rankOn(edition, it.v) <= maxRank);
+  const mine = picked ? top.find((x) => x.n === picked) ?? list.find((x) => x.n === picked) ?? (o.mine?.n === picked ? o.mine : undefined) : undefined;
+  if (mine && !top.includes(mine)) top.push(mine);
+  return top.map((it) => ({ n: it.n, note: `#${it.rank}`, pts: hotValue(it.rank, size), right: true, picked: it === mine }));
+}
+
+/** An exact match only (name, alias or unique last name, ignoring case and accents): no typo allowance. */
+export function exactHot<T extends { keys: string[] }>(list: T[], input: string): T | null {
+  const q = norm(input);
+  return q ? list.find((it) => it.keys.includes(q)) ?? null : null;
 }
 
 /** Exact key match first, then a small typo allowance on longer answers. */
-export function matchHot(list: HotEntry[], input: string): HotEntry | null {
+export function matchHot<T extends { keys: string[] }>(list: T[], input: string): T | null {
   const q = norm(input);
   if (!q) return null;
   for (const it of list) if (it.keys.includes(q)) return it;
   if (q.length >= 5)
     for (const it of list)
-      for (const k of it.keys) if (k.length >= 5 && lev(q, k) <= (k.length >= 9 ? 2 : 1)) return it;
+      for (const k of it.keys) if (near(q, k)) return it;
   return null;
+}
+/** A small typo: both 5+ characters, 1 edit apart (2 when the answer is 9+). Lengths more than 2 apart can't be. */
+const near = (q: string, k: string) => k.length >= 5 && Math.abs(k.length - q.length) <= 2 && lev(q, k) <= (k.length >= 9 ? 2 : 1);
+
+/**
+ * How a What's Hot guess is judged, given the category: the best-ranked entry it names exactly, else the
+ * best-ranked one it's a small typo of, else null. Deep editions ask the server; older ones look locally.
+ */
+export type HotResolve = (cat: string, input: string) => HotMatch | null;
+/** Judges a guess against a list the app has (older editions). */
+export function localMatch(list: HotEntry[], input: string): HotMatch | null {
+  const ex = exactHot(list, input);
+  const it = ex ?? matchHot(list, input);
+  return it ? { n: it.n, v: it.v, rank: it.rank, exact: !!ex } : null;
+}
+
+/**
+ * Deep editions: the server keeps each category's match keys in buckets by their first two characters, so a
+ * guess reads one small bucket. Typos are forgiven within the bucket only (the first two letters must be right).
+ */
+export const keyBucket = (q: string) => q.slice(0, 2);
+/** Buckets a ranked category's keys. A key two entries share goes to the better-ranked one. */
+export function hotKeyBuckets(list: HotEntry[]): Record<string, HotKey[]> {
+  const seen = new Set<string>(), out: Record<string, HotKey[]> = {};
+  for (const it of list)
+    for (const k of it.keys) {
+      if (seen.has(k)) continue;
+      seen.add(k);
+      (out[keyBucket(k)] ??= []).push([k, it.rank, it.n, it.v]);
+    }
+  for (const b of Object.values(out)) b.sort((x, y) => x[1] - y[1]);
+  return out;
+}
+/** Judges a normalized guess against its bucket (sorted by rank). */
+export function matchKeys(bucket: HotKey[], q: string): HotMatch | null {
+  for (const [k, rank, n, v] of bucket) if (k === q) return { n, v, rank, exact: true };
+  if (q.length >= 5) for (const [k, rank, n, v] of bucket) if (near(q, k)) return { n, v, rank, exact: false };
+  return null;
+}
+/** A resolver from the server's stored matches for a run's answers (in order). */
+export function resolverFromHits(edition: Edition, answers: string[], hits: (HotMatch | null)[]): HotResolve {
+  const { order } = hotStart(edition), m = new Map<string, HotMatch | null>();
+  answers.forEach((a, i) => m.set(`${order[i % order.length]}\u0000${a}`, hits[i] ?? null));
+  return (cat, input) => m.get(`${cat}\u0000${input}`) ?? null;
 }
 
 /* ---------------------------------------------------------------- Pulse */
@@ -110,59 +294,91 @@ export function pulseStart(edition: Edition) {
 export const pulseCorrect = (a: PulseItem, b: PulseItem, up: boolean) => b.v === a.v || (up ? b.v > a.v : b.v < a.v);
 
 /* ---------------------------------------------------------------- Spike Detective */
+export const SPIKE_SECONDS = 30;
 export type Spike = SpikeItem & { pk: number };
-export interface SpikeRound { s: Spike; opts: Spike[] }
-export const hasSpikes = (spike: SpikeItem[] | undefined) => !!spike && spike.length >= 2;
+export const hasSpikes = (spike: SpikeItem[] | undefined) => !!spike && spike.length >= 1;
+/** A spike story's views on the edition's day. */
+export const spikeViews = (x: SpikeItem) => x.v ?? x.d[x.d.length - 1] ?? 0;
 
-export function spikeStart(edition: Edition) {
-  const rng = makeRng(edition.date + 'spike');
+/** The day's spikes in play order (question i is order[i]). */
+export function spikeStart(edition: Edition): Spike[] {
   const all: Spike[] = edition.spike.map((x) => ({ ...x, pk: x.d.indexOf(Math.max(...x.d)) }));
-  const deck = rng.shuffle(all.slice());
-  return { rng, all, deck, first: spikeDeal(all, deck, rng) };
+  return makeRng(edition.date + 'spike').shuffle(all);
 }
 
-/** Next mystery spike plus three decoys whose peaks fall on clearly different days. */
-export function spikeDeal(all: Spike[], deck: Spike[], rng: Rng): SpikeRound {
-  const s = deck.pop()!;
-  const pool = rng.shuffle(all.filter((x) => x.s !== s.s && Math.abs(x.pk - s.pk) > 1)).slice(0, 3);
-  return { s, opts: rng.shuffle([s, ...pool]) };
+/** A story on the day's list a player can name: What's Hot entries (with aliases), Pulse topics and spikes. */
+export interface Topic { n: string; v: number; keys: string[] }
+const topicsCache = new WeakMap<Edition, Topic[]>();
+export function dayTopics(edition: Edition): Topic[] {
+  let out = topicsCache.get(edition);
+  if (!out) {
+    const by = new Map<string, Topic>();
+    for (const list of Object.values(prepHot(edition.hot))) for (const it of list) if (!by.has(it.n)) by.set(it.n, { n: it.n, v: it.v, keys: it.keys });
+    const plain = (n: string, s: string) => [...new Set([n, s.replace(/_/g, ' '), s.replace(/_/g, ' ').replace(/\s*\(.*?\)\s*/g, '')].map(norm).filter(Boolean))];
+    for (const x of edition.pulse) if (!by.has(x.n)) by.set(x.n, { n: x.n, v: x.v, keys: plain(x.n, x.s) });
+    for (const x of edition.spike) if (!by.has(x.n)) by.set(x.n, { n: x.n, v: spikeViews(x), keys: plain(x.n, x.s) });
+    out = [...by.values()].sort((a, b) => b.v - a.v);
+    topicsCache.set(edition, out);
+  }
+  return out;
+}
+
+/** Spike scoring: how near the named story ranks to the real one. 0 = too far off (a miss). */
+export function spikeScore(edition: Edition, s: Spike, named: Topic): { value: number; real: number; yours: number } {
+  const real = rankOn(edition, spikeViews(s)), yours = rankOn(edition, named.v);
+  if (named.n === s.n) return { value: BREAKING.min, real, yours };
+  const off = Math.abs(yours - real);
+  const t = TIERS.find((x) => x.spike != null && x.spike >= 0 && off <= x.spike);
+  return { value: t ? t.min : 0, real, yours };
 }
 
 /* ---------------------------------------------------------------- share wording */
 export const pulseQuestion = (a: PulseItem, b: PulseItem) => `${a.n} (${short(a.v)}) vs ${b.n}`;
 export const spikeQuestion = (edition: Edition, s: Spike) => `Peak of ${short(Math.max(...s.d))} on ${dayLabel(edition.spikeStart, s.pk)}`;
+/** The raw answer a timed section records when the clock runs out. */
+export const TIMEOUT = '';
 
 /* ---------------------------------------------------------------- replay */
 export class InvalidRun extends Error {}
 
+/** Kept for What's Hot callers. */
+export const HOT_TIMEOUT = TIMEOUT;
+
 /**
- * Replays a run from its raw answers. The streak is the right answers before the first miss;
- * anything submitted after a miss, or after the deck runs out, makes the run invalid.
- * `claimed` only matters for How it ended when nothing was missed (timeout vs. quitting).
+ * Replays a run from its raw answers, one per question, and scores it. Every question counts:
+ * a right answer scores its value and adds its streak bonus to the total; a miss scores 0 and resets the streak. A run with every question answered is 'clear' when all
+ * were right and 'miss' otherwise; fewer answers means the player left early ('quit').
  */
-export function replay(edition: Edition, mode: Mode, answers: string[], claimed: RunEnd): RunLog {
+export function replay(edition: Edition, mode: Mode, answers: string[], resolve?: HotResolve): RunLog {
+  const cap = capFor(edition, mode);
+  if (answers.length > cap) throw new InvalidRun('more answers than questions');
   const entries: RunEntry[] = [];
-  let end: RunEnd = claimed === 'timeout' && mode === 'hot' ? 'timeout' : 'quit';
-  const stop = (i: number, how: RunEnd) => {
-    if (i !== answers.length - 1) throw new InvalidRun('answers after the run ended');
-    end = how;
+  let run = 0, best = 0;
+  /** `value` is what the question was worth (What's Hot and Spike: given; Pulse: left out, the streak sets it). */
+  const push = (e: Omit<RunEntry, 'pts' | 'run' | 'value' | 'bonus' | 'why'>, value?: number, why = '') => {
+    run = e.ok ? run + 1 : 0;
+    best = Math.max(best, run);
+    const v = value ?? (e.ok ? ladderValue(run) : 0);
+    entries.push({ ...e, value: v, why: value == null && e.ok ? `${run} in a row` : why, pts: e.ok ? v : 0, run });
   };
 
   if (mode === 'hot') {
-    const { hot, order } = hotStart(edition);
+    const { hot, order, sizes } = hotStart(edition);
     if (!order.length) throw new InvalidRun('no categories today');
+    if (edition.deep && !resolve) throw new InvalidRun('needs the server lists');
+    const find: HotResolve = resolve ?? ((cat, input) => localMatch(hot[cat], input));
     const used = new Set<string>();
     answers.forEach((input, i) => {
-      const cat = order[i % order.length], list = hot[cat], it = matchHot(list, input);
+      const cat = order[i % order.length], list = hot[cat], q = HOT_QUESTIONS[cat], size = sizes[cat];
+      if (input === HOT_TIMEOUT) return push({ q, a: 'Time ran out', ok: false, opts: hotOptions(edition, list, { size }) }, 0, '');
+      const it = find(cat, input);
       if (it && !used.has(it.n)) {
         used.add(it.n);
-        entries.push({ q: HOT_QUESTIONS[cat], a: it.n, ok: true, pts: hotPoints(list, it) });
+        push({ q, a: it.n, ok: true, opts: hotOptions(edition, list, { picked: it.n, size, mine: it }) }, hotValue(it.rank, size), `#${it.rank} in the category`);
       } else {
-        entries.push({ q: HOT_QUESTIONS[cat], a: input, ok: false, pts: 0 });
-        stop(i, 'miss');
+        push({ q, a: input, ok: false, note: it ? 'Already used' : 'Not on the list', opts: hotOptions(edition, list, { size }) }, 0, '');
       }
     });
-    if (end === 'timeout') entries.push({ q: HOT_QUESTIONS[order[answers.length % order.length]], a: 'Time ran out', ok: false, pts: 0 });
   }
 
   if (mode === 'pulse') {
@@ -170,29 +386,41 @@ export function replay(edition: Edition, mode: Mode, answers: string[], claimed:
     let { a, b } = start;
     answers.forEach((g, i) => {
       if (g !== 'up' && g !== 'down') throw new InvalidRun('bad guess');
-      const up = g === 'up', ok = pulseCorrect(a, b, up);
-      entries.push({ q: pulseQuestion(a, b), a: `${up ? 'Higher' : 'Lower'} (${short(b.v)})`, ok, pts: ok ? pulsePoints(a, b) : 0 });
-      if (!ok) return stop(i, 'miss');
-      if (!deck.length) return stop(i, 'clear');
-      a = b; b = deck.pop()!;
+      const up = g === 'up';
+      push({
+        q: pulseQuestion(a, b), a: `${up ? 'Higher' : 'Lower'} (${short(b.v)})`, ok: pulseCorrect(a, b, up),
+        note: `${b.n} had ${short(b.v)} views vs ${short(a.v)}`,
+        opts: [
+          { n: '▲ Higher', right: pulseCorrect(a, b, true), picked: up },
+          { n: '▼ Lower', right: pulseCorrect(a, b, false), picked: !up },
+        ],
+      });
+      if (i < answers.length - 1) { a = b; b = deck.pop()!; }
     });
   }
 
   if (mode === 'spike') {
     if (!hasSpikes(edition.spike)) throw new InvalidRun('no spikes today');
-    const { rng, all, deck, first } = spikeStart(edition);
-    let round = first;
-    answers.forEach((slug, i) => {
-      const picked = round.opts.find((o) => o.s === slug);
-      if (!picked) throw new InvalidRun('pick was not an option');
-      const ok = picked === round.s;
-      entries.push({ q: spikeQuestion(edition, round.s), a: picked.n, ok, pts: ok ? spikePoints(round) : 0 });
-      if (!ok) return stop(i, 'miss');
-      if (!deck.length) return stop(i, 'clear');
-      round = spikeDeal(all, deck, rng);
+    const order = spikeStart(edition), used = new Set<string>();
+    answers.forEach((input, i) => {
+      const s = order[i], q = spikeQuestion(edition, s), real = rankOn(edition, spikeViews(s));
+      const truth: RunOption = { n: s.n, note: `#${real} today`, pts: BREAKING.min, right: true };
+      if (input === TIMEOUT) return push({ q, a: 'Time ran out', ok: false, opts: [truth] }, 0);
+      const named = matchHot(dayTopics(edition), input);
+      if (!named || used.has(named.n)) return push({ q, a: input, ok: false, note: named ? 'Already used' : 'Not on the list', opts: [truth] }, 0);
+      used.add(named.n);
+      const { value, yours } = spikeScore(edition, s, named);
+      const exact = named.n === s.n;
+      push({
+        q, a: named.n, ok: value > 0, note: exact ? undefined : `${Math.abs(yours - real)} ranks off`,
+        opts: exact ? [{ ...truth, picked: true }] : [truth, { n: named.n, note: `#${yours} today`, pts: value || undefined, picked: true, right: value > 0 }],
+      }, value, exact ? 'the exact story' : `#${yours} vs #${real} today`);
     });
   }
 
-  const right = entries.filter((e) => e.ok);
-  return { mode, streak: right.length, points: right.reduce((s, e) => s + e.pts, 0), end, entries };
+  const right = entries.filter((e) => e.ok).length;
+  const end: RunEnd = entries.length < cap ? 'quit' : right === cap ? 'clear' : 'miss';
+  const bonus = end === 'clear' ? PERFECT_SECTION : 0;
+  // Streaks only exist in Pulse, so only Pulse runs report one (it feeds the leaderboard's streak column).
+  return { mode, streak: hasStreak(mode) ? best : 0, right, points: entries.reduce((s, e) => s + e.pts, 0) + bonus, bonus, end, entries };
 }

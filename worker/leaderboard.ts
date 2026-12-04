@@ -1,56 +1,94 @@
-// Standings. Points add up across everything in scope; streak is the longest single run in scope.
-//   scope=day  one edition (defaults to the newest)    scope=all  every edition
-//   board=hot|pulse|spike  one section                  board=edition  all three sections together
+// Today's board: one edition only (defaults to the newest), so you have to play today to be on it.
+// Points add up across the board's sections; a perfect edition (all three sections at the cap)
+// adds the Front Page bonus, which can only happen on the all-sections board.
+//   board=hot|pulse|spike  one section      board=edition  all three sections together
 //   sort=points (ties broken by streak) | streak (ties broken by points)
-import { MODE_IDS, type Board, type LeaderboardResponse, type LeaderRow, type Mode, type Scope, type Sort } from '../shared/types';
+// Every row also carries the player's three section scores with their rank in each section.
+import { MODE_IDS, type Board, type Distribution, type GameScore, type LeaderboardResponse, type LeaderRow, type Mode, type Sort, type StatsResponse } from '../shared/types';
+import { PERFECT_BONUS } from '../shared/game';
 import { DATE, error, json, type Env } from './http';
 import { authPlayer } from './players';
 
 const LIMIT = 100;
+/** How many of a player's runs that day were cleared (every question right). */
+export const PERFECT_SQL = "SUM(ended = 'clear')";
 
 export async function leaderboard(req: Request, url: URL, env: Env) {
   const q = url.searchParams;
-  const scope = (q.get('scope') || 'day') as Scope;
   const board = (q.get('board') || 'edition') as Board;
   const sort = (q.get('sort') || 'points') as Sort;
-  if (!['day', 'all'].includes(scope) || !(board === 'edition' || MODE_IDS.includes(board as Mode)) || !['points', 'streak'].includes(sort)) {
+  if (!(board === 'edition' || MODE_IDS.includes(board as Mode)) || !['points', 'streak'].includes(sort)) {
     return error(400, 'bad leaderboard params');
   }
+  let date = q.get('date');
+  if (date && !DATE.test(date)) return error(400, 'bad date');
+  date ||= (await env.DB.prepare('SELECT MAX(date) AS d FROM editions').first<{ d: string | null }>())?.d ?? null;
+  if (!date) return json({ date, board, sort, players: 0, rows: [], me: null } satisfies LeaderboardResponse);
 
-  let date: string | null = null;
-  if (scope === 'day') {
-    date = q.get('date');
-    if (date && !DATE.test(date)) return error(400, 'bad date');
-    date ||= (await env.DB.prepare('SELECT MAX(date) AS d FROM editions').first<{ d: string | null }>())?.d ?? null;
-    if (!date) return json({ scope, date, board, sort, players: 0, rows: [], me: null } satisfies LeaderboardResponse);
-  }
-
-  const where: string[] = [], args: unknown[] = [];
-  if (date) { where.push('date = ?'); args.push(date); }
-  if (board !== 'edition') { where.push('mode = ?'); args.push(board); }
   const order = sort === 'points' ? 'points DESC, streak DESC' : 'streak DESC, points DESC';
-
+  // ?1 = date, ?2 = board
   const ranked = `
-    WITH agg AS (
-      SELECT player_id, SUM(points) AS points, MAX(streak) AS streak, COUNT(DISTINCT date) AS days, COUNT(*) AS runs
-      FROM runs ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-      GROUP BY player_id
+    WITH g AS (
+      SELECT player_id, mode, points, correct, streak, ended,
+        RANK() OVER (PARTITION BY mode ORDER BY points DESC, streak DESC) AS mrank,
+        COUNT(*) OVER (PARTITION BY mode) AS mplayers
+      FROM runs WHERE date = ?1
+    ), games AS (
+      SELECT player_id, json_group_array(json_object('m', mode, 'p', points, 'c', correct, 's', streak, 'r', mrank, 'n', mplayers)) AS games
+      FROM g GROUP BY player_id
+    ), b AS (
+      SELECT player_id, MAX(streak) AS streak, SUM(correct) AS correct,
+        SUM(points) + CASE WHEN ${PERFECT_SQL} = 3 THEN ${PERFECT_BONUS} ELSE 0 END AS points
+      FROM g WHERE ?2 = 'edition' OR mode = ?2 GROUP BY player_id
     )
-    SELECT agg.*, p.username, RANK() OVER (ORDER BY ${order}) AS rank, COUNT(*) OVER () AS players
-    FROM agg JOIN players p ON p.id = agg.player_id`;
+    SELECT b.*, games.games, p.username, RANK() OVER (ORDER BY ${order}) AS rank, COUNT(*) OVER () AS players
+    FROM b JOIN games USING (player_id) JOIN players p ON p.id = b.player_id`;
 
   const player = await authPlayer(req, env);
-  const [top, mine] = await env.DB.batch<LeaderRow & { player_id: string; players: number }>([
-    env.DB.prepare(`${ranked} ORDER BY rank, p.username_key LIMIT ${LIMIT}`).bind(...args),
-    env.DB.prepare(`SELECT * FROM (${ranked}) WHERE player_id = ?`).bind(...args, player?.id ?? ''),
+  type Raw = { player_id: string; players: number; rank: number; username: string; points: number; streak: number; correct: number; games: string };
+  const [top, mine] = await env.DB.batch<Raw>([
+    env.DB.prepare(`${ranked} ORDER BY rank, p.username_key LIMIT ${LIMIT}`).bind(date, board),
+    env.DB.prepare(`SELECT * FROM (${ranked}) WHERE player_id = ?3`).bind(date, board, player?.id ?? ''),
   ]);
 
-  const clean = ({ rank, username, points, streak, days, runs }: LeaderRow): LeaderRow => ({ rank, username, points, streak, days, runs });
+  const clean = (r: Raw): LeaderRow => {
+    const games: LeaderRow['games'] = {};
+    for (const x of JSON.parse(r.games) as { m: Mode; p: number; c: number; s: number; r: number; n: number }[]) {
+      games[x.m] = { points: x.p, right: x.c, streak: x.s, rank: x.r, players: x.n } satisfies GameScore;
+    }
+    return { rank: r.rank, username: r.username, points: r.points, streak: r.streak, right: r.correct, games };
+  };
   const rows = top.results;
   return json({
-    scope, date, board, sort,
+    date, board, sort,
     players: rows[0]?.players ?? 0,
     rows: rows.map(clean),
     me: mine.results[0] ? clean(mine.results[0]) : null,
-  } satisfies LeaderboardResponse, { headers: { 'cache-control': 'private, max-age=30' } });
+  } satisfies LeaderboardResponse, { headers: { 'cache-control': 'private, no-cache' } });
+}
+
+/** Score distributions for one day (for the "better than X% of today's players" curve). */
+export async function stats(date: string, env: Env) {
+  if (!DATE.test(date)) return error(400, 'bad date');
+  const BIN = 20;
+  const [modes, edition] = await env.DB.batch<{ mode?: Mode; b: number; n: number; pts: number; ans: number }>([
+    // BIN is inlined: a bound number arrives as REAL in D1, which would turn this into float division.
+    env.DB.prepare(`SELECT mode, points / ${BIN} AS b, COUNT(*) AS n, SUM(points) AS pts, SUM(correct) AS ans FROM runs WHERE date = ?1 GROUP BY mode, b`).bind(date),
+    env.DB.prepare(`WITH p AS (
+        SELECT player_id, SUM(points) + CASE WHEN ${PERFECT_SQL} = 3 THEN ${PERFECT_BONUS} ELSE 0 END AS pts, SUM(correct) AS ans
+        FROM runs WHERE date = ?1 GROUP BY player_id
+      ) SELECT pts / ${BIN} AS b, COUNT(*) AS n, SUM(pts) AS pts, SUM(ans) AS ans FROM p GROUP BY b`).bind(date),
+  ]);
+  const dist = (rows: { b: number; n: number; pts: number; ans: number }[]): Distribution => {
+    const bins: number[] = [];
+    for (const r of rows) { const b = Math.floor(r.b); while (bins.length <= b) bins.push(0); bins[b] += r.n; }
+    const sum = (k: 'n' | 'pts' | 'ans') => rows.reduce((s, r) => s + (r[k] ?? 0), 0);
+    return { players: sum('n'), bins, points: sum('pts'), answers: sum('ans') };
+  };
+  const out: StatsResponse = { date, binSize: BIN, modes: {}, edition: dist(edition.results) };
+  for (const m of MODE_IDS) {
+    const rows = modes.results.filter((r) => r.mode === m);
+    if (rows.length) out.modes[m] = dist(rows);
+  }
+  return json(out, { headers: { 'cache-control': 'no-cache' } });
 }

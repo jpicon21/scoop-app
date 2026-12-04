@@ -1,10 +1,17 @@
 // Builds one day's Scoop edition from Wikimedia pageviews + Wikidata.
-// Subrequest budget per run: ~40 (fits the Workers free plan limit of 50).
+// Subrequest budget per run: the Workers free plan allows 50. The fixed part (top list + Wikidata) uses
+// about 15; Spike Detective's per-topic series fill the rest, stopping at SUBREQUESTS.
+const SUBREQUESTS = 48;
+/** Spike Detective asks up to 8 questions. */
+const SPIKES_WANTED = 8;
+/** Spike stories are drawn from this many of the day's top stories, so their ranks spread out. */
+const SPIKE_POOL = 100;
 
 import type { Edition, HotItem, PulseItem, SpikeItem } from '../shared/types';
+import { makeRng } from '../shared/rng';
 export type { Edition, HotItem, PulseItem, SpikeItem };
 
-type Cat = 'film' | 'tv' | 'actor' | 'music' | 'sport' | 'tech' | 'pol' | 'biz';
+export type Cat = 'film' | 'tv' | 'actor' | 'music' | 'sport' | 'tech' | 'pol' | 'biz';
 
 const WM = 'https://wikimedia.org/api/rest_v1/metrics/pageviews';
 const NAMESPACES = new Set(['Special', 'Wikipedia', 'File', 'Portal', 'Help', 'Template', 'Category', 'Talk', 'User', 'Draft', 'Module', 'MediaWiki', 'Main_Page']);
@@ -40,7 +47,7 @@ const OCC_CAT: Record<string, Cat> = {
 const PULSE_TAG: Record<Cat, string> = { film: 'Film', tv: 'TV', actor: 'Film & TV', music: 'Music', sport: 'Sports', tech: 'Tech', pol: 'Politics', biz: 'Business' };
 
 interface Article { article: string; views: number }
-interface Entity { label?: string; aliases: string[]; p31: string[]; p106: string[] }
+export interface Entity { label?: string; aliases: string[]; p31: string[]; p106: string[] }
 
 function ymd(d: Date) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
@@ -70,7 +77,7 @@ async function topArticles(f: Fetcher, day: Date): Promise<Article[]> {
   return j.items[0].articles;
 }
 
-function eligibleTitle(t: string) {
+export function eligibleTitle(t: string) {
   const ns = t.includes(':') ? t.slice(0, t.indexOf(':')) : '';
   if (ns && NAMESPACES.has(ns)) return false;
   return !SKIP_TITLE.test(t) && !BLOCK.test(t) && !GRIM_TITLE.test(t);
@@ -116,7 +123,7 @@ async function entities(f: Fetcher, ids: string[]): Promise<Map<string, Entity>>
   return out;
 }
 
-function classify(e: Entity | undefined): { cat?: Cat; grim: boolean } {
+export function classify(e: Entity | undefined): { cat?: Cat; grim: boolean } {
   if (!e) return { grim: false };
   if (e.p31.some((t) => GRIM_TYPES.has(t))) return { grim: true };
   if (e.p31.includes('Q5')) {
@@ -141,24 +148,17 @@ async function series(f: Fetcher, title: string, start: Date, end: Date): Promis
 
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)] || 1; };
 
-export async function buildEdition(day: Date, ua: string): Promise<{ edition: Edition; calls: number }> {
+/** `budget` caps outside requests: the Workers free plan allows 50 per run; the nightly job has no cap. */
+export async function buildEdition(day: Date, ua: string, budget = SUBREQUESTS): Promise<{ edition: Edition; calls: number }> {
   const f = new Fetcher(ua);
   const start = addDays(day, -30);
 
-  // 1. Today's top list, plus a few earlier days so Spike Detective gets spikes on different dates.
+  // 1. The day's top list. Every section plays from it, so every answer has a rank on the same list.
   const top = await topArticles(f, day);
   const pool = top.filter((a) => eligibleTitle(a.article)).slice(0, 320);
-  const extraDays = [4, 9, 15, 22];
-  const extra: string[] = [];
-  for (const back of extraDays) {
-    try {
-      const list = await topArticles(f, addDays(day, -back));
-      for (const a of list.filter((x) => eligibleTitle(x.article)).slice(0, 25)) extra.push(a.article);
-    } catch { /* an older day failing is fine */ }
-  }
 
   // 2. Wikidata for everything we might use.
-  const allTitles = [...new Set([...pool.map((a) => a.article), ...extra])];
+  const allTitles = pool.map((a) => a.article);
   const q = await qids(f, allTitles);
   const ents = await entities(f, [...new Set(q.values())]);
   const info = (t: string) => {
@@ -183,19 +183,18 @@ export async function buildEdition(day: Date, ua: string): Promise<{ edition: Ed
   }
   for (const k of Object.keys(hot)) if (hot[k].length < 6) delete hot[k];
 
-  // 4. Spike Detective: candidates from today and earlier days, keep clear spikes.
-  const cands: string[] = [];
-  const seen = new Set<string>();
-  const addCand = (t: string) => { const { grim } = info(t); if (!grim && !seen.has(t) && q.has(t)) { seen.add(t); cands.push(t); } };
-  pool.slice(0, 8).forEach((a) => addCand(a.article));
-  for (let i = 0; i < extra.length && cands.length < 16; i++) addCand(extra[i]);
+  // 4. Spike Detective: stories from the day's top list (players name them and score by how near their
+  //    answer ranks), shuffled so their ranks spread out; keep the ones with a clear spike in the month.
+  const cands = makeRng(ymd(day) + 'spikes').shuffle(pool.slice(0, SPIKE_POOL).filter((a) => !info(a.article).grim && q.has(a.article)));
   const spike: SpikeItem[] = [];
-  for (const t of cands.slice(0, 16)) {
-    const d = await series(f, t, start, day);
+  // Each candidate costs one request (two on a retry): keep going until there are enough spikes or the budget is spent.
+  for (const a of cands) {
+    if (spike.length >= SPIKES_WANTED || f.calls + 2 > budget) break;
+    const d = await series(f, a.article, start, day);
     if (!d || d.length < 25) continue;
     const peak = Math.max(...d);
     const base = median(d.slice(0, 10));
-    if (peak / base >= 4) spike.push({ n: display(t, info(t).e), s: t, d });
+    if (peak / base >= 4) spike.push({ n: display(a.article, info(a.article).e), s: a.article, d, v: a.views });
   }
 
   const first = pool[0];
