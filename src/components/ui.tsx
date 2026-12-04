@@ -10,11 +10,11 @@ const TONES: Record<Tone, string> = {
   no: 'bg-press text-white border-press',
 };
 
-export function Button({ tone = 'default', wide, className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone; wide?: boolean }) {
+export function Button({ tone = 'default', wide, small, className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone; wide?: boolean; small?: boolean }) {
   return (
     <button
       {...rest}
-      className={`min-h-[42px] cursor-pointer touch-manipulation rounded-[2px] border-[1.5px] px-4 font-sans text-[15px] font-semibold disabled:cursor-default ${TONES[tone]} ${wide ? 'w-full' : ''} ${className}`}
+      className={`cursor-pointer touch-manipulation rounded-[2px] border-[1.5px] font-sans font-semibold disabled:cursor-default ${small ? 'min-h-[32px] px-3 text-[13px]' : 'min-h-[42px] px-4 text-[15px]'} ${TONES[tone]} ${wide ? 'w-full' : ''} ${className}`}
     />
   );
 }

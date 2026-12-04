@@ -121,8 +121,9 @@ export function SpikeGame({ edition, answered, points, landed, answer, next }: R
   );
 }
 
-/** Other stories big that day, under the chart: a lead on the spike's story, never the story itself. */
-function Clues({ clues }: { clues: SpikeClues }) {
+/** Other stories big that day, under the chart: a lead on the spike's story, never the story itself.
+ * `compact`: smaller rows, for the example pop-up. */
+export function Clues({ clues, compact }: { clues: SpikeClues; compact?: boolean }) {
   if (!clues.list.length) return null;
   return (
     <div className="pt-2.5 pb-1">
@@ -132,8 +133,8 @@ function Clues({ clues }: { clues: SpikeClues }) {
       </div>
       <ol className="m-0 mt-1 list-none border-t border-ink p-0">
         {clues.list.map((c) => (
-          <li key={c.n} className="flex items-baseline justify-between gap-3 border-b border-line py-1.5">
-            <span className="min-w-0 truncate font-serif text-[16px]/[1.2] font-bold">{c.n}</span>
+          <li key={c.n} className={`flex items-baseline justify-between gap-3 border-b border-line ${compact ? 'py-1' : 'py-1.5'}`}>
+            <span className={`min-w-0 truncate font-serif font-bold ${compact ? 'text-[14px]/[1.2]' : 'text-[16px]/[1.2]'}`}>{c.n}</span>
             <span className="shrink-0 font-sans text-[12px] text-mute tabular-nums">{short(c.v)} views</span>
           </li>
         ))}
@@ -142,7 +143,8 @@ function Clues({ clues }: { clues: SpikeClues }) {
   );
 }
 
-function SpikeChart({ spike, dayLabel }: { spike: Spike; dayLabel: (i: number) => string }) {
+/** A month of daily views with its peak marked. `className` sets the height. */
+export function SpikeChart({ spike, dayLabel, className = 'h-[180px] md:h-[230px]' }: { spike: Spike; dayLabel: (i: number) => string; className?: string }) {
   const [box, { W, H }] = useSize<HTMLDivElement>();
   const d = spike.d, mx = Math.max(...d), n = d.length, pt = 30, pb = 22;
   const x = (i: number) => 4 + (i * (W - 8)) / (n - 1);
@@ -154,7 +156,7 @@ function SpikeChart({ spike, dayLabel }: { spike: Spike; dayLabel: (i: number) =
   const label = { fontSize: 11, fontFamily: 'Libre Franklin,system-ui,sans-serif', fill: 'currentColor' } as const;
 
   return (
-    <div ref={box} className="relative mb-1 h-[180px] border-y border-line md:h-[230px]">
+    <div ref={box} className={`relative mb-1 border-y border-line ${className}`}>
       {W > 0 && (
         <svg className="absolute inset-0 size-full text-ink" role="img" aria-label="Daily views over the last month">
           <polygon points={`${x(0)},${y(0)} ${pts} ${x(n - 1)},${y(0)}`} fill="var(--color-press)" opacity=".12" />

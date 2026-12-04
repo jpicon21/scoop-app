@@ -1,5 +1,5 @@
 // The game against a fresh database with the built-in sample published as the edition (e2e/server.sh).
-//  - A visitor plays without a byline (asked once whether to make one first), reads the review, answers a
+//  - A visitor opens a section's example, plays without a byline (asked once whether to make one first), reads the review, answers a
 //    Pulse question (stamped straight away, the streak in the coffee), then creates
 //    a byline in Account: the run they played is filed to it and they're on the leaderboard.
 //  - When the edition can't be loaded, a practice paper that says so.
@@ -49,6 +49,13 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('practice paper')).toHaveCount(0);
   await expect(page.locator('.ad-slot')).toHaveCount(0); // ads are off until AdSense is set up
+
+  // "See an example" walks one question through in a pop-up.
+  await page.getByRole('button', { name: 'See an example' }).click();
+  await expect(page.getByRole('heading', { name: 'How one question works' })).toBeVisible();
+  await expect(page.getByText('The Godfather is #3 in movies')).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // The first "Let's play" asks once about a byline; just play.
   await page.getByRole('button', { name: "Let's play →" }).click();
