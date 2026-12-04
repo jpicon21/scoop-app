@@ -1,138 +1,162 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { MODE_IDS, type Board, type LeaderRow, type Mode, type Scope, type Sort } from '../../shared/types';
-import { MIN_POINTS, MAX_POINTS, TIERS, tierRange } from '../../shared/game';
+import { useState } from 'react';
+import { MODE_IDS, type Board, type GameScore, type LeaderRow, type Mode, type Sort } from '../../shared/types';
+import { PERFECT_BONUS, deskLadder, rankFor } from '../../shared/game';
 import { fmt } from '../../shared/format';
 import { leaderboardQuery, type StandingsParams } from '../lib/api';
 import { usePlayer } from '../lib/player';
-import { localDate } from '../lib/format';
-import { modeInfo } from '../game/modes';
-import { Dek, Headline, Kicker } from '../components/ui';
+import { BOARD_NAME, modeInfo } from '../game/modes';
 
 const pick = <T extends string>(v: unknown, allowed: readonly T[]): T | undefined =>
   allowed.includes(v as T) ? (v as T) : undefined;
 
-// Every param is optional in the URL (plain /leaderboard works); defaults are filled in below.
+// Today's edition only: you have to play today to be on it. Every param is optional in the URL.
 export const Route = createFileRoute('/leaderboard')({
   validateSearch: (s: Record<string, unknown>): Partial<StandingsParams> => ({
-    scope: pick<Scope>(s.scope, ['day', 'all']),
     board: pick<Board>(s.board, ['edition', ...MODE_IDS]),
     sort: pick<Sort>(s.sort, ['points', 'streak']),
   }),
   component: Leaderboard,
 });
 
-const BOARDS: { id: Board; label: string }[] = [
-  { id: 'edition', label: 'All sections' },
-  ...MODE_IDS.map((m: Mode) => ({ id: m as Board, label: modeInfo(m).nm })),
-];
+/** A section's desk title for that many points. */
+const level = (m: Mode, pts: number) => rankFor(pts, deskLadder(m));
 
 function Leaderboard() {
   const raw = Route.useSearch();
-  const search: StandingsParams = { scope: raw.scope ?? 'day', board: raw.board ?? 'edition', sort: raw.sort ?? 'points' };
+  const search: StandingsParams = { board: raw.board ?? 'edition', sort: raw.sort ?? 'points' };
+  const navigate = useNavigate({ from: '/leaderboard' });
+  const set = (patch: Partial<StandingsParams>) => navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const player = usePlayer();
   const { data, isPending, isError, isPlaceholderData } = useQuery({ ...leaderboardQuery(search, player?.id), placeholderData: keepPreviousData });
+  const [open, setOpen] = useState<string | null>(null);
 
-  const dateLabel = data?.date ? localDate(data.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : null;
-  const meVisible = data?.me && data.rows.some((r) => r.rank === data.me!.rank && r.username === data.me!.username);
+  const lead = data?.rows[0]?.[search.sort] ?? 1;
+  const me = data?.me ?? null;
+  const meVisible = !!me && data!.rows.some((r) => r.username === me.username);
+  const rowProps = (r: LeaderRow) => ({
+    r, sort: search.sort, lead, me: r.username === player?.username, board: search.board, players: data?.players ?? 0,
+    open: open === r.username, onToggle: () => setOpen((o) => (o === r.username ? null : r.username)),
+  });
 
   return (
-    <section className="page mt-4 bg-paper grain pt-5 pr-4 pb-[22px] pl-[26px] md:pt-[30px] md:pr-[34px] md:pb-8 md:pl-11">
-      <Kicker>The Standings</Kicker>
-      <Headline>Leaderboard</Headline>
-      <Dek>
-        Points add up across every right answer: harder answers are worth more, from {MIN_POINTS} to {MAX_POINTS}.
-        Streak is your longest run of right answers in a row.
-      </Dek>
-
-      <ul className="mt-0 mb-4 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 font-sans text-[13px]" aria-label="Point tiers">
-        {[...TIERS].reverse().map((t) => (
-          <li key={t.name}><span aria-hidden>{t.icon}</span> <b>{t.name}</b> <span className="text-mute">{tierRange(t)}</span></li>
-        ))}
-      </ul>
-
-      <div className="grid gap-2 border-t border-ink pt-3">
-        <Segmented label="When" options={[{ id: 'day', label: dateLabel ? `${dateLabel} edition` : 'Today' }, { id: 'all', label: 'All time' }]} value={search.scope} param="scope" />
-        <Segmented label="Section" options={BOARDS} value={search.board} param="board" />
-        <Segmented label="Rank by" options={[{ id: 'points', label: 'Points' }, { id: 'streak', label: 'Longest streak' }]} value={search.sort} param="sort" />
+    // Title, your day and the column headers stay put; only the entries scroll.
+    <section className="page flex min-h-0 flex-1 flex-col">
+      {/* title, and your place on the board beneath */}
+      <div className="flex items-center gap-3">
+        <h1 className="m-0 font-display text-[26px] leading-none font-black">{BOARD_NAME}</h1>
       </div>
+      <p className="mt-1 mb-0 font-sans text-[12px] text-mute">
+        {me && <b className="mr-1.5 bg-press px-1.5 py-px text-[11px] text-paper tabular-nums">You're #{me.rank} of {fmt(data!.players)}</b>}
+        Today only · resets tomorrow
+      </p>
 
-      <div className={`mt-4 transition-opacity ${isPlaceholderData ? 'opacity-50' : ''}`}>
+      <DaySquares row={me} board={search.board} players={data?.players ?? 0} onPick={(b) => set({ board: b })} className="mt-2.5 -mx-2.5 border-y border-ink" />
+
+      <div className={`mt-3 flex min-h-0 flex-1 flex-col transition-opacity ${isPlaceholderData ? 'opacity-50' : ''}`}>
         {isPending ? (
-          <p className="py-10 text-center italic text-mute">Tallying the standings…</p>
+          <p className="py-10 text-center italic text-mute">Tallying today's bylines…</p>
         ) : isError ? (
-          <p className="py-10 text-center italic text-mute">The standings couldn't be loaded. Try again in a moment.</p>
+          <p className="py-10 text-center italic text-mute">The board couldn't be loaded. Try again in a moment.</p>
         ) : data.rows.length === 0 ? (
-          <p className="py-10 text-center italic text-mute">No runs filed here yet. Be the first on the board.</p>
+          <p className="py-10 text-center italic text-mute">No one's filed today yet. Be the first on the board.</p>
         ) : (
-          <>
-            <table className="w-full border-collapse font-sans text-sm">
-              <thead>
-                <tr className="border-b border-ink text-left text-xs text-mute">
-                  <th className="w-12 py-2 font-semibold">#</th>
-                  <th className="py-2 font-semibold">Player</th>
-                  <Th active={search.sort === 'points'}>Points</Th>
-                  <Th active={search.sort === 'streak'}>Streak</Th>
-                  {search.scope === 'all' && <Th className="hidden md:table-cell">Days</Th>}
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.map((r) => <Row key={r.username} r={r} me={r.username === player?.username} all={search.scope === 'all'} />)}
-              </tbody>
-              {data.me && !meVisible && (
-                <tfoot className="border-t-2 border-ink">
-                  <Row r={data.me} me all={search.scope === 'all'} />
-                </tfoot>
-              )}
-            </table>
-            <p className="mt-3 mb-0 font-sans text-xs text-mute">
-              {fmt(data.players)} {data.players === 1 ? 'player' : 'players'}
-              {!data.me && player && ' · File a run here to get on the board.'}
-            </p>
-          </>
+          <div className="flex min-h-0 flex-1 flex-col">
+            {/* column headers double as the sort control */}
+            <div className="grid grid-cols-[34px_minmax(0,1fr)_64px_52px_18px] items-end border-b-2 border-ink pb-1 font-sans text-[10px] font-semibold tracking-[.12em] text-mute uppercase">
+              <span>#</span>
+              <span>Player</span>
+              <SortHead active={search.sort === 'points'} onClick={() => set({ sort: 'points' })}>Points</SortHead>
+              <SortHead active={search.sort === 'streak'} onClick={() => set({ sort: 'streak' })}>Streak</SortHead>
+              <span />
+            </div>
+            <ol className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0">
+              {data.rows.map((r) => <Row key={r.username} {...rowProps(r)} />)}
+            </ol>
+            {me && !meVisible && (
+              <div className="border-t-2 border-ink bg-paper"><Row {...rowProps(me)} /></div>
+            )}
+            {!me && player && <p className="mt-3 mb-0 font-sans text-xs text-mute">File a section today to get on the board.</p>}
+          </div>
         )}
       </div>
+
+      <p className="mt-2 mb-0 font-sans text-[11px] text-mute">
+        Tap a player for their three sections · 🗞️ +{PERFECT_BONUS} for a perfect edition · Streak = longest Pulse streak
+      </p>
     </section>
   );
 }
 
-function Segmented<T extends string>({ label, options, value, param }: {
-  label: string; options: { id: T; label: string }[]; value: T; param: keyof StandingsParams;
-}) {
+/**
+ * A player's day as four squares: each section's points, rank and desk title, then the total.
+ * Under the title it's your day and doubles as the board picker (tap a square; the one showing is
+ * highlighted like a tab). In an opened row it's that player's day, read-only.
+ */
+function DaySquares({ row, board, players, onPick, className = '' }: { row: LeaderRow | null; board: Board; players: number; onPick?: (b: Board) => void; className?: string }) {
+  const total = board === 'edition' && row ? row.points : MODE_IDS.reduce((s, m) => s + (row?.games[m]?.points ?? 0), 0);
+  const cell = (b: Board, i: number) =>
+    `min-w-0 px-2.5 py-1.5 text-left text-ink ${i % 2 ? 'border-l border-line' : ''} ${i >= 2 ? 'border-t border-line' : ''} ${onPick ? `cursor-pointer hover:bg-line/30 ${board === b ? 'bg-field shadow-[inset_0_-3px_0_var(--color-press)]' : ''}` : ''}`;
+  const Square = ({ b, i, children }: { b: Board; i: number; children: React.ReactNode }) => onPick
+    ? <button type="button" role="tab" aria-selected={board === b} onClick={() => onPick(b)} className={cell(b, i)}>{children}</button>
+    : <div className={cell(b, i)}>{children}</div>;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      <span className="w-16 font-sans text-xs font-semibold text-mute">{label}</span>
-      <div className="flex flex-wrap gap-1.5">
-        {options.map((o) => (
-          <Link
-            key={o.id}
-            to="/leaderboard"
-            search={(prev) => ({ ...prev, [param]: o.id })}
-            replace
-            aria-current={o.id === value ? 'true' : undefined}
-            className={`rounded-[2px] border-[1.5px] px-2.5 py-1 font-sans text-[13px] font-semibold no-underline ${o.id === value ? 'border-ink bg-ink text-paper' : 'border-line text-ink hover:border-ink'}`}
-          >
-            {o.label}
-          </Link>
-        ))}
-      </div>
+    <div role={onPick ? 'tablist' : undefined} aria-label={onPick ? 'Board' : undefined} className={`grid grid-cols-2 ${className}`}>
+      {MODE_IDS.map((m, i) => <Square key={m} b={m} i={i}><GameCell m={m} g={row?.games[m]} /></Square>)}
+      <Square b="edition" i={3}>
+        <div className="truncate font-sans text-[10px] font-semibold tracking-[.1em] text-mute uppercase">Total</div>
+        <div className="font-display text-[18px] leading-tight font-black tabular-nums">{row ? fmt(total) : '—'}</div>
+        <div className="truncate font-sans text-[11px] text-mute">{row && board === 'edition' ? <>#{row.rank} of {fmt(players)}</> : row ? 'points today' : 'Not on the board yet'}</div>
+      </Square>
     </div>
   );
 }
 
-const Th = ({ children, active, className = '' }: { children: React.ReactNode; active?: boolean; className?: string }) => (
-  <th className={`py-2 text-right font-semibold ${active ? 'text-ink' : ''} ${className}`}>{children}</th>
-);
-
-function Row({ r, me, all }: { r: LeaderRow; me: boolean; all: boolean }) {
-  const medal = r.rank <= 3 ? 'font-display text-lg font-black text-press' : 'text-mute';
+function GameCell({ m, g }: { m: Mode; g: GameScore | undefined }) {
+  const t = g ? level(m, g.points) : null;
   return (
-    <tr className={`border-b border-line ${me ? 'bg-field font-semibold' : ''}`}>
-      <td className={`py-2.5 ${medal}`}>{r.rank}</td>
-      <td className="max-w-0 truncate py-2.5 font-serif text-base">@{r.username}{me && <span className="ml-2 font-sans text-xs text-press">you</span>}</td>
-      <td className="py-2.5 text-right tabular-nums">{fmt(r.points)}</td>
-      <td className="py-2.5 text-right tabular-nums">{r.streak}</td>
-      {all && <td className="hidden py-2.5 text-right tabular-nums md:table-cell">{r.days}</td>}
-    </tr>
+    <>
+      <div className="truncate font-sans text-[10px] font-semibold tracking-[.1em] text-mute uppercase">{modeInfo(m).nm}</div>
+      <div className="font-display text-[18px] leading-tight font-black tabular-nums">
+        {g ? fmt(g.points) : '—'}{g && <span className="ml-1 font-sans text-[11px] font-semibold text-mute">#{g.rank}<span className="font-normal">/{fmt(g.players)}</span></span>}
+      </div>
+      <div className="truncate font-sans text-[11px] text-mute">{t ? <>{t.icon} {t.name} · {g!.right} right</> : 'Not filed'}</div>
+    </>
+  );
+}
+
+function SortHead({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button onClick={onClick} aria-pressed={active}
+      className={`cursor-pointer text-right font-sans text-[10px] font-semibold tracking-[.12em] uppercase ${active ? 'text-ink' : 'text-mute hover:text-ink'}`}>
+      {children}{active ? ' ▾' : ''}
+    </button>
+  );
+}
+
+function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderRow; me: boolean; sort: Sort; lead: number; open: boolean; onToggle: () => void; board: Board; players: number }) {
+  const share = Math.max(0.02, Math.min(1, r[sort] / (lead || 1)));
+  const podium = r.rank <= 3;
+  return (
+    <li className={`border-b border-line ${me ? 'bg-field' : ''}`}>
+      <button type="button" aria-expanded={open} onClick={onToggle}
+        className="grid w-full cursor-pointer grid-cols-[34px_minmax(0,1fr)_64px_52px_18px] items-center py-2 text-left text-ink hover:bg-line/30">
+        <span className={`font-display leading-none font-black tabular-nums ${podium ? 'text-xl text-press' : 'text-base text-mute'}`}>{r.rank}</span>
+        <span className="min-w-0 pr-3">
+          <span className={`block truncate font-serif text-[15px] ${me ? 'font-bold' : ''}`}>
+            @{r.username}{me && <span className="ml-1.5 font-sans text-[10px] font-semibold tracking-wider text-press uppercase">you</span>}
+          </span>
+          {/* share of the leader's score: a quick visual of the gap */}
+          <span className="mt-1 block h-[3px] bg-line">
+            <span className={`block h-full ${podium ? 'bg-press' : 'bg-ink'}`} style={{ width: `${share * 100}%` }} />
+          </span>
+        </span>
+        <span className={`text-right font-sans text-[15px] tabular-nums ${sort === 'points' ? 'font-bold' : 'text-mute'}`}>{fmt(r.points)}</span>
+        <span className={`text-right font-sans text-[15px] tabular-nums ${sort === 'streak' ? 'font-bold' : 'text-mute'}`}>{r.streak}</span>
+        <span aria-hidden className={`text-right font-sans text-xs text-mute transition-transform ${open ? 'rotate-180' : ''}`}>▾</span>
+      </button>
+      {open && <DaySquares row={r} board={board} players={players} className="-mx-2.5 border-t border-line bg-field/60" />}
+    </li>
   );
 }

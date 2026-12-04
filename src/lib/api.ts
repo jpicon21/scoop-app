@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { Board, Edition, GoogleAuthResponse, HistoryResponse, LeaderboardResponse, Me, MyRun, RegisterResponse, RunBody, Scope, Sort } from '../../shared/types';
+import type { Board, Edition, GoogleAuthResponse, HistoryResponse, LeaderboardResponse, Me, MyRun, RegisterResponse, RunBody, Sort, StatsResponse } from '../../shared/types';
 import { clearPlayer, getPlayer, savePlayer } from './player';
 import { clearAllLocalRuns } from './results';
 
@@ -104,7 +104,7 @@ export function useSubmitRun() {
     mutationFn: (run: RunBody) => api<{ recorded: boolean; streak: number; points: number }>('/api/runs', { method: 'POST', body: JSON.stringify(run), keepalive: true }),
     // 404 = the sample edition (nothing to score against); 400/401 won't get better on retry.
     retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2,
-    onSettled: () => { qc.invalidateQueries({ queryKey: ['leaderboard'] }); qc.invalidateQueries({ queryKey: ['history'] }); },
+    onSettled: () => { for (const k of ['leaderboard', 'history', 'stats']) qc.invalidateQueries({ queryKey: [k] }); },
   });
 }
 
@@ -122,10 +122,17 @@ export const historyQuery = (playerId: string) =>
     staleTime: 30_000,
   });
 
-export interface StandingsParams { scope: Scope; board: Board; sort: Sort }
+export const statsQuery = (date: string) =>
+  queryOptions({
+    queryKey: ['stats', date],
+    queryFn: () => api<StatsResponse>(`/api/stats/${date}`),
+    staleTime: 60_000,
+  });
+
+export interface StandingsParams { board: Board; sort: Sort }
 export const leaderboardQuery = (s: StandingsParams, playerId: string | undefined) =>
   queryOptions({
-    queryKey: ['leaderboard', s.scope, s.board, s.sort, playerId ?? null],
-    queryFn: () => api<LeaderboardResponse>(`/api/leaderboard?scope=${s.scope}&board=${s.board}&sort=${s.sort}`),
+    queryKey: ['leaderboard', s.board, s.sort, playerId ?? null],
+    queryFn: () => api<LeaderboardResponse>(`/api/leaderboard?board=${s.board}&sort=${s.sort}`),
     staleTime: 30_000,
   });

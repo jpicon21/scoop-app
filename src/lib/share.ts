@@ -1,42 +1,25 @@
 // Spoiler-free share text: everyone plays the same edition, so no questions or answers.
-// Each right answer shows as ✅ with its news-tier icon and points; the miss is ❌.
+// What's Hot and Spike show one icon per question (❌ for a miss); Pulse shows its streak.
 import type { RunLog } from '../../shared/types';
 import type { Mode } from '../../shared/types';
-import { tierFor } from '../../shared/game';
+import { hasStreak, tierFor } from '../../shared/game';
 import { plural } from '../../shared/format';
-import { MODES, modeInfo } from '../game/modes';
-import type { Logs, Results } from './results';
+import { modeInfo } from '../game/modes';
 
 const today = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const link = () => location.origin;
-const summary = (streak: number, points: number) => `🔥 Streak ${streak} · ${plural(points, 'pt')}`;
 
-/** One line per answer: "✅ 🚨 48" or "❌". */
-const answerLines = (log: RunLog) => log.entries.map((e) => (e.ok ? `✅ ${tierFor(e.pts).icon} ${e.pts}` : '❌'));
-/** Compact single row for the edition share: "🚨48 📰12 ❌". */
-const answerRow = (log: RunLog) => log.entries.map((e) => (e.ok ? `${tierFor(e.pts).icon}${e.pts}` : '❌')).join(' ');
+/** "What's Hot · 105 pts" or "Pulse · 🔥 2 in a row · 10 pts". */
+const sectionLine = (mode: Mode, log: RunLog | null) =>
+  [modeInfo(mode).nm, hasStreak(mode) ? `🔥 ${log?.streak ?? 0} in a row` : null, plural(log?.points ?? 0, 'pt')].filter(Boolean).join(' · ');
 
-export function sectionShareText(mode: Mode, pages: number, log: RunLog | null) {
-  return [
-    `Scoop · ${today()} · ${modeInfo(mode).nm}`,
-    summary(log?.streak ?? pages, log?.points ?? 0),
-    ...(log ? answerLines(log) : []),
-    link(),
-  ].join('\n');
-}
+/** One icon per question, ❌ for a miss: "📡  ❌  📡". None for Pulse, whose streak says it. */
+const answerRow = (mode: Mode, log: RunLog | null) =>
+  !hasStreak(mode) && log?.entries.length ? log.entries.map((e) => (e.ok ? tierFor(e.pts).icon : '❌')).join('  ') : null;
 
-export function editionShareText(results: Results, logs: Logs) {
-  let pages = 0, points = 0;
-  for (const m of MODES) { pages += results[m.id] ?? 0; points += logs[m.id]?.points ?? 0; }
-  const lines = [`Scoop · ${today()} · Daily edition`, `📰 ${plural(pages, 'page')} turned · ${plural(points, 'pt')}`, ''];
-  for (const m of MODES) {
-    const log = logs[m.id], r = results[m.id];
-    if (r == null) { lines.push(`${m.letter} · ${m.nm}: not played`); continue; }
-    lines.push(`${m.letter} · ${m.nm}: ${summary(log?.streak ?? r, log?.points ?? 0)}`);
-    if (log?.entries.length) lines.push(answerRow(log));
-  }
-  lines.push('', link());
-  return lines.join('\n');
+export function sectionShareText(mode: Mode, log: RunLog | null) {
+  const row = answerRow(mode, log);
+  return [`The Daily Scoop · ${today()}`, sectionLine(mode, log), '', ...(row ? [row, ''] : []), link()].join('\n');
 }
 
 /** Native share sheet where there is one (phones), clipboard otherwise. */

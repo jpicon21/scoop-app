@@ -1,0 +1,29 @@
+// The day's totals, above the section tabs. Titles and shares are per section; this is just the tally.
+import { useQuery } from '@tanstack/react-query';
+import { MODE_IDS, type Edition } from '../../shared/types';
+import { capFor, editionBonus, PERFECT_BONUS } from '../../shared/game';
+import type { Logs, Results } from '../lib/results';
+import { statsQuery } from '../lib/api';
+import { rankCell } from '../components/Overview';
+
+/** Today's edition above the section tabs: points, right answers, rank among today's players, sections played. */
+export function EditionOverview({ edition, results, logs }: { edition: Edition; results: Results; logs: Logs }) {
+  const filed = MODE_IDS.filter((m) => results[m] != null).length;
+  const right = MODE_IDS.reduce((s, m) => s + (results[m] ?? 0), 0);
+  const bonus = editionBonus({ hot: logs.hot?.end, pulse: logs.pulse?.end, spike: logs.spike?.end });
+  const points = MODE_IDS.reduce((s, m) => s + (results[m] != null ? logs[m]?.points ?? 0 : 0), 0) + bonus;
+  const cap = MODE_IDS.reduce((s, m) => s + capFor(edition, m), 0);
+  const { data: stats } = useQuery(statsQuery(edition.date));
+  const rank = rankCell(stats?.edition, stats?.binSize ?? 20, points).value;
+
+  return (
+    <div className="py-1.5">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1 font-sans text-[12.5px] leading-snug">
+          <b className="font-serif text-[15px]">Today's edition:</b>{' '}
+          {filed ? <><b>{points}</b> pts · ✅ {right}/{cap}{bonus ? ` · 🗞️ +${PERFECT_BONUS}` : ''}{rank !== '—' ? <> · {rank}</> : null} · {filed}/3 played</> : <span className="text-mute">nothing filed yet</span>}
+        </div>
+      </div>
+    </div>
+  );
+}

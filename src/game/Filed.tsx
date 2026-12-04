@@ -1,36 +1,73 @@
-import type { Mode, RunLog } from '../../shared/types';
-import { plural } from '../../shared/format';
-import { tierFor } from '../../shared/game';
-import { Button, Headline, Kicker } from '../components/ui';
-import { ShareCard } from '../components/ShareCard';
+// A filed section, above the fold: either your rank among today's players over the points chart,
+// or the questions (cards with every answer that would have counted), and the scoring legend at the foot.
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import type { Edition, Mode, RunEntry, RunLog } from '../../shared/types';
+import { HOT_QUESTIONS, REVIEW_MAX_RANK, capFor, hotOptions, hotStart } from '../../shared/game';
+import { statsQuery } from '../lib/api';
+import { ShareButton } from '../components/ShareCard';
+import { QuestionCard, RankChart, ScoringKey, TrendChart } from '../components/Overview';
 import { sectionShareText } from '../lib/share';
-import { modeInfo } from './modes';
 
-export function Filed({ mode, pages, log, miss, next, onNext }: {
-  mode: Mode; pages: number; log: RunLog | null; miss: string | null; next: Mode | null; onNext: (m: Mode) => void;
-}) {
-  const md = modeInfo(mode);
+/**
+ * Every answer a question could have had. What's Hot: the category's top answers (older editions: every
+ * story in it ranked 1–500 on the day's list), plus yours, wherever it ranked.
+ */
+function allAnswers(edition: Edition, mode: Mode, e: RunEntry): RunEntry['opts'] {
+  if (mode !== 'hot') return e.opts;
+  const cat = Object.keys(HOT_QUESTIONS).find((k) => HOT_QUESTIONS[k] === e.q);
+  if (!cat) return e.opts;
+  const { hot, sizes } = hotStart(edition);
+  const opts = hotOptions(edition, hot[cat], { picked: e.ok ? e.a : undefined, limit: Infinity, maxRank: edition.deep ? Infinity : REVIEW_MAX_RANK, size: sizes[cat] });
+  const mine = e.ok ? e.opts?.find((o) => o.picked) : undefined;
+  return mine && !opts.some((o) => o.picked) ? [...opts, mine] : opts;
+}
+
+export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; log: RunLog | null }) {
+  const cap = capFor(edition, mode);
+  const points = log?.points ?? 0;
+  const entries = log?.entries ?? [];
+  const { data: stats } = useQuery(statsQuery(edition.date));
+  const dist = stats?.modes[mode];
+  const avg = dist && dist.players >= 2 && dist.answers > 0 ? dist.points / dist.answers : null;
+  const [view, setView] = useState<'chart' | 'questions'>('chart');
+  const [open, setOpen] = useState<Set<number>>(new Set());
+  const toggle = (i: number, on: boolean) => setOpen((s) => { const n = new Set(s); if (on) n.add(i); else n.delete(i); return n; });
+
   return (
-    <>
-      <Kicker>{md.sec}: {md.nm}</Kicker>
-      <Headline>{pages === 0 ? 'Spiked on page one' : `You turned ${plural(pages, 'page')}`}</Headline>
-      <div className="border-t border-ink pt-4 [&_p]:mt-0 [&_p]:mb-3.5 [&_p]:max-w-[60ch]">
-        {miss && <p className="text-mute">{miss}</p>}
-        <p className="first-letter:float-left first-letter:pt-1.5 first-letter:pr-2 first-letter:font-display first-letter:text-[50px]/[.8] first-letter:font-black">
-          That's your run for today{log ? `: a streak of ${log.streak} for ${plural(log.points, 'point')}` : ''}. A new edition comes out tomorrow with fresh numbers.
-        </p>
-        {log && log.entries.length > 0 && (
-          <p className="flex flex-wrap gap-1.5 font-sans text-sm" aria-label="Your answers">
-            {log.entries.map((e, i) => (
-              <span key={i} title={e.ok ? `${tierFor(e.pts).name}: ${e.pts} points` : 'Miss'} className={`border px-2 py-0.5 ${e.ok ? 'border-line bg-field' : 'border-press text-press'}`}>
-                {e.ok ? `${tierFor(e.pts).icon} ${e.pts}` : '❌'}
-              </span>
-            ))}
-          </p>
-        )}
-        {next && <Button tone="primary" wide className="mb-5 md:max-w-80" onClick={() => onNext(next)}>Read {modeInfo(next).nm}</Button>}
-        <ShareCard title={`Share ${md.nm}`} note="Spoiler-free: your streak and points, no answers." text={sectionShareText(mode, pages, log)} />
+    <div className="flex flex-1 flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <div role="tablist" aria-label="Review" className="flex border border-ink font-sans text-[13px] font-semibold">
+          {(['chart', 'questions'] as const).map((v) => (
+            <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
+              className={`cursor-pointer px-3 py-1 capitalize ${view === v ? 'bg-ink text-paper' : 'hover:bg-line/50'}`}>{v}</button>
+          ))}
+        </div>
+        <ShareButton text={sectionShareText(mode, log)} label="Share this section" className="ml-auto" />
       </div>
-    </>
+
+      <div className="relative min-h-[300px] flex-1 shrink-0">
+        {view === 'chart' ? (
+          <div className="absolute inset-0 flex items-center justify-center">
+            {/* both charts a little under full size, centred in the box */}
+            <div className="flex h-[94%] w-full max-w-[880px] flex-col gap-2.5">
+              <RankChart className="h-[42%] min-h-[130px]" dist={dist} binSize={stats?.binSize ?? 20} points={points} />
+              <TrendChart className="min-h-0 flex-1" segments={[{ key: mode, cap, entries }]} avg={avg} />
+            </div>
+          </div>
+        ) : (
+          <div className="absolute inset-0 overflow-y-auto">
+            <div className="grid grid-cols-1 items-start gap-2">
+              {entries.map((e, i) => (
+                <QuestionCard key={i} entry={e} n={i + 1} opts={allAnswers(edition, mode, e)} open={open.has(i)} onToggle={(on) => toggle(i, on)} />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* the scoring legend under the charts (the page scrolls to it) */}
+      <ScoringKey mode={mode} className="mt-2 shrink-0" />
+    </div>
   );
 }

@@ -3,13 +3,18 @@ import type { Edition } from '../../shared/types';
 /** What the orchestrator hands each running section. */
 export interface RunProps {
   edition: Edition;
-  pages: number;
+  /** Questions answered so far, how many were right, the current streak, and points. */
+  answered: number;
+  right: number;
+  inRow: number;
   points: number;
-  /** A right answer: records it, curls the page, and applies `update` underneath the curl. */
-  correct: (answer: string, pts: number, update?: () => void) => void;
+  /** False while the paper is still being carried to the desk: timers wait for it. */
+  landed: boolean;
+  /** Records the answer to the current question, worth `value` if right. The question stays up. */
+  answer: (raw: string, ok: boolean, value: number) => void;
   /**
-   * The run is over. `answer` is the final answer (wrong, or the last right one when the deck
-   * runs out), or null on a timeout. `message` is shown on the filed page.
+   * The player is ready for the next question: applies `update` (under a page turn if the last answer
+   * scored). After the last question the run is filed instead.
    */
-  end: (answer: string | null, how: 'miss' | 'timeout' | 'clear', message: string) => void;
+  next: (update: () => void) => void;
 }

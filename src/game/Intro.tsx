@@ -1,25 +1,21 @@
 import type { Mode } from '../../shared/types';
-import { Button, Dek, Headline, Kicker } from '../components/ui';
-import { modeInfo, RULES } from './modes';
+import { Button, Dek, Headline } from '../components/ui';
+import { RULES } from './modes';
 
+/** A section's how-to: headline, the rules as bullets, and "Let's play" pinned to the foot. */
 export function Intro({ mode, onStart }: { mode: Mode; onStart: (() => void) | null }) {
-  const md = modeInfo(mode), R = RULES[mode];
+  const R = RULES[mode];
   return (
-    <>
-      <Kicker>{md.sec}: {md.nm}</Kicker>
+    <div className="flex min-h-0 flex-1 flex-col">
       <Headline>{onStart ? R.h : 'No spikes today'}</Headline>
       {onStart ? (
         <>
-          <Dek>How to play</Dek>
-          <ol className="steps">{R.steps.map((s) => <li key={s}><span>{s}</span></li>)}</ol>
-          <p className="mt-0 mb-4 font-sans text-sm/[1.45] text-mute">
-            {R.tip} You get one run per section each day, and it starts when you tap Start.
-          </p>
-          <Button tone="primary" wide className="md:max-w-80" onClick={onStart}>Start {md.nm}</Button>
+          <ul className="rules">{R.points.map((s) => <li key={s}>{s}</li>)}</ul>
+          <div className="mt-auto pt-3 pb-1"><Button tone="primary" wide className="md:max-w-80" onClick={onStart}>Let's play →</Button></div>
         </>
       ) : (
         <Dek>The news was quiet. Check back tomorrow.</Dek>
       )}
-    </>
+    </div>
   );
 }
