@@ -121,8 +121,9 @@ export function SpikeGame({ edition, answered, points, landed, answer, next }: R
   );
 }
 
-/** Other stories big that day, under the chart: a lead on the spike's story, never the story itself. */
-export function Clues({ clues }: { clues: SpikeClues }) {
+/** Other stories big that day, under the chart: a lead on the spike's story, never the story itself.
+ * `compact`: smaller rows, for the example pop-up. */
+export function Clues({ clues, compact }: { clues: SpikeClues; compact?: boolean }) {
   if (!clues.list.length) return null;
   return (
     <div className="pt-2.5 pb-1">
@@ -132,8 +133,8 @@ export function Clues({ clues }: { clues: SpikeClues }) {
       </div>
       <ol className="m-0 mt-1 list-none border-t border-ink p-0">
         {clues.list.map((c) => (
-          <li key={c.n} className="flex items-baseline justify-between gap-3 border-b border-line py-1.5">
-            <span className="min-w-0 truncate font-serif text-[16px]/[1.2] font-bold">{c.n}</span>
+          <li key={c.n} className={`flex items-baseline justify-between gap-3 border-b border-line ${compact ? 'py-1' : 'py-1.5'}`}>
+            <span className={`min-w-0 truncate font-serif font-bold ${compact ? 'text-[14px]/[1.2]' : 'text-[16px]/[1.2]'}`}>{c.n}</span>
             <span className="shrink-0 font-sans text-[12px] text-mute tabular-nums">{short(c.v)} views</span>
           </li>
         ))}
