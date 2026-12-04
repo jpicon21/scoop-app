@@ -44,6 +44,8 @@ function Leaderboard() {
   return (
     // Title, your day and the column headers stay put; only the entries scroll.
     <section className="page flex min-h-0 flex-1 flex-col">
+      {/* An ad at the top, as on the front page: on screen without scrolling to it, clear of the list. */}
+      <AdSlot placement="board" className="-mt-1 mb-2 shrink-0" />
       {/* title, and your place on the board beneath */}
       <div className="flex items-center gap-3">
         <h1 className="m-0 font-display text-[26px] leading-none font-black">{BOARD_NAME}</h1>
@@ -87,7 +89,6 @@ function Leaderboard() {
       <p className="mt-2 mb-0 font-sans text-[11px] text-mute">
         Tap a player for their three sections · 🗞️ +{PERFECT_BONUS} for a perfect edition · Streak = longest Pulse streak
       </p>
-      <AdSlot placement="board" className="mt-2 shrink-0" />
     </section>
   );
 }

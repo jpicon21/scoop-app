@@ -80,10 +80,11 @@ export function TrendChart({ segments, avg, className = 'h-[200px] md:h-[240px]'
   const pad = { l: 10, r: 28, t: multi ? 34 : 20, b: 22 };
   const iw = Math.max(0, W - pad.l - pad.r), ih = Math.max(0, H - pad.t - pad.b);
   const sw = iw / slots, base = pad.t + ih;
-  // Scale to the best answer any section shown can give (75 once What's Hot is in the chart).
+  // Scale to the best answer any section shown can give, with a line for each tier they can award.
   const shown = segments.map((g) => g.key).filter((k): k is Mode => (MODE_IDS as readonly string[]).includes(k));
-  const top = Math.max(...shown.map(maxPoints), maxPoints('spike'));
-  const tiers = shown.includes('hot') ? TIERS : tiersFor('spike');
+  const modes = shown.length ? shown : MODE_IDS;
+  const top = Math.max(...modes.map(maxPoints));
+  const tiers = TIERS.filter((t) => modes.some((m) => tiersFor(m).includes(t)));
   const y = (pts: number) => base - (pts / top) * ih;
   const xs = (slot: number) => pad.l + sw * (slot + 0.5);
 

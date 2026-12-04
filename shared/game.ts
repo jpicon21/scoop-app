@@ -5,43 +5,46 @@ import { dayLabel, lev, norm, short } from './format';
 import { makeRng } from './rng';
 
 /* ---------------------------------------------------------------- scoring
- * Every right answer is worth one of 5 / 10 / 25 / 35 / 50 (What's Hot adds 75 for The Scoop). What sets it depends on the section:
+ * Every right answer is worth one of 5 / 10 / 25 / 35 / 50 / 75 (75 is The Scoop). What sets it depends on the section:
  *   What's Hot  share of the category: #1 in the category is The Scoop (75); the rest score by how far
  *               up the category's list they are as a percentage (top 0.1% = 50, 1% = 35, 5% = 25,
  *               20% = 10, anywhere else = 5), so tiers stay in proportion however long the list is.
  *   Spike       closeness: you type the story you think made the spike; it scores by how near your
- *               answer ranks to the real story on the same list. The exact story = 50, within 3 ranks = 35,
+ *               answer ranks to the real story on the same list. The exact story = 75, within 3 ranks = 35,
  *               within 10 = 25, within 25 = 10, within 50 = 5; further off counts as a miss. Spikes come
  *               from the day's own top stories, so both ranks are real.
  *   Pulse       the streak itself: each right guess is worth its place in the current run of right
- *               guesses (ladderValue). A yes/no game, so it tests staying power: 12 questions, and
- *               12 for 12 (402 with the perfect bonus) equals the best possible What's Hot or Spike run.
+ *               guesses (ladderValue): 5, 5, 10, 25, 35, 35, 35, 50, 50, and the 10th in a row is The
+ *               Scoop (75). 10 questions; 10 for 10 is 327 with the perfect bonus.
  * What's Hot and Spike have no streaks: each answer stands alone. A wrong answer scores 0 and the run
  * goes on until every question is answered. A perfect section (every question right) adds PERFECT_SECTION.
  */
 /**
  * Value tiers. `hot` is the share of a What's Hot category (from the top) that earns `min` (0: only #1);
  * `spike` the most ranks a Spike answer can be off (-1: only the exact story, null: not in Spike);
- * `run` how many right in a row a Pulse guess needs (null: not in Pulse). The Scoop is What's Hot only.
+ * `run` how many right in a row a Pulse guess needs (null: not in Pulse). The Scoop is #1 in a What's Hot category,
+ * the exact story in Spike and the 10th right in a row in Pulse; Breaking isn't in Spike.
  */
 export const TIERS = [
-  { min: 75, icon: '🔥', name: 'The Scoop', hot: 0, spike: null, run: null },
-  { min: 50, icon: '🚨', name: 'Breaking', hot: 0.001, spike: -1, run: 8 },
+  { min: 75, icon: '🔥', name: 'The Scoop', hot: 0, spike: -1, run: 10 },
+  { min: 50, icon: '🚨', name: 'Breaking', hot: 0.001, spike: null, run: 8 },
   { min: 35, icon: '📡', name: 'Exclusive', hot: 0.01, spike: 3, run: 5 },
   { min: 25, icon: '📺', name: 'Headline', hot: 0.05, spike: 10, run: 4 },
   { min: 10, icon: '📻', name: 'Bulletin', hot: 0.2, spike: 25, run: 3 },
   { min: 5, icon: '📰', name: 'Brief', hot: 1, spike: 50, run: 1 },
 ] as const;
 export type Tier = (typeof TIERS)[number];
-/** The top tier of Spike and Pulse: the exact story, or 8+ in a row. */
-export const BREAKING = TIERS[1];
+/** The top tier, in every section: #1 in the category, the exact story, the 10th right in a row. */
+export const SCOOP = TIERS[0];
 /** The tiers a section can award, best first. */
-export const tiersFor = (m: Mode): readonly Tier[] => (m === 'hot' ? TIERS : TIERS.slice(1));
-/** Most a single question in a section is worth: 75 in What's Hot, 50 elsewhere. */
+export const tiersFor = (m: Mode): readonly Tier[] => TIERS.filter((t) => (m === 'hot' ? t.hot : m === 'spike' ? t.spike : t.run) != null);
+/** Spike: naming the exact story. */
+export const SPIKE_EXACT = TIERS.find((t) => t.spike === -1)!.min;
+/** Most a single question in a section is worth: 75 (The Scoop) in each. */
 export const maxPoints = (m: Mode) => tiersFor(m)[0].min;
 /** The tier for a question's value (not counting What's Hot's streak bonus). */
 export const tierFor = (value: number): Tier => TIERS.find((t) => value >= t.min) ?? TIERS[TIERS.length - 1];
-/** Pulse: what the `inRow`-th right guess in a row is worth. 5, 5, 10, 25, 35, 35, 35, then 50 from the 8th on. */
+/** Pulse: what the `inRow`-th right guess in a row is worth. 5, 5, 10, 25, 35, 35, 35, 50, 50, then 75 for the 10th. */
 export const ladderValue = (inRow: number) => (TIERS.find((t) => t.run != null && inRow >= t.run) ?? TIERS[TIERS.length - 1]).min;
 
 /** What earns a tier in each section, for the legend: "#1 in the category", "8th+ in a row", ... */
@@ -50,7 +53,7 @@ export function tierRule(m: Mode, t: Tier): string {
   if (m === 'hot') return t.hot === 0 ? 'The Scoop: #1 in the category' : t.hot >= 1 ? 'Anywhere else on the list' : `Top ${+(t.hot * 100).toFixed(1)}% of the category`;
   if (m === 'spike') return t.spike == null ? '' : t.spike < 0 ? 'the exact story' : `within ${t.spike} ranks`;
   if (t.run == null) return '';
-  if (!prev || prev.run == null) return `${ordinal(t.run)}+ in a row`;
+  if (!prev || prev.run == null) return `${ordinal(t.run)}${t.run >= CAPS.pulse ? '' : '+'} in a row`;
   const to = prev.run - 1;
   return to === t.run ? `${ordinal(t.run)} in a row` : `${ordinal(t.run)}–${ordinal(to)} in a row`;
 }
@@ -94,8 +97,8 @@ export const hotValue = (rank: number, size: number) => {
   return TIERS[cuts.findIndex((c) => rank <= c)].min;
 };
 
-/** Questions per section. A perfect edition is 8 + 12 + 8 = 28. */
-export const CAPS: Record<Mode, number> = { hot: 8, pulse: 12, spike: 8 };
+/** Questions per section. A perfect edition is 8 + 10 + 6 = 24. */
+export const CAPS: Record<Mode, number> = { hot: 8, pulse: 10, spike: 6 };
 export const EDITION_CAP = CAPS.hot + CAPS.pulse + CAPS.spike;
 /** A section's question count on a given day: smaller when the edition has fewer questions (e.g. a quiet day for spikes). */
 export const capFor = (edition: Edition, m: Mode) =>
@@ -103,7 +106,7 @@ export const capFor = (edition: Edition, m: Mode) =>
 /** Best possible streak bonus for n questions, all right in one run, plus the perfect-section bonus. */
 /** Best possible What's Hot run: The Scoop every time, plus the perfect bonus. 8 x 75 + 2 = 602. */
 export const HOT_MAX = CAPS.hot * maxPoints('hot') + PERFECT_SECTION;
-/** Best Pulse run: n right in a row on the ladder, plus the perfect bonus. 12 for 12 = 402. */
+/** Best Pulse run: n right in a row on the ladder, plus the perfect bonus. 10 for 10 = 327. */
 export const ladderMax = (n: number) => Array.from({ length: n }, (_, i) => ladderValue(i + 1)).reduce((a, b) => a + b, 0) + PERFECT_SECTION;
 /** "Front Page" bonus for a perfect edition: every question right in all three sections on the same day. */
 export const PERFECT_BONUS = 150;
@@ -113,8 +116,8 @@ export const editionBonus = (ends: Partial<Record<Mode, RunEnd | null | undefine
 
 /**
  * A best-case day, used to size the newsroom titles: What's Hot with the top answer in each category
- * (HOT_MAX = 602 is the ceiling), every spike named exactly (402),
- * 12 for 12 in Pulse (402), plus the Front Page bonus. A fixed yardstick, not an exact max: values depend on the day's topics.
+ * (HOT_MAX = 602 is the ceiling), every spike named exactly (6 x 75 + 2 = 452),
+ * 10 for 10 in Pulse (327), plus the Front Page bonus. A fixed yardstick, not an exact max: values depend on the day's topics.
  */
 export const EDITION_PAR = 1250;
 
@@ -140,7 +143,7 @@ export const rankRange = (r: Rank, ladder: Ladder = RANKS) => {
 
 /** Each section is a desk in the newsroom, with its own ladder up to running it. */
 export const DESKS: Record<Mode, string> = { hot: 'Trends', spike: 'Investigations', pulse: 'Data' };
-/** Desk titles for one section's points on a day (a section's best is 402; What's Hot typically tops out near 300). */
+/** Desk titles for one section's points on a day (the bests are What's Hot 602, Spike 452 and Pulse 327; What's Hot typically tops out near 300). */
 const deskTitles = (m: Mode): Ladder => [
   { min: 300, name: `${DESKS[m]} Editor`, icon: '👑' },
   { min: 220, name: 'Deputy Editor', icon: '🖋️' },
@@ -372,7 +375,7 @@ export function spikeClues(edition: Edition, s: SpikeItem): SpikeClues {
  */
 export function spikeScore(edition: Edition, s: Spike, named: Topic): { value: number; real: number; yours: number; clue: boolean } {
   const real = rankOn(edition, spikeViews(s)), yours = rankOn(edition, named.v);
-  if (named.n === s.n) return { value: BREAKING.min, real, yours, clue: false };
+  if (named.n === s.n) return { value: SPIKE_EXACT, real, yours, clue: false };
   if (spikeClues(edition, s).list.some((c) => c.n === named.n)) return { value: 0, real, yours, clue: true };
   const off = Math.abs(yours - real);
   const t = TIERS.find((x) => x.spike != null && x.spike >= 0 && off <= x.spike);
@@ -448,7 +451,7 @@ export function replay(edition: Edition, mode: Mode, answers: string[], resolve?
     const order = spikeStart(edition), used = new Set<string>();
     answers.forEach((input, i) => {
       const s = order[i], q = spikeQuestion(edition, s), real = rankOn(edition, spikeViews(s));
-      const truth: RunOption = { n: s.n, note: `#${real} today`, pts: BREAKING.min, right: true };
+      const truth: RunOption = { n: s.n, note: `#${real} today`, pts: SPIKE_EXACT, right: true };
       if (input === TIMEOUT) return push({ q, a: 'Time ran out', ok: false, opts: [truth] }, 0);
       const named = matchHot(dayTopics(edition), input);
       if (!named || used.has(named.n)) return push({ q, a: input, ok: false, note: named ? 'Already used' : 'Not on the list', opts: [truth] }, 0);

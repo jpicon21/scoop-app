@@ -26,7 +26,7 @@ export interface HotMatch { n: string; v: number; rank: number; exact: boolean }
 /** One bucket of a category's match keys, as stored: [key, rank, name, views], best rank first. */
 export type HotKey = [string, number, string, number];
 
-export const MODE_IDS = ['hot', 'spike', 'pulse'] as const;
+export const MODE_IDS = ['hot', 'pulse', 'spike'] as const;
 export type Mode = (typeof MODE_IDS)[number];
 
 /** How a run ended. "quit" = the player left mid-run. */

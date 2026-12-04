@@ -1,9 +1,10 @@
 import type { Mode } from '../../shared/types';
+import { CAPS } from '../../shared/game';
 
 export const MODES: { id: Mode; sec: string; nm: string; letter: string }[] = [
   { id: 'hot', sec: 'Section A', nm: "What's Hot", letter: 'A' },
-  { id: 'spike', sec: 'Section B', nm: 'Spike Watch', letter: 'B' },
-  { id: 'pulse', sec: 'Section C', nm: 'Pulse', letter: 'C' },
+  { id: 'pulse', sec: 'Section B', nm: 'Pulse', letter: 'B' },
+  { id: 'spike', sec: 'Section C', nm: 'Spike Watch', letter: 'C' },
 ];
 /** The day's leaderboard's name on its page (the menu just says Leaderboard). */
 export const BOARD_NAME = 'Top Bylines';
@@ -20,7 +21,7 @@ export const RULES: Record<Mode, { h: string; points: string[] }> = {
     points: [
       'You get a category, like movies or athletes.',
       "Name anything in it from yesterday's most-read list. 25 seconds, as many guesses as you like.",
-      '8 questions. The higher your answer ranks, the more it’s worth:',
+      `${CAPS.hot} questions. The higher your answer ranks, the more it’s worth:`,
     ],
   },
   spike: {
@@ -28,14 +29,14 @@ export const RULES: Record<Mode, { h: string; points: string[] }> = {
     points: [
       'You see a month of views for a mystery story from yesterday’s most-read list.',
       'Name the story. 30 seconds, as many guesses as you like. The stories under the chart are clues, never the answer.',
-      '8 spikes. The closer your answer ranks to the real story, the more it’s worth:',
+      `${CAPS.spike} spikes. The closer your answer ranks to the real story, the more it’s worth:`,
     ],
   },
   pulse: {
     h: 'Higher or lower?',
     points: [
       'Did the next topic get more or fewer views than this one yesterday? No timer.',
-      '12 guesses. Each right guess in a row is worth more, and a miss resets the streak:',
+      `${CAPS.pulse} guesses. Each right guess in a row is worth more, and a miss resets the streak:`,
     ],
   },
 };
