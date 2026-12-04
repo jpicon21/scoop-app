@@ -1,6 +1,7 @@
 // The game as a new player, against a fresh database with the built-in sample published as the edition
 // (e2e/server.sh): sign up, answer a What's Hot question, leave, read the review, see the run on the
-// leaderboard, open the privacy page. And when the edition can't be loaded, a practice paper that says so.
+// leaderboard, open the privacy page. When the edition can't be loaded, a practice paper that says so. And a
+// byline with a PIN, signed into again from a browser that has nothing saved.
 // Any uncaught error on the page fails a test.
 import { expect, test, type Page } from '@playwright/test';
 import sample from '../src/lib/sample-edition.json' with { type: 'json' };
@@ -21,11 +22,14 @@ function watch(page: Page) {
   return errors;
 }
 
-async function signUp(page: Page) {
+/** Picks a fresh byline (with a PIN, if given) in the first-visit dialog. Returns the byline. */
+async function signUp(page: Page, pin?: string) {
   const name = `e2e_${Date.now().toString(36)}${test.info().project.name[0]}`;
   await page.getByPlaceholder('e.g. front_page_fan').fill(name);
+  if (pin) await page.getByLabel('PIN (optional)').fill(pin);
   await page.getByRole('button', { name: 'Start reading' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
+  return name;
 }
 
 test('a new player files a section, reads the review and makes the leaderboard', async ({ page }) => {
@@ -74,5 +78,31 @@ test("when the edition can't be loaded, it's a practice paper", async ({ page })
   await page.goto('/');
   await signUp(page);
   await expect(page.getByText("couldn't be loaded, so this is a practice paper")).toBeVisible({ timeout: 20_000 });
+  expect(errors).toEqual([]);
+});
+
+test('a byline with a PIN can be signed into from another device', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('/');
+  const name = await signUp(page, '258036');
+  await page.goto('/account');
+  await expect(page.getByText('PIN set.')).toBeVisible();
+
+  // Another device: nothing saved in this browser.
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign in with your byline and PIN' }).click();
+  await page.getByPlaceholder('e.g. front_page_fan').fill(name);
+  const pin = page.getByLabel('PIN', { exact: true }), signIn = page.getByRole('button', { name: 'Sign in', exact: true });
+  await pin.fill('258037');
+  await signIn.click();
+  await expect(page.getByText("That byline and PIN don't match.")).toBeVisible();
+  await pin.fill('258036');
+  await signIn.click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+
+  await page.goto('/account');
+  await expect(page.getByPlaceholder('e.g. front_page_fan')).toHaveValue(name);
+  await expect(page.getByText('PIN set.')).toBeVisible();
   expect(errors).toEqual([]);
 });

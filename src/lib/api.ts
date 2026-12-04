@@ -1,5 +1,5 @@
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { Board, Edition, GoogleAuthResponse, HistoryResponse, LeaderboardResponse, Me, MyRun, RegisterResponse, RunBody, Sort, StatsResponse } from '../../shared/types';
+import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { Board, Edition, GoogleAuthResponse, HistoryResponse, LeaderboardResponse, Me, MyRun, PinAuthResponse, RegisterResponse, RunBody, Sort, StatsResponse } from '../../shared/types';
 import { clearPlayer, getPlayer, savePlayer } from './player';
 import { clearAllLocalRuns } from './results';
 import { store } from './storage';
@@ -55,6 +55,8 @@ export const usernameAvailableQuery = (u: string) =>
 export type AdPlacement = 'results' | 'board' | 'rail';
 export interface SiteConfig {
   googleClientId: string | null;
+  /** Byline + PIN sign-in is on (the Worker has PIN_PEPPER). */
+  pins: boolean;
   /** AdSense, when the Worker has it set up. */
   ads: { client: string; slots: Record<AdPlacement, string | null> } | null;
   contact: string | null;
@@ -66,10 +68,10 @@ export const configQuery = queryOptions({
   staleTime: Infinity,
 });
 
-/** Sign up. Pass a Google `credential` to create the player already linked to Google. */
+/** Sign up. Pass a Google `credential` to create the player already linked to Google, or a `pin` to set one. */
 export function useRegister() {
   return useMutation({
-    mutationFn: (v: { username: string; credential?: string }) => api<RegisterResponse>('/api/players', { method: 'POST', body: JSON.stringify(v) }),
+    mutationFn: (v: { username: string; credential?: string; pin?: string }) => api<RegisterResponse>('/api/players', { method: 'POST', body: JSON.stringify(v) }),
     onSuccess: savePlayer,
   });
 }
@@ -82,15 +84,42 @@ export function useGoogleAuth() {
     onSuccess: (r) => {
       const cur = getPlayer();
       if (r.status === 'linked' && cur) savePlayer({ ...cur, ...r.player });
-      if (r.status === 'signed-in') {
-        // Another player now: drop this device's local runs; the server's copy (merged) is restored below.
-        clearAllLocalRuns();
-        savePlayer({ ...r.player, token: r.token });
-        qc.invalidateQueries();
-      }
+      if (r.status === 'signed-in') switchPlayer(qc, r.player, r.token);
     },
   });
 }
+
+/** Signed in as another player: drop this device's local runs (the server's copy, merged, is restored) and refetch. */
+function switchPlayer(qc: QueryClient, player: Me, token: string) {
+  clearAllLocalRuns();
+  savePlayer({ ...player, token });
+  qc.invalidateQueries();
+}
+
+/** Byline + PIN sign-in (worker/players.ts signInWithPin). A plain guest on this device is merged in. */
+export function usePinSignIn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { username: string; pin: string }) => api<PinAuthResponse>('/api/auth/pin', { method: 'POST', body: JSON.stringify(v) }),
+    onSuccess: (r) => switchPlayer(qc, r.player, r.token),
+  });
+}
+
+/** Set or change this player's PIN; `null` removes it. */
+export function useSetPin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (pin: string | null) => api<Me>('/api/me/pin', pin ? { method: 'PUT', body: JSON.stringify({ pin }) } : { method: 'DELETE' }),
+    onSuccess: (m) => {
+      const cur = getPlayer();
+      if (cur) savePlayer({ ...cur, pin: m.pin });
+      qc.setQueryData(meQuery.queryKey, m);
+    },
+  });
+}
+
+/** Who I am, fresh from the server (a PIN or Google may have been added on another device). */
+export const meQuery = queryOptions({ queryKey: ['me'], queryFn: () => api<Me>('/api/me') });
 
 export function useLogout() {
   const qc = useQueryClient();

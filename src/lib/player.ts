@@ -10,7 +10,7 @@ const listeners = new Set<() => void>();
 let raw: string | null = store.get(KEY);
 let parsed: LocalPlayer | null = parse(raw);
 function parse(s: string | null): LocalPlayer | null {
-  try { const p = s ? JSON.parse(s) : null; return p?.id && p.token && p.username ? { email: null, ...p } : null; } catch { return null; }
+  try { const p = s ? JSON.parse(s) : null; return p?.id && p.token && p.username ? { email: null, pin: false, ...p } : null; } catch { return null; }
 }
 
 export const getPlayer = () => parsed;

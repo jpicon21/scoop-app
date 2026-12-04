@@ -55,10 +55,20 @@ export interface RunBody { date: string; mode: Mode; answers: string[] }
 
 export const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
 export const USERNAME_RULE = '3 to 20 letters, numbers or underscores.';
+export const PIN_RE = /^\d{6}$/;
+/** Why `pin` can't be a sign-in PIN, or null if it can. Same digit six times and straight runs are too easy to guess. */
+export function pinProblem(pin: string): string | null {
+  if (!PIN_RE.test(pin)) return 'A PIN is 6 digits.';
+  const steps = new Set([...pin].slice(1).map((d, i) => Number(d) - Number(pin[i])));
+  if (steps.size === 1 && Math.abs([...steps][0]) <= 1) return 'Too easy to guess (like 111111 or 123456). Pick another.';
+  return null;
+}
 export interface Player { id: string; username: string }
-/** The signed-in player. `email` is set once they've linked Google. */
-export interface Me extends Player { email: string | null }
+/** The signed-in player. `email` is set once they've linked Google; `pin` once they've set a sign-in PIN. */
+export interface Me extends Player { email: string | null; pin: boolean }
 export interface RegisterResponse extends Me { token: string }
+/** Signed in with a byline and PIN. `merged`: this browser's guest runs moved into the account. */
+export interface PinAuthResponse { player: Me; token: string; merged: number }
 export type GoogleAuthResponse =
   | { status: 'linked'; player: Me }                                   // this device's player is now saved to Google
   | { status: 'signed-in'; player: Me; token: string; merged: number } // switched to the Google account's player

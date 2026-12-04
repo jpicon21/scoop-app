@@ -26,13 +26,13 @@ export function GoogleAccount({ compact }: { compact?: boolean }) {
     );
   }
 
-  if (!enabled) {
-    return compact ? null : <p className="m-0 font-sans text-[13px] text-mute">Google sign-in isn't set up on this server yet.</p>;
-  }
+  if (!enabled) return null; // not set up on this server
   return (
     <div className="grid gap-2">
       <p className="m-0 font-sans text-sm">
-        <b>Save your runs.</b> You're playing as a guest in this browser. Sign in with Google to keep your history and daily streak if you clear your browser or switch devices.
+        {player.pin
+          ? 'Add Google to sign in on other devices without your PIN.'
+          : <><b>Save your runs.</b> You're playing as a guest in this browser. Sign in with Google to keep your history and daily streak if you clear your browser or switch devices.</>}
       </p>
       <GoogleButton text="continue_with" onCredential={(c) => auth.mutate(c, {
         onSuccess: (r) => setNote(r.status === 'signed-in'

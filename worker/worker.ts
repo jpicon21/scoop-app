@@ -1,7 +1,7 @@
 import { buildEdition, addDays, ymd } from './build';
 import { DATE, error, isAdmin, json, rateLimited, type Env } from './http';
 import { memo } from './memo';
-import { available, config, getMe, googleAuth, logout, register, rename } from './players';
+import { available, config, getMe, googleAuth, logout, register, rename, setPin, signInWithPin } from './players';
 import { history, myRuns, submitRun } from './runs';
 import { leaderboard, stats } from './leaderboard';
 import { checkHot, editionExists, putEdition, putHot } from './hot';
@@ -54,9 +54,11 @@ export default {
     if (p === '/api/players' && req.method === 'POST') return register(req, env);
     if (p === '/api/players/available') return available(url, env);
     if (p === '/api/auth/google' && req.method === 'POST') return googleAuth(req, env);
+    if (p === '/api/auth/pin' && req.method === 'POST') return signInWithPin(req, env);
     if (p === '/api/auth/logout' && req.method === 'POST') return logout(req, env);
     if (p === '/api/me' && req.method === 'GET') return getMe(req, env);
     if (p === '/api/me' && req.method === 'PATCH') return rename(req, env);
+    if (p === '/api/me/pin' && (req.method === 'PUT' || req.method === 'DELETE')) return setPin(req, env);
     if (p === '/api/runs' && req.method === 'POST') return submitRun(req, env);
     if (p === '/api/runs' && req.method === 'GET') return myRuns(req, url, env);
     if (p === '/api/history') return history(req, env);
