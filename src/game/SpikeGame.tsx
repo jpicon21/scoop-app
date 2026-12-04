@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSize } from '../components/useSize';
-import { SPIKE_SECONDS, TIMEOUT, capFor, dayTopics, exactHot, matchHot, rankOn, spikeClues, spikeScore, spikeStart, spikeViews, type Spike, type SpikeClues, type Topic } from '../../shared/game';
+import { SPIKE_SECONDS, TIMEOUT, capFor, dayTopics, exactHot, matchHot, rankOn, spikeClues, spikeScore, spikeStart, spikeViews, suggests, typoOf, type Spike, type SpikeClues, type Topic } from '../../shared/game';
 import { dayLabel as day, short } from '../../shared/format';
 import { AnswerBox, Countdown, DockHint } from './Dock';
 import { Paper, type Story } from './Paper';
 import type { RunProps } from './types';
 
 /**
- * Spike Watch plays like What's Hot: name the story behind the spike. The exact story is worth 50;
+ * Spike Watch plays like What's Hot: name the story behind the spike. The exact story is worth 75;
  * otherwise the closer your answer ranks to it on the day's list, the more it's worth. Keep guessing
- * until the clock runs out: a guess that wouldn't score is wiped, a misspelled one gets a nudge, and
+ * until the clock runs out: a guess that wouldn't score is wiped, a misspelled one is corrected for you
+ * when it's 90% right ("Did you mean") or else gets a nudge, and
  * when time's up whatever is in the box is the answer. Under the chart, other stories big that day give
  * a lead; they're never the answer, and naming one scores nothing. No scribbled copy: the score is
  * stamped straight over the page.
@@ -90,7 +91,13 @@ export function SpikeGame({ edition, answered, points, landed, answer, next }: R
     if (named && sc?.value) return file(v, named);
     if (named && sc?.clue) { setHint(`${named.n} is a clue, not the answer. Keep guessing.`); setValue(''); return; }
     if (named) { setHint(`Not ${named.n}: too far off. Keep guessing.`); setValue(''); return; }
-    if (matchHot(topics, v)) { setHint(`"${v}" looks misspelled. Fix it and try again.`); return; }
+    // At least 90% right: the answer is filled in for them to file. Any other typo: a nudge to fix it.
+    const typo = typoOf(topics, v);
+    if (typo && suggests(v, typo.k)) {
+      if (used.includes(typo.it.n)) { setHint(`Already used ${typo.it.n}. Try another.`); setValue(''); return; }
+      setValue(typo.it.n); setHint(`Did you mean "${typo.it.n}"?`); return;
+    }
+    if (typo) { setHint(`"${v}" looks misspelled. Fix it and try again.`); return; }
     setHint(`"${v}" isn't on the list. Keep guessing.`);
     setValue('');
   };

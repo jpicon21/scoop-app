@@ -37,7 +37,8 @@ export async function resolveHot(env: Env, edition: Edition, answers: string[]):
   return Promise.all(answers.map((a, i) => {
     if (!a || !order.length) return null;
     const cat = order[i % order.length], k = `${cat}\u0000${a}`;
-    if (!memo.has(k)) memo.set(k, findHot(env, edition.date, cat, a));
+    // kept with the run, so without the typo's key (only "Did you mean" uses it)
+    if (!memo.has(k)) memo.set(k, findHot(env, edition.date, cat, a).then((m) => m && { n: m.n, v: m.v, rank: m.rank, exact: m.exact }));
     return memo.get(k)!;
   }));
 }

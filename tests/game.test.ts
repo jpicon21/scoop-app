@@ -6,7 +6,7 @@ import type { Edition, HotMatch } from '../shared/types';
 import {
   CAPS, HOT_MAX, InvalidRun, PERFECT_BONUS, PERFECT_SECTION, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
   hotStart, hotValue, ladderMax, SPIKE_EXACT, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
-  rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, spikeClues, spikeStart, spikeViews, tierRule,
+  rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, spikeClues, spikeStart, spikeViews, tierRule, dayTopics, likeness, suggests, typoOf,
 } from '../shared/game';
 import { norm } from '../shared/format';
 
@@ -97,6 +97,39 @@ describe('What\'s Hot matching', () => {
       const q = norm(it.n);
       expect(matchKeys(buckets[q.slice(0, 2)] ?? [], q)).toMatchObject({ n: it.n, rank: it.rank, exact: true });
     }
+  });
+});
+
+describe('"Did you mean": autocorrect at 90% alike', () => {
+  const { hot, order } = hotStart(edition);
+  const list = hot[order[0]];
+
+  it('measures how alike a guess is to an answer, on normalized text', () => {
+    expect(likeness('warrenbuffet', 'warrenbuffett')).toBeCloseTo(12 / 13); // 92%
+    expect(likeness('zendya', 'zendaya')).toBeCloseTo(6 / 7); // 86%
+    expect(likeness('same', 'same')).toBe(1);
+  });
+
+  it('suggests only at 90% or more: one wrong letter needs a name of 10+ letters', () => {
+    expect(suggests('Warren Buffet', 'warrenbuffett')).toBe(true);
+    expect(suggests('leonardo dicapro', 'leonardodicaprio')).toBe(true);
+    expect(suggests('Zendya', 'zendaya')).toBe(false); // still a typo (a nudge, and it counts when time's up), not a suggestion
+    expect(suggests('anything', undefined)).toBe(false);
+  });
+
+  it('a typo carries the key it\'s a typo of, locally and from the server\'s buckets', () => {
+    const long = list.find((x) => norm(x.n).length >= 10)!, k = norm(long.n);
+    const typo = long.n.slice(0, -1); // one letter short
+    expect(localMatch(list, typo)).toMatchObject({ n: long.n, exact: false, k });
+    expect(matchKeys(hotKeyBuckets(list)[k.slice(0, 2)], norm(typo))).toMatchObject({ n: long.n, exact: false, k });
+    expect(suggests(typo, k)).toBe(true);
+    // Filled in with the suggestion, the name is an exact answer.
+    expect(localMatch(list, long.n)).toMatchObject({ n: long.n, exact: true });
+  });
+
+  it('Spike: a typo of a story on the day\'s list, with its key', () => {
+    const topics = dayTopics(edition), story = topics.find((t) => norm(t.n).length >= 10)!;
+    expect(typoOf(topics, story.n.slice(0, -1))).toMatchObject({ it: { n: story.n }, k: norm(story.n) });
   });
 });
 

@@ -22,7 +22,8 @@ export interface Edition {
 }
 export interface DeepList { size: number; top: HotItem[] }
 /** A What's Hot guess the server found on a category's list: `exact` false = a near miss (a typo). */
-export interface HotMatch { n: string; v: number; rank: number; exact: boolean }
+/** `k`: for a typo, the key it's a typo of (for "Did you mean"; not kept with a run). */
+export interface HotMatch { n: string; v: number; rank: number; exact: boolean; k?: string }
 /** One bucket of a category's match keys, as stored: [key, rank, name, views], best rank first. */
 export type HotKey = [string, number, string, number];
 
