@@ -25,7 +25,7 @@ describe('tiers', () => {
   it('describes each tier for the scoring key', () => {
     expect(tierRule('hot', TIERS[0])).toBe('The Scoop: #1 in the category');
     expect(tierRule('hot', TIERS[1])).toBe('Top 0.5% of the category');
-    expect(tierRule('hot', TIERS[2])).toBe('Top 8% of the category');
+    expect(tierRule('hot', TIERS[2])).toBe('Top 3% of the category');
     expect(tierRule('hot', TIERS[5])).toBe('Anywhere else on the list');
     expect(tierRule('spike', TIERS[0])).toBe('the exact story');
     expect(tierRule('pulse', TIERS[0])).toBe('10th in a row');
@@ -43,14 +43,14 @@ describe('tiers', () => {
 
 describe('What\'s Hot values', () => {
   it('scales with the list: an 8,000-entry category', () => {
-    expect(hotCuts(8000)).toEqual([1, 40, 640, 1200, 2400, Infinity]);
+    expect(hotCuts(8000)).toEqual([1, 40, 240, 1600, 2400, Infinity]);
     const at = (r: number) => hotValue(r, 8000);
-    expect([at(1), at(2), at(40), at(41), at(640), at(641), at(1200), at(1201), at(2400), at(2401), at(8000)])
+    expect([at(1), at(2), at(40), at(41), at(240), at(241), at(1600), at(1601), at(2400), at(2401), at(8000)])
       .toEqual([75, 50, 50, 35, 35, 25, 25, 10, 10, 5, 5]);
   });
 
   it('scales with the list: a 4,500-entry category', () => {
-    expect(hotCuts(4500)).toEqual([1, 23, 360, 675, 1350, Infinity]);
+    expect(hotCuts(4500)).toEqual([1, 23, 135, 900, 1350, Infinity]);
   });
   it('keeps every tier on a short list, one rank each', () => {
     expect([1, 2, 3, 4, 5, 6].map((r) => hotValue(r, 6))).toEqual([75, 50, 35, 25, 10, 5]);

@@ -7,7 +7,7 @@ import { makeRng } from './rng';
 /* ---------------------------------------------------------------- scoring
  * Every right answer is worth one of 5 / 10 / 25 / 35 / 50 / 75 (75 is The Scoop). What sets it depends on the section:
  *   What's Hot  share of the category: #1 in the category is The Scoop (75); the rest score by how far
- *               up the category's list they are as a percentage (top 0.5% = 50, 8% = 35, 15% = 25,
+ *               up the category's list they are as a percentage (top 0.5% = 50, 3% = 35, 20% = 25,
  *               30% = 10, anywhere else = 5), so tiers stay in proportion however long the list is.
  *   Spike       closeness: you type the story you think made the spike; it scores by how near your
  *               answer ranks to the real story on the same list. The exact story = 75, within 3 ranks = 50,
@@ -29,8 +29,8 @@ import { makeRng } from './rng';
 export const TIERS = [
   { min: 75, icon: '🔥', name: 'The Scoop', hot: 0, spike: -1, run: 10 },
   { min: 50, icon: '🚨', name: 'Breaking', hot: 0.005, spike: 3, run: 8 },
-  { min: 35, icon: '📡', name: 'Exclusive', hot: 0.08, spike: 10, run: 5 },
-  { min: 25, icon: '📺', name: 'Headline', hot: 0.15, spike: 25, run: 4 },
+  { min: 35, icon: '📡', name: 'Exclusive', hot: 0.03, spike: 10, run: 5 },
+  { min: 25, icon: '📺', name: 'Headline', hot: 0.2, spike: 25, run: 4 },
   { min: 10, icon: '📻', name: 'Bulletin', hot: 0.3, spike: 50, run: 3 },
   { min: 5, icon: '📰', name: 'Brief', hot: 1, spike: 100, run: 1 },
 ] as const;
