@@ -1,5 +1,5 @@
 import { buildEdition, addDays, ymd } from './build';
-import { DATE, error, isAdmin, json, rateLimited, type Env } from './http';
+import { DATE, canonicalRedirect, error, isAdmin, json, rateLimited, type Env } from './http';
 import { memo } from './memo';
 import { available, config, getMe, googleAuth, logout, register, rename, setPin, signInWithPin } from './players';
 import { history, myRuns, submitRun } from './runs';
@@ -30,6 +30,8 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const p = url.pathname;
+    const moved = canonicalRedirect(req, url, env);
+    if (moved) return moved;
     const limited = await rateLimited(req, env, p);
     if (limited) return limited;
 

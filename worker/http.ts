@@ -2,6 +2,7 @@ export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   CONTACT: string;       // contact email for the Wikimedia User-Agent
+  SITE_URL?: string;     // the site's address, e.g. https://dailyscoop.app; pages opened on another one are sent there
   ADMIN_TOKEN?: string;  // secret: wrangler secret put ADMIN_TOKEN
   // Per-IP request limits (wrangler.jsonc "ratelimits"). Optional so a missing binding never blocks anyone.
   SIGNUP_LIMIT?: RateLimit;
@@ -34,6 +35,19 @@ export async function isAdmin(req: Request, env: Env): Promise<boolean> {
   const [got, want] = await Promise.all([req.headers.get('authorization') ?? '', `Bearer ${env.ADMIN_TOKEN}`]
     .map((s) => crypto.subtle.digest('SHA-256', enc.encode(s))));
   return crypto.subtle.timingSafeEqual(got, want);
+}
+
+/**
+ * Pages opened on the old workers.dev address or on www. move to SITE_URL (301), so there's one site: one set of
+ * saved sign-ins and one address for search engines and AdSense. The API still answers on every address, so the
+ * nightly job and tabs already open keep working. Local dev (localhost) is never redirected.
+ */
+export function canonicalRedirect(req: Request, url: URL, env: Env): Response | null {
+  if (!env.SITE_URL || url.pathname.startsWith('/api/') || (req.method !== 'GET' && req.method !== 'HEAD')) return null;
+  const site = new URL(env.SITE_URL);
+  if (url.host === site.host) return null;
+  if (!url.hostname.endsWith('.workers.dev') && url.hostname !== `www.${site.hostname}`) return null;
+  return Response.redirect(`${site.origin}${url.pathname}${url.search}`, 301);
 }
 
 /** Sign-ups, renames and sign-ins: the tighter limit. */

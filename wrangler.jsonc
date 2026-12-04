@@ -3,11 +3,21 @@
   "name": "scoop",
   "main": "./worker/worker.ts",
   "compatibility_date": "2026-11-15",
+  // The site's address. Cloudflare points both names at this Worker and handles HTTPS; www. and the old
+  // workers.dev address send pages on to SITE_URL (worker/http.ts canonicalRedirect). workers.dev stays on so the
+  // API still answers there.
+  "routes": [
+    { "pattern": "dailyscoop.app", "custom_domain": true },
+    { "pattern": "www.dailyscoop.app", "custom_domain": true }
+  ],
+  "workers_dev": true,
   // The Vite plugin builds the React app and points assets at its output, so no "directory" here.
+  // The Worker runs first for everything but the hashed build files, so it can redirect pages (above);
+  // it hands anything that isn't API to the assets (the app, with index.html for every page).
   "assets": {
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/ads.txt"]
+    "run_worker_first": ["/*", "!/assets/*"]
   },
   "d1_databases": [
     { "binding": "DB", "database_name": "scoop-db", "database_id": "ddf6a822-e527-4fd3-a2d4-60021eff4f2e", "migrations_dir": "migrations" }
@@ -18,7 +28,7 @@
   // GOOGLE_CLIENT_ID: OAuth "Web application" client ID from Google Cloud Console (public, not a secret).
   // Leave empty to hide Google sign-in.
   // ADSENSE_CLIENT ("ca-pub-…") and the ad unit ids from AdSense (RAIL: the desktop side ads). Leave empty for no ads (and no /ads.txt).
-  "vars": { "CONTACT": "jpicon21@gmail.com", "GOOGLE_CLIENT_ID": "", "ADSENSE_CLIENT": "", "ADSENSE_SLOT_RESULTS": "", "ADSENSE_SLOT_BOARD": "", "ADSENSE_SLOT_RAIL": "" },
+  "vars": { "SITE_URL": "https://dailyscoop.app", "CONTACT": "jpicon21@gmail.com", "GOOGLE_CLIENT_ID": "", "ADSENSE_CLIENT": "", "ADSENSE_SLOT_RESULTS": "", "ADSENSE_SLOT_BOARD": "", "ADSENSE_SLOT_RAIL": "" },
   // Per-IP API limits (worker/http.ts rateLimited): sign-ups and renames, other writes, reads. Approximate, per
   // Cloudflare location. namespace_id: any number unique in the Cloudflare account.
   "ratelimits": [
