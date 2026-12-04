@@ -9,7 +9,7 @@
 // Any uncaught error on the page fails a test.
 import { expect, test, type Page } from '@playwright/test';
 import sample from '../src/lib/sample-edition.json' with { type: 'json' };
-import { HINT_COST, HOT_QUESTIONS, SPIKE_EXACT, dayTopics, hotStart, partOf, spikeHints, spikeStart } from '../shared/game';
+import { HINT_COST, HOT_QUESTIONS, SPIKE_EXACT, dayTopics, hotStart, partOf, spikeHints, spikeOptions, spikeStart } from '../shared/game';
 import { norm } from '../shared/format';
 import type { Edition } from '../shared/types';
 
@@ -84,7 +84,7 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
 
   // The review, kept in this browser only: nothing sent yet.
   await expect(page.getByText(/Ranks show once a few more editors have filed\.|Rank of \d+ players/)).toBeVisible();
-  await expect(page.getByText('Saved in this browser only.')).toBeVisible();
+  await expect(page.getByText('to keep your score and get on Top Bylines.')).toBeVisible();
   await expect(page.getByLabel(/^Your score: \d+ points$/)).toBeVisible(); // the score, in red over the tabs
   await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible(); // the desk titles and their ranges
   await expect(page.getByText(/ · you$/)).toBeVisible(); // Levels starts open, your level marked…
@@ -139,6 +139,15 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByRole('img', { name: `Score: ${2 * SPIKE_EXACT - HINT_COST} points` })).toBeVisible();
   await page.getByRole('button', { name: 'Leave and file this section' }).click();
   await expect(page.getByText(`after 💡 2 hints (−${HINT_COST})`)).toBeVisible();
+  // Its review: every story within 100 ranks of the real one, opening on the real story (marked), searchable.
+  await page.getByRole('tab', { name: 'questions' }).click();
+  await page.locator('details summary').first().click();
+  const near = spikeOptions(sample as unknown as Edition, spike);
+  await expect(page.locator('details[open]').getByLabel('Search the answers')).toHaveAttribute('placeholder', `Search all ${near.length} answers`);
+  await expect(page.locator('details[open] li').filter({ hasText: spike.n }).filter({ hasText: 'answer' })).toBeVisible();
+  const other = near.find((o) => o.n !== spike.n && o.pts && norm(o.n).length >= 6)!;
+  await page.locator('details[open]').getByLabel('Search the answers').fill(other.n);
+  await expect(page.locator('details[open] li').filter({ hasText: other.n }).filter({ hasText: `${other.note} · ${other.pts}` })).toBeVisible();
 
   // Create a byline: the runs played so far are filed to it.
   await page.goto('/account');

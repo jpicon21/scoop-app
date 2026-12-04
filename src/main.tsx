@@ -14,6 +14,13 @@ import '@fontsource/caveat/600.css';
 import '@fontsource/caveat/700.css';
 import './index.css';
 
+// iPhones zoom the page into any text box with type under 16px, and stay zoomed. The review's search box is smaller,
+// so turn that off there. iOS still lets people pinch to zoom; Android doesn't auto-zoom, so it's left alone.
+if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+  const vp = document.querySelector('meta[name="viewport"]');
+  if (vp && !/maximum-scale/.test(vp.getAttribute('content') ?? '')) vp.setAttribute('content', `${vp.getAttribute('content')}, maximum-scale=1`);
+}
+
 const queryClient = new QueryClient();
 
 const router = createRouter({

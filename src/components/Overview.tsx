@@ -3,7 +3,7 @@
 //   - a trend chart: points per question drawn left to right like an episode-ratings graph, each answer
 //     a tier-shaded marker, a dashed trend line through the run, and today's average as a dotted reference.
 //     For the whole edition the three sections sit side by side as shaded "seasons".
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MODE_IDS, type Distribution, type Mode, type RunEntry, type RunOption } from '../../shared/types';
 import { HINT_COST, PERFECT_BONUS, PERFECT_SECTION, TIERS, deskLadder, hasStreak, maxPoints, partOf, rankFor, rankRange, tierFor, tierRule, tiersFor, typoOf, type Tier } from '../../shared/game';
 import { fmt, norm, plural } from '../../shared/format';
@@ -256,8 +256,8 @@ export function ScoringKey({ mode, brief, fold, className = '' }: { mode: Mode; 
   );
 }
 
-/** An answer in a question card's list; `keys` (its normalized names) make it searchable. */
-export type SearchOption = RunOption & { keys?: string[] };
+/** An answer in a question card's list; `keys` (its normalized names) make it searchable; `mark` labels it (Spike: "answer"). */
+export type SearchOption = RunOption & { keys?: string[]; mark?: string };
 
 /** One answer in a question card's list: its tier, name ("you" on yours), and rank and points. */
 function OptionRow({ o, style }: { o: SearchOption; style?: React.CSSProperties }) {
@@ -265,6 +265,7 @@ function OptionRow({ o, style }: { o: SearchOption; style?: React.CSSProperties 
     <li style={style} className={`flex items-center gap-1.5 py-px font-sans text-[10px] ${o.picked ? 'font-semibold' : ''}`}>
       <span className={`w-4 shrink-0 text-center ${o.right ? 'text-ok' : 'text-mute'}`}>{o.pts != null ? tierFor(o.pts).icon : o.right ? '✓' : '·'}</span>
       <span className={`min-w-0 truncate ${o.picked && !o.right ? 'text-press line-through' : ''}`}>{o.n}</span>
+      {o.mark && <span className="shrink-0 text-[8.5px] font-semibold tracking-wider text-ink uppercase">{o.mark}</span>}
       {o.picked && <span className="shrink-0 text-[8.5px] tracking-wider text-press uppercase">you</span>}
       <span className="ml-auto shrink-0 text-right text-mute tabular-nums">{[o.note, o.pts != null ? `${o.pts}` : null].filter(Boolean).join(' · ')}</span>
     </li>
@@ -275,13 +276,18 @@ function OptionRow({ o, style }: { o: SearchOption; style?: React.CSSProperties 
 const ROW_H = 18, LIST_H = 198;
 /**
  * Every answer a question could have had (thousands in a What's Hot category), with a search box to find where any
- * answer ranks and what it's worth. Yours is pinned on top. Only the rows in view are drawn, so the whole list scrolls.
+ * answer ranks and what it's worth (yours is marked where it ranks). Only the rows in view are drawn, so the whole
+ * list scrolls. `focus`: a row to open the list on, in the middle (Spike: the real story, between its neighbours).
  */
-function AnswerSearch({ opts, total, loading }: { opts: SearchOption[]; total: number; loading: boolean }) {
+function AnswerSearch({ opts, total, loading, focus }: { opts: SearchOption[]; total: number; loading: boolean; focus?: string }) {
   const [query, setQuery] = useState('');
   const [top, setTop] = useState(0);
   const box = useRef<HTMLDivElement>(null);
-  const mine = opts.find((o) => o.picked);
+  useEffect(() => {
+    const i = focus ? opts.findIndex((o) => o.n === focus) : -1;
+    if (i > 0 && box.current) box.current.scrollTop = Math.max(0, i * ROW_H - (LIST_H - ROW_H) / 2);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
   const shown = useMemo(() => {
     const q = norm(query);
     if (!q) return opts;
@@ -300,15 +306,12 @@ function AnswerSearch({ opts, total, loading }: { opts: SearchOption[]; total: n
         type="search" value={query} aria-label="Search the answers"
         onChange={(e) => { setQuery(e.target.value); setTop(0); box.current?.scrollTo(0, 0); }}
         placeholder={`Search all ${fmt(total)} answers`}
-        className="w-full rounded-[2px] border border-ink bg-paper px-2 py-1 font-sans text-[16px]/[1.2] outline-none placeholder:text-mute focus:border-press md:text-[13px]"
+        className="h-6 w-full rounded-[2px] border border-ink bg-paper px-1.5 font-sans text-[12px] outline-none placeholder:text-mute focus:border-press"
       />
       <div className="mt-1 flex justify-between font-sans text-[9.5px] tracking-wider text-mute uppercase">
         <span>{loading ? 'Loading every answer…' : query ? `${fmt(shown.length)} of ${fmt(opts.length)}` : `${fmt(opts.length)} answers`}</span>
         <span>Rank · points</span>
       </div>
-      {mine && !query && (
-        <ul className="m-0 list-none border-b border-line p-0 pb-0.5" aria-label="Your answer"><OptionRow o={mine} /></ul>
-      )}
       {shown.length ? (
         <div ref={box} onScroll={(e) => setTop(e.currentTarget.scrollTop)} className="relative overflow-y-auto" style={{ height: Math.min(LIST_H, shown.length * ROW_H) }}>
           <ul className="relative m-0 list-none p-0" style={{ height: shown.length * ROW_H }}>
@@ -318,7 +321,7 @@ function AnswerSearch({ opts, total, loading }: { opts: SearchOption[]; total: n
           </ul>
         </div>
       ) : (
-        <p className="m-0 py-1.5 font-sans text-[11px] text-mute">Nothing like “{query}” in this category.</p>
+        <p className="m-0 py-1.5 font-sans text-[11px] text-mute">Nothing like “{query}” on this list.</p>
       )}
     </div>
   );
@@ -330,8 +333,8 @@ export const hintCostText = (cost: number) => (cost ? `−${cost}` : 'free');
 /** One question as a collapsible card: what was asked and what you said; open it for every possible answer. */
 export function QuestionCard({ entry, n, opts, open, onToggle, search }: {
   entry: RunEntry; n: number; opts: SearchOption[] | undefined; open: boolean; onToggle: (open: boolean) => void;
-  /** A long list (What's Hot): searchable, with `total` answers in all (`loading` while the rest arrive). */
-  search?: { total: number; loading: boolean };
+  /** A long list (What's Hot, Spike): searchable, with `total` answers in all (`loading` while the rest arrive). */
+  search?: { total: number; loading: boolean; focus?: string };
 }) {
   const t = tierFor(entry.pts);
   const head = (
@@ -362,7 +365,8 @@ export function QuestionCard({ entry, n, opts, open, onToggle, search }: {
   return (
     <details open={open} onToggle={(e) => onToggle((e.currentTarget as HTMLDetailsElement).open)} className="group border border-line bg-field/60 open:border-ink">
       <summary className="flex cursor-pointer list-none gap-2 px-2.5 py-2 [&::-webkit-details-marker]:hidden">{head}</summary>
-      {body}
+      {/* drawn only while open: a closed card has no size, so its list couldn't open on its focus row */}
+      {open && body}
     </details>
   );
 }
