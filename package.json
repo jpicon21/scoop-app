@@ -10,7 +10,8 @@
     "check": "tsc -b",
     "build-edition": "node scripts/trigger-build.mjs",
     "db:local": "wrangler d1 migrations apply scoop-db --local",
-    "db:migrate": "wrangler d1 migrations apply scoop-db --remote"
+    "db:migrate": "wrangler d1 migrations apply scoop-db --remote",
+    "nightly": "tsx scripts/nightly.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
@@ -30,6 +31,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vite": "^8.4.1",
     "wrangler": "^4.171.0"
