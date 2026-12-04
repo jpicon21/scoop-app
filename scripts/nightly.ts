@@ -10,7 +10,10 @@
 //   4. build the rest of the edition (Pulse, Spike, the day list) with the Worker's builder, attach the
 //      category sizes and top answers, and upload: each category's match keys, then the edition.
 //
-// Usage: npm run nightly -- [--date 2026-12-03] [--dump file.bz2] [--upload] [--force] [--wait 120]
+//   3b. Claude (one Message Batch) sorts the most-read titles Wikidata couldn't place and adds nicknames
+//      for each category's top answers (scripts/claude-pass.ts); remembered in the same cache.
+//
+// Usage: npm run nightly -- [--date 2026-12-03] [--dump file.bz2] [--upload] [--force] [--wait 120] [--claude | --no-claude]
 // Env: SCOOP_URL + ADMIN_TOKEN (for --upload), CONTACT (a contact for the Wikimedia User-Agent).
 import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -22,6 +25,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { addDays, buildEdition, classify, eligibleTitle, ymd, type Cat } from '../worker/build';
 import { HOT_QUESTIONS, hotKeyBuckets, prepHot } from '../shared/game';
 import type { DeepList, HotItem } from '../shared/types';
+import { CLAUDE_MODEL, catOf, claudePass, type Ent, type PassCache } from './claude-pass';
 
 /** Entries per category: broad categories have far more articles read on a given day than narrow ones. */
 const CAPS: Record<Cat, number> = { actor: 8000, music: 8000, sport: 8000, pol: 8000, film: 8000, tv: 4500, tech: 4500, biz: 4500 };
@@ -109,7 +113,7 @@ const chunks = <T>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length
 
 // ---------------------------------------------------------------- cache
 /** title -> [QID or '' for none, day checked]; QID -> category ('' none, '!' grim), label, aliases, day checked. */
-interface Cache { pages: Record<string, [string, number]>; ents: Record<string, { c: string; l?: string; a?: string[]; d: number }> }
+interface Cache extends PassCache { pages: Record<string, [string, number]>; ents: Record<string, Ent> }
 function loadCache(): Cache {
   if (!existsSync(cacheFile)) return { pages: {}, ents: {} };
   try { return JSON.parse(gunzipSync(readFileSync(cacheFile)).toString()); } catch { return { pages: {}, ents: {} }; }
@@ -207,10 +211,11 @@ async function lookupEntities(ids: string[], cache: Cache) {
       const split = (s?: { value: string }) => (s?.value ? s.value.split(' ').map(qid) : []);
       const { cat, grim } = classify({ aliases: [], p31: split(b.ts), p106: split(b.os) });
       const prev = cache.ents[id];
-      cache.ents[id] = { c: grim ? '!' : cat ?? '', d: today, ...(prev?.c === (cat ?? '') && prev.l ? { l: prev.l, a: prev.a } : {}) };
+      // Keep what Claude added (its category, nicknames) and the label if the category didn't change.
+      cache.ents[id] = { c: grim ? '!' : cat ?? '', d: today, ...(prev?.c === (cat ?? '') && prev.l != null ? { l: prev.l, a: prev.a } : {}), ...(prev?.x ? { x: prev.x, m: prev.m } : prev?.m != null ? { m: prev.m } : {}), ...(prev?.k ? { k: prev.k } : {}) };
       got.add(id);
     }
-    for (const id of batch) if (!got.has(id)) cache.ents[id] = { c: '', d: today };
+    for (const id of batch) if (!got.has(id)) cache.ents[id] = { ...cache.ents[id], c: '', d: today };
     if (++done % 25 === 0) log(`  items ${done * 400}/${todo.length}`);
   });
 }
@@ -242,17 +247,19 @@ function buildLists(views: Map<string, number>, titles: string[], cache: Cache) 
   // Group titles (articles and redirects to them) by item.
   const items = new Map<string, { v: number; titles: string[] }>();
   for (const t of titles) {
-    const q = cache.pages[t]?.[0], e = q && cache.ents[q];
-    if (!e || !e.c || e.c === '!') continue;
+    const q = cache.pages[t]?.[0], e = q && cache.ents[q], c = catOf(e || undefined);
+    if (!e || !c || c === '!') continue;
     const it = items.get(q) ?? { v: 0, titles: [] };
     it.v += views.get(t)!;
     it.titles.push(t);
     items.set(q, it);
   }
   const lists: Partial<Record<Cat, HotItem[]>> = {};
+  /** Each list's items in rank order, for the Claude pass. */
+  const ids: Record<string, { q: string; n: string }[]> = {};
   const byCat = new Map<Cat, [string, { v: number; titles: string[] }][]>();
   for (const [q, it] of items) {
-    const c = cache.ents[q].c as Cat;
+    const c = catOf(cache.ents[q]) as Cat;
     (byCat.get(c) ?? byCat.set(c, []).get(c)!).push([q, it]);
   }
   for (const [c, arr] of byCat) {
@@ -265,11 +272,12 @@ function buildLists(views: Map<string, number>, titles: string[], cache: Cache) 
       const raw = e.l || main.replace(/_/g, ' ');
       const n = raw.charAt(0).toUpperCase() + raw.slice(1);
       const plain = (t: string) => t.replace(/_/g, ' ').replace(/\s*\(.*?\)\s*/g, '').trim();
-      const a = [...new Set([plain(main), ...(e.a ?? []), ...it.titles.filter((t) => t !== main).slice(0, 8).map(plain)])].filter((x) => x && x !== n);
+      const a = [...new Set([plain(main), ...(e.a ?? []), ...(e.k ?? []), ...it.titles.filter((t) => t !== main).slice(0, 8).map(plain)])].filter((x) => x && x !== n);
+      (ids[c] ??= []).push({ q, n });
       return a.length ? { n, v: it.v, a } : { n, v: it.v };
     });
   }
-  return lists;
+  return { lists, ids };
 }
 
 // ---------------------------------------------------------------- 4. publish
@@ -299,12 +307,29 @@ async function main() {
     await lookupPages(titles, cache);
     const qids = [...new Set(titles.map((t) => cache.pages[t][0]).filter(Boolean))];
     await lookupEntities(qids, cache);
-    await lookupLabels(qids.filter((q) => cache.ents[q].c && cache.ents[q].c !== '!'), cache);
+    await lookupLabels(qids.filter((q) => catOf(cache.ents[q]) && catOf(cache.ents[q]) !== '!'), cache);
   } finally {
     saveCache(cache); // keep what we learned even if a lookup failed
   }
 
-  const lists = buildLists(views, titles, cache);
+  let { lists, ids } = buildLists(views, titles, cache);
+
+  // Claude: on in GitHub Actions when identity federation is set up (or with an API key), or with --claude.
+  const useClaude = !flag('no-claude') && (flag('claude') || !!process.env.ANTHROPIC_FEDERATION_RULE_ID || !!process.env.ANTHROPIC_API_KEY);
+  if (useClaude) {
+    // Items Wikidata left without a category, most-read first, under their most-read title.
+    const seen = new Set<string>(), unplaced: { q: string; title: string }[] = [];
+    for (const t of titles) {
+      const q = cache.pages[t]?.[0];
+      if (q && !seen.has(q) && cache.ents[q] && catOf(cache.ents[q]) === '') { seen.add(q); unplaced.push({ q, title: t }); }
+    }
+    const changed = await claudePass(cache, { unplaced, tops: ids }, { today, waitMinutes: Number(arg('claude-wait') ?? 45), log });
+    if (changed) {
+      await lookupLabels(Object.keys(cache.ents).filter((q) => catOf(cache.ents[q]) && catOf(cache.ents[q]) !== '!' && cache.ents[q].l == null), cache).catch((e) => log('labels failed:', String(e)));
+      ({ lists, ids } = buildLists(views, titles, cache));
+    }
+    saveCache(cache);
+  } else log('Claude pass off (no credentials; use --claude to run it with an `ant auth login` profile)');
   const deep: Record<string, DeepList> = {};
   const buckets: Record<string, string> = {};
   for (const [c, items] of Object.entries(lists)) {
@@ -322,7 +347,7 @@ async function main() {
   // Report: sizes and the top of each list, to eyeball before (or after) it goes out.
   const report = [`## Edition ${date}`, '', '| Category | Entries | Top 5 | Last |', '|---|---|---|---|',
     ...Object.entries(lists).map(([c, l]) => `| ${c} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} views |`),
-    '', `Pulse ${edition.pulse.length} · Spike ${edition.spike.length} · day list ${Object.values(edition.hot).flat().length}`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
+    '', `Claude: ${useClaude ? CLAUDE_MODEL : 'off'}${cache.pending ? ` (batch ${cache.pending.id} pending)` : ''}`, `Pulse ${edition.pulse.length} · Spike ${edition.spike.length} · day list ${Object.values(edition.hot).flat().length}`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
   console.log('\n' + report + '\n');
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, report + '\n', { flag: 'a' });
 

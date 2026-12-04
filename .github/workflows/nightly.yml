@@ -4,6 +4,9 @@
 #
 # Repository secrets: SCOOP_URL (https://scoop.<you>.workers.dev), ADMIN_TOKEN (same as the Worker's),
 # CONTACT (a contact for the Wikimedia User-Agent, e.g. an email or the repo URL).
+# Repository variables (Claude through identity federation, no API key): ANTHROPIC_FEDERATION_RULE_ID,
+# ANTHROPIC_ORGANIZATION_ID, ANTHROPIC_WORKSPACE_ID, ANTHROPIC_SERVICE_ACCOUNT_ID. Without them the
+# Claude pass is skipped. CLAUDE_MODEL (optional variable) picks the model.
 name: Nightly edition
 
 on:
@@ -18,8 +21,17 @@ on:
         description: Replace the edition if it's already published.
         type: boolean
         default: false
+      claude_check:
+        description: Only run a quick check of the Claude pass on a few items (no edition).
+        type: boolean
+        default: false
 
 concurrency: nightly
+
+# id-token: GitHub's sign-in token, exchanged for a short-lived Claude API token.
+permissions:
+  id-token: write
+  contents: read
 
 jobs:
   build:
@@ -41,15 +53,34 @@ jobs:
           key: entities-${{ github.run_id }}
           restore-keys: entities-
 
+      - name: Check the Claude pass
+        if: ${{ inputs.claude_check }}
+        run: npx tsx scripts/claude-check.ts
+        env:
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/anthropic-jwt
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+
       - name: Build and publish
+        if: ${{ !inputs.claude_check }}
         run: npm run nightly -- --upload --wait 120 ${{ inputs.date && format('--date {0}', inputs.date) || '' }} ${{ inputs.force && '--force' || '' }}
         env:
           SCOOP_URL: ${{ secrets.SCOOP_URL }}
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           CONTACT: ${{ secrets.CONTACT }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          # The script writes a fresh GitHub token here every few minutes while Claude runs.
+          ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/anthropic-jwt
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
 
       - uses: actions/cache/save@v4
-        if: always()
+        if: ${{ always() && !inputs.claude_check }}
         with:
           path: .cache/entities.json.gz
           key: entities-${{ github.run_id }}
