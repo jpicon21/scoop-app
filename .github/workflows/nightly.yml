@@ -36,7 +36,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    # The first run (empty cache) looks up ~250k titles and items: about 2 hours at Wikimedia's limits.
+    # Later runs take minutes. Progress is cached as it goes, so a run that's cut off isn't wasted.
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
