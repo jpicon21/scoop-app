@@ -16,10 +16,12 @@ describe('rateLimited', () => {
     await rateLimited(req('GET'), e, '/api/hot/check');
     await rateLimited(req('POST'), e, '/api/players');
     await rateLimited(req('PATCH'), e, '/api/me');
+    await rateLimited(req('POST'), e, '/api/auth/pin');
     await rateLimited(req('POST'), e, '/api/runs');
+    await rateLimited(req('PUT'), e, '/api/me/pin');
     expect(e.READ_LIMIT.keys).toEqual(['1.2.3.4']);
-    expect(e.SIGNUP_LIMIT.keys).toEqual(['1.2.3.4', '1.2.3.4']);
-    expect(e.WRITE_LIMIT.keys).toEqual(['1.2.3.4']);
+    expect(e.SIGNUP_LIMIT.keys).toEqual(['1.2.3.4', '1.2.3.4', '1.2.3.4']);
+    expect(e.WRITE_LIMIT.keys).toEqual(['1.2.3.4', '1.2.3.4']);
   });
 
   it("doesn't limit the nightly job's admin routes or the site's files", async () => {

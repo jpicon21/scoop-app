@@ -24,6 +24,9 @@ jobs:
         run: npm run check
       - name: Unit tests
         run: npm test
+      # Stand-ins for the Worker's secrets, which only Cloudflare has (the browser tests sign in with a PIN).
+      - name: Local secrets
+        run: echo "PIN_PEPPER=$(openssl rand -hex 32)" > .dev.vars
       # Builds the app, serves it with the Worker and a fresh local database holding the sample edition, and plays it in Chrome.
       - name: Browser tests
         run: npm run test:e2e

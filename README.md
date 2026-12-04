@@ -24,25 +24,28 @@ One Cloudflare Worker (`scoop`) serves both the API and the web app. Vite builds
 | `worker/build.ts` | Builds an edition from Wikimedia pageviews and Wikidata (the top-1000 list; the Worker's fallback). |
 | `scripts/nightly.ts` | The nightly job (GitHub Actions): What's Hot lists from the full day of Wikipedia views, up to 8,000 answers per category. See "Nightly edition" below. |
 | `scripts/claude-pass.ts` | The nightly job's Claude pass: sorts titles Wikidata couldn't place and adds nicknames for top answers. `scripts/claude-check.ts` is a quick check of it. |
+| `worker/players.ts`, `worker/pin.ts`, `worker/google.ts` | Players and sign-in: sign-up, sessions, renames, Google sign-in and PINs (see "Signing in on other devices"). |
 | `worker/hot.ts` | Judges What's Hot guesses on deep editions (the lists stay on the server) and takes the nightly job's uploads. |
 | `shared/game.ts`, `shared/types.ts` | Scoring and replay (run by the app while you play and by the Worker to score a filed run), and the edition and API types. |
 | `worker/http.ts`, `worker/memo.ts` | Shared Worker helpers: JSON responses, the admin check, per-IP rate limits; and the in-memory cache for popular database reads. |
-| `tests/`, `e2e/` | Unit tests (Vitest: scoring, replay, matching, the edition builder; `tests/worker/`: the cache and the rate limits) and browser tests (Playwright: a new player files a section and makes the leaderboard on a fresh database; the practice paper when the edition can't load). |
+| `tests/`, `e2e/` | Unit tests (Vitest: scoring, replay, matching, the edition builder; `tests/worker/`: the cache, the rate limits and PINs) and browser tests (Playwright: a new player files a section and makes the leaderboard on a fresh database; the practice paper when the edition can't load; a byline signed into with its PIN from a browser with nothing saved). |
 | `.github/workflows/` | `checks.yml` on every pull request, `deploy.yml` on every push to main, `nightly.yml` for the daily edition. |
-| D1 `scoop-db` | `editions` (one JSON per day), `hot_keys` (each What's Hot category's match keys, bucketed by first two letters; pruned after a few days), `players` (unique usernames), `runs` (scored runs). Schema lives in `migrations/`. |
+| D1 `scoop-db` | `editions` (one JSON per day), `hot_keys` (each What's Hot category's match keys, bucketed by first two letters; pruned after a few days), `players` (unique usernames, optional Google link and PIN), `sessions` (one per signed-in device), `runs` (scored runs). Schema lives in `migrations/`. |
 | Schedule | GitHub Actions builds and publishes yesterday's edition around 03:30-04:30 UTC. The Worker's cron (06:15 and 09:15 UTC) builds the smaller top-1000 edition only if the day is still missing. |
 
 API:
 
 - `GET /api/edition`: latest edition. `GET /api/edition/2026-12-02` for a specific day.
-- `POST /api/players` `{username}`: sign up. Returns `{id, username, token}`; the app keeps the token in localStorage and sends it as `Authorization: Bearer <token>`. Only the token's SHA-256 is stored.
+- `POST /api/players` `{username, pin?}`: sign up, optionally with a sign-in PIN. Returns `{id, username, email, pin, token}`; the app keeps the token in localStorage and sends it as `Authorization: Bearer <token>`. Only the token's SHA-256 is stored.
 - `GET /api/players/available?u=name`: is a username free (unique ignoring case).
 - `GET /api/me`, `PATCH /api/me` `{username}`: who am I, change username.
 - `POST /api/auth/google` `{credential}`: optional Google sign-in (a Google ID token from the Sign in with Google button). Links the current guest to Google, or signs in to the player already linked to that Google account (merging this browser's guest runs into it), or answers `needs-username` for a brand-new Google account (then `POST /api/players` with `{username, credential}`).
+- `POST /api/auth/pin` `{username, pin}`: sign in on this device with a byline and its PIN. Returns `{player, token, merged}`; a plain guest on this device is merged in, as with Google. Wrong PINs lock it (see "Signing in on other devices").
+- `PUT /api/me/pin` `{pin}`, `DELETE /api/me/pin` (auth): set, change or remove my PIN.
 - `POST /api/auth/logout`: ends this device's session.
 - `GET /api/runs?date=YYYY-MM-DD` (auth): my runs for a day with raw answers, so a new device can restore them.
 - `GET /api/history` (auth): every day I've played, plus my daily streak (consecutive editions with at least one run).
-- `GET /api/config`: public settings for the app: `{googleClientId, ads, contact}` (`ads` is null until AdSense is set up).
+- `GET /api/config`: public settings for the app: `{googleClientId, pins, ads, contact}` (`pins` is false until `PIN_PEPPER` is set; `ads` is null until AdSense is set up).
 - `POST /api/runs` `{date, mode, answers}` (auth): files a run, one raw answer per question (`""` for a What's Hot timeout). The Worker replays the raw answers against the stored edition with `shared/game.ts` (the same code the app plays with) to get the longest streak, right count and points, so clients can't claim scores. First run per player per section per day counts. Only the two newest editions accept runs. The app keeps each run in a local outbox (`scoop:outbox`) until the Worker has it, and sends any still there on the next visit; a run the Worker turns away (400/401/404) leaves the outbox, while a network failure, 429 or 5xx stays for next time.
 - `GET /api/leaderboard?board=edition|hot|pulse|spike&sort=points|streak[&date=YYYY-MM-DD]`: one day's board (default: the newest edition), top 100 plus your own row (when authed). Each row carries the player's three section scores and ranks.
 - `GET /api/stats/2026-12-02`: today's score distributions (20-point bins) per section and for the whole edition, for the overview curve.
@@ -51,7 +54,7 @@ API:
 - `PUT /api/admin/hot/:date/:cat`, `PUT /api/admin/edition/:date`, `GET /api/admin/edition/:date/exists` (admin): the nightly job's uploads.
 - `GET /ads.txt`: generated from `ADSENSE_CLIENT` (404 while it's empty).
 
-Every `/api/` route except admin is rate limited per IP (`ratelimits` in `wrangler.jsonc`, checked in `worker/http.ts`): sign-ups, renames and Google sign-in 30 a minute, other writes 60, reads 600. Over the limit is a 429 with `Retry-After: 60`. The limits are approximate (counted per Cloudflare location) and well above what one player does.
+Every `/api/` route except admin is rate limited per IP (`ratelimits` in `wrangler.jsonc`, checked in `worker/http.ts`): sign-ups, renames and sign-ins (Google, PIN) 30 a minute, other writes 60, reads 600. Over the limit is a 429 with `Retry-After: 60`. The limits are approximate (counted per Cloudflare location) and well above what one player does.
 
 The Worker keeps the reads every player shares in memory for a short while (`worker/memo.ts`, per Worker instance): an edition 1 minute (newest) or 5 minutes (a given day), What's Hot answer buckets 10 minutes, the open editions and the newest date 1 minute, a leaderboard's top 100 and a day's stats 15 seconds. Your own leaderboard row is always read fresh. Concurrent misses share one D1 read, and an upload clears that edition's entries.
 
@@ -107,7 +110,8 @@ npx wrangler login
 npm run deploy
 # 3. Create the tables (safe to re-run; only applies new files in migrations/)
 npm run db:migrate
-# 4. (Optional) Google sign-in: see "Google sign-in" below
+# 4. Signing in on other devices: the PIN key, and (optional) Google. See "Signing in on other devices" below.
+openssl rand -hex 32 | npx wrangler secret put PIN_PEPPER
 # 5. Set the admin token, then build the first edition
 npx wrangler secret put ADMIN_TOKEN
 SCOOP_URL=https://scoop.<your-subdomain>.workers.dev ADMIN_TOKEN=<token> npm run build-edition
@@ -129,12 +133,16 @@ It never replaces an edition that's already published unless run with `--force`.
 Repository secrets: `SCOOP_URL`, `ADMIN_TOKEN` (same as the Worker's), `CONTACT` (an email or URL for the Wikimedia User-Agent).
 Repository variables (Claude through identity federation, no API key): `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`; optional `CLAUDE_MODEL` (default `claude-opus-5-5`). Without them the Claude pass is skipped. The federation rule must accept the workflow's GitHub token (subject `repo:<owner>@<owner-id>/<repo>@<repo-id>:*`, ref `refs/heads/main`) for scheduled and manual runs.
 
-## Google sign-in (optional)
+## Signing in on other devices
 
-Players can always play as a guest. Google sign-in lets them keep their runs and daily streak across devices.
+A player is a username plus a session token saved in the browser, so on its own an account lives in one browser on one site address: a new device, another browser, cleared data or a new domain starts from nothing, and the old byline is taken. Two ways to take it along, both optional for players:
 
-1. In Google Cloud Console > APIs & Services > Credentials, create an **OAuth client ID** of type **Web application**.
-2. Under **Authorized JavaScript origins** add your site (e.g. `https://scoop.<your-subdomain>.workers.dev`) and `http://localhost:5173` for dev. No redirect URIs are needed (the button uses a popup).
+**PIN.** A player can set a 6-digit PIN when picking a byline or later in Account, then sign in anywhere with byline + PIN (the first-visit dialog's "Sign in with your byline and PIN", or Account as a guest). PINs like 111111 or 123456 are refused. Only HMAC-SHA256 of the PIN is stored, keyed with the `PIN_PEPPER` Worker secret and salted with the player id (`worker/pin.ts`). Each wrong try is counted, and every 5th in a row locks the PIN for 15 minutes, doubling each time up to a day; a right PIN clears the count. The try is counted in the same statement that checks the lock, so guesses sent all at once can't get past it. Set the secret once (`openssl rand -hex 32 | npx wrangler secret put PIN_PEPPER`) and **never change it**: every PIN stops working if it does. Without it, PINs don't show. Locally, put any `PIN_PEPPER` in `.dev.vars`; the browser tests in CI get a random one.
+
+**Google.** Lets players keep their runs and daily streak across devices with one tap.
+
+1. In Google Cloud Console, create a project, then Google Auth Platform > Branding: app name, support email. Audience: External, and **Publish app** (while it's in Testing only listed test users can sign in; the basic scopes need no review).
+2. Clients > Create client > **Web application**. Under **Authorized JavaScript origins** add your site (e.g. `https://scoop.<your-subdomain>.workers.dev`, plus the custom domain once you have one) and `http://localhost:5173` for dev. No redirect URIs are needed (the button uses a popup).
 3. Put the client ID in `wrangler.jsonc` as `GOOGLE_CLIENT_ID` (it's public, not a secret) and deploy. With it empty, the Google button simply doesn't show.
 
 The Worker verifies each Google ID token itself (RS256 signature against Google's published keys, plus issuer, audience and expiry) in `worker/google.ts`. `GOOGLE_JWKS_URL` exists only so local tests can sign tokens with their own key; never set it in production.

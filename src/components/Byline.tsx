@@ -1,10 +1,11 @@
-// Your byline (username) and Google sign-in, on the Account page.
+// Your byline (username) and how to sign in to it elsewhere (Google, PIN), on the Account page.
 import { useState, type FormEvent } from 'react';
 import { useRename } from '../lib/api';
 import { usePlayer } from '../lib/player';
 import { Button, Dek } from './ui';
 import { UsernameField, useUsernameCheck } from './UsernameField';
 import { GoogleAccount } from './GoogleAccount';
+import { PinAccount } from './PinAccount';
 
 export function Byline() {
   const player = usePlayer();
@@ -46,6 +47,7 @@ function SettingsForm() {
         <div className="mt-5 grid max-w-md gap-2 border-t border-line pt-3">
           <h3 className="m-0 font-serif text-lg font-bold">Sign in</h3>
           <GoogleAccount />
+          <PinAccount />
         </div>
       )}
     </section>
