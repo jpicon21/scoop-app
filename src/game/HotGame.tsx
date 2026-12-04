@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { HotMatch } from '../../shared/types';
-import { HOT_NOUNS, HOT_QUESTIONS, HOT_SECONDS, TIMEOUT, capFor, hotStart, hotValue, partOf, suggests } from '../../shared/game';
-import { checkHot } from '../lib/hotCheck';
+import { HOT_NOUNS, HOT_QUESTIONS, HOT_SECONDS, TIMEOUT, capFor, hotStart, hotValue, partOf, suggests, typoOf } from '../../shared/game';
+import { checkHot, useHotList } from '../lib/hotCheck';
 import { AnswerBox, Countdown, DockHint } from './Dock';
 import { Paper, type Story } from './Paper';
 import type { RunProps } from './types';
@@ -29,6 +29,8 @@ export function HotGame({ edition, answered, points, landed, answer, next }: Run
 
   const cat = order[round % order.length];
   const list = hot[cat], size = sizes[cat];
+  /** The whole category, for "Did you mean" (deep editions fetch it as the question comes up; the top answers until then). */
+  const { list: all } = useHotList(edition, cat);
   const top3 = list.slice(0, 3).map((x) => x.n).join(', ');
 
   const valueRef = useRef('');
@@ -90,14 +92,15 @@ export function HotGame({ edition, answered, points, landed, answer, next }: Run
     const it = m?.exact ? m : null;
     if (it && usedAlready(it.n)) { setHint(`Already used ${it.n}. Try another.`); setValue(''); return; }
     if (it) return score(v, it);
-    // At least 80% right, or part of a longer name in the category (among the answers the app has: all of them on
-    // older editions, the top ones on deep editions): the name is filled in for them to file. Any other typo: a nudge.
-    const sug = m && suggests(v, m.k) ? m.n : partOf(list, v)?.it.n;
+    // At least 80% right, or part of a longer name in the category: the name is filled in for them to file. The server
+    // only sees typos after the first two letters; the whole list catches the rest. Any other typo: a nudge.
+    const typo = m && suggests(v, m.k) ? null : typoOf(all, v);
+    const sug = m && suggests(v, m.k) ? m.n : typo && suggests(v, typo.k) ? typo.it.n : partOf(all, v)?.it.n;
     if (sug) {
       if (usedAlready(sug)) { setHint(`Already used ${sug}. Try another.`); setValue(''); return; }
       setValue(sug); setHint(`Did you mean "${sug}"?`); return;
     }
-    if (m) { setHint(`"${v}" looks misspelled. Fix it and try again.`); return; }
+    if (m || typo) { setHint(`"${v}" looks misspelled. Fix it and try again.`); return; }
     setHint(`"${v}" isn't on the list. Keep guessing.`);
     setValue('');
   };

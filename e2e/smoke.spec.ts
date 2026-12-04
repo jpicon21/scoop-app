@@ -1,5 +1,6 @@
 // The game against a fresh database with the built-in sample published as the edition (e2e/server.sh).
-//  - A visitor opens a section's example, plays without a byline (asked once whether to make one first), reads the review, answers a
+//  - A visitor opens a section's example, plays without a byline (asked once whether to make one first), reads the review
+//    (searching a question's every answer), answers a
 //    Pulse question (stamped straight away, the streak in the coffee), names two Spike stories after a hint each (free at
 //    0 points, 2 points off after that; one named from part of it with "Did you mean"),
 //    then creates a byline in Account: the runs they played are filed to it and they're on the leaderboard.
@@ -92,6 +93,13 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByText('Perfect section')).toBeVisible();
   await page.getByRole('tab', { name: 'questions' }).click();
   await expect(page.getByText(top.n).first()).toBeVisible();
+  // Every answer in the category, searchable: find where one ranks.
+  await page.locator('details summary').first().click();
+  const search = page.locator('details[open]').getByLabel('Search the answers');
+  await expect(search).toHaveAttribute('placeholder', `Search all ${hot[cat].length} answers`);
+  await search.fill(long.n.slice(1, -1));
+  await expect(page.locator('details[open] li').filter({ hasText: long.n }).filter({ hasText: `#${hot[cat].indexOf(long) + 1}` })).toBeVisible();
+  await page.locator('details summary').first().click();
   expect(posts).toEqual([]);
 
   // Asked only once: the next section starts straight away.

@@ -212,9 +212,6 @@ export function hotStart(edition: Edition) {
   return { hot, order, sizes };
 }
 
-/** Review lists stop at this rank on the day's list. */
-export const REVIEW_MAX_RANK = 500;
-
 /**
  * For review: the most-read answers in the category (plus yours), with their rank in the category and value.
  * `limit` caps the count; `maxRank` stops at a rank on the day's list; `size` is the category's full length;
@@ -281,17 +278,42 @@ export const PART_TYPO_MIN = 8;
 export function partOf<T extends { keys: string[] }>(list: T[], input: string): { it: T; k: string } | null {
   const q = norm(input);
   if (q.length < PART_MIN) return null;
-  const most = q.length >= PART_TYPO_MIN ? Math.floor(q.length * (1 - SUGGEST_AT) + 1e-9) : 0;
-  let best: { it: T; k: string; d: number; cover: number } | null = null;
-  for (const it of list)
-    for (const k of it.keys) {
-      if (k.length <= q.length) continue; // the same length or shorter is a typo, not a part (typoOf)
-      const d = k.includes(q) ? 0 : most ? editsWithin(q, k) : 1;
-      if (d > most) continue;
-      const cover = q.length / k.length;
-      if (!best || d < best.d || (d === best.d && cover > best.cover)) best = { it, k, d, cover };
+  /** The key with the fewest typos (up to `most`), then the most covered, then the first. */
+  const pick = (most: number, edits: (k: string) => number) => {
+    let best: { it: T; k: string; d: number; cover: number } | null = null;
+    for (const it of list)
+      for (const k of it.keys) {
+        if (k.length <= q.length) continue; // the same length or shorter is a typo, not a part (typoOf)
+        const d = edits(k);
+        if (d > most) continue;
+        const cover = q.length / k.length;
+        if (!best || d < best.d || (d === best.d && cover > best.cover)) best = { it, k, d, cover };
+      }
+    return best && { it: best.it, k: best.k };
+  };
+  // A plain "includes" first: quick over a whole category, and no typo can beat it.
+  const exact = pick(0, (k) => (k.includes(q) ? 0 : 1));
+  if (exact || q.length < PART_TYPO_MIN) return exact;
+  const most = Math.floor(q.length * (1 - SUGGEST_AT) + 1e-9);
+  // Each typo spoils at most 2 of the guess's letter pairs, so a key missing more than that can't be a match:
+  // skip the costly edit count for it.
+  const pairs = Array.from({ length: q.length - 1 }, (_, i) => q.slice(i, i + 2));
+  return pick(most, (k) => (pairs.filter((p) => k.includes(p)).length < pairs.length - 2 * most ? most + 1 : editsWithin(q, k)));
+}
+
+/**
+ * A deep edition's whole category from its key buckets (as /api/hot/list sends them), best rank first: one entry per
+ * rank with all its keys. For the app's own searching ("Did you mean", the review); the server still judges guesses.
+ */
+export function listFromBuckets(buckets: HotKey[][]): HotEntry[] {
+  const by = new Map<number, HotEntry>();
+  for (const b of buckets)
+    for (const [k, rank, n, v] of b) {
+      const e = by.get(rank);
+      if (e) e.keys.push(k);
+      else by.set(rank, { n, v, rank, keys: [k] });
     }
-  return best && { it: best.it, k: best.k };
+  return [...by.values()].sort((x, y) => x.rank - y.rank);
 }
 
 /**

@@ -1,30 +1,39 @@
 // A filed section, above the fold: your score in red, then either your rank among today's players over the
 // points chart, or the questions (cards with every answer that would have counted); at the foot, the
 // section's levels (desk titles and their point ranges) and the scoring legend.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { usePlayer } from '../lib/player';
 import type { Edition, Mode, RunEntry, RunLog } from '../../shared/types';
-import { HINT_COST, HOT_QUESTIONS, REVIEW_MAX_RANK, capFor, hotOptions, hotStart } from '../../shared/game';
+import { HINT_COST, HOT_QUESTIONS, capFor, hotStart, hotValue } from '../../shared/game';
+import { useHotList } from '../lib/hotCheck';
 import { plural } from '../../shared/format';
 import { statsQuery } from '../lib/api';
 import { ShareButton } from '../components/ShareCard';
-import { LevelKey, QuestionCard, RankChart, ScoringKey, TrendChart, hintCostText } from '../components/Overview';
+import { LevelKey, QuestionCard, RankChart, ScoringKey, TrendChart, hintCostText, type SearchOption } from '../components/Overview';
 import { sectionShareText } from '../lib/share';
 
 /**
- * Every answer a question could have had. What's Hot: the category's top answers (older editions: every
- * story in it ranked 1–500 on the day's list), plus yours, wherever it ranked.
+ * A What's Hot question's card: every answer in the category (thousands on deep editions, fetched when the card is
+ * first opened; the top ones until then), searchable, with each one's rank and points and yours pinned on top.
  */
-function allAnswers(edition: Edition, mode: Mode, e: RunEntry): RunEntry['opts'] {
-  if (mode !== 'hot') return e.opts;
-  const cat = Object.keys(HOT_QUESTIONS).find((k) => HOT_QUESTIONS[k] === e.q);
-  if (!cat) return e.opts;
-  const { hot, sizes } = hotStart(edition);
-  const opts = hotOptions(edition, hot[cat], { picked: e.ok ? e.a : undefined, limit: Infinity, maxRank: edition.deep ? Infinity : REVIEW_MAX_RANK, size: sizes[cat] });
-  const mine = e.ok ? e.opts?.find((o) => o.picked) : undefined;
-  return mine && !opts.some((o) => o.picked) ? [...opts, mine] : opts;
+function HotCard({ edition, entry: e, n, open, onToggle }: { edition: Edition; entry: RunEntry; n: number; open: boolean; onToggle: (open: boolean) => void }) {
+  const cat = Object.keys(HOT_QUESTIONS).find((k) => HOT_QUESTIONS[k] === e.q) ?? '';
+  const [seen, setSeen] = useState(open);
+  const { list, loading } = useHotList(edition, cat, seen);
+  const size = useMemo(() => hotStart(edition).sizes[cat] ?? list.length, [edition, cat, list.length]);
+  const picked = e.ok ? e.a : undefined;
+  const opts = useMemo<SearchOption[] | undefined>(() => {
+    if (!cat) return e.opts;
+    const all: SearchOption[] = list.map((it) => ({ n: it.n, note: `#${it.rank}`, pts: hotValue(it.rank, size), right: true, picked: it.n === picked, keys: it.keys }));
+    const mine = picked && !all.some((o) => o.picked) ? e.opts?.find((o) => o.picked) : undefined;
+    return mine ? [...all, mine] : all;
+  }, [cat, list, size, picked, e.opts]);
+  return (
+    <QuestionCard entry={e} n={n} opts={opts} open={open} search={cat ? { total: size, loading } : undefined}
+      onToggle={(on) => { if (on) setSeen(true); onToggle(on); }} />
+  );
 }
 
 export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; log: RunLog | null }) {
@@ -75,9 +84,9 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
         ) : (
           <div className="absolute inset-0 overflow-y-auto">
             <div className="grid grid-cols-1 items-start gap-2">
-              {entries.map((e, i) => (
-                <QuestionCard key={i} entry={e} n={i + 1} opts={allAnswers(edition, mode, e)} open={open.has(i)} onToggle={(on) => toggle(i, on)} />
-              ))}
+              {entries.map((e, i) => mode === 'hot'
+                ? <HotCard key={i} edition={edition} entry={e} n={i + 1} open={open.has(i)} onToggle={(on) => toggle(i, on)} />
+                : <QuestionCard key={i} entry={e} n={i + 1} opts={e.opts} open={open.has(i)} onToggle={(on) => toggle(i, on)} />)}
             </div>
           </div>
         )}

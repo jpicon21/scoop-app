@@ -23,6 +23,23 @@ export async function findHot(env: Env, date: string, cat: string, input: string
   return bucket ? matchKeys(bucket, q) : null;
 }
 
+/**
+ * GET /api/hot/list?date=&cat= : a category's whole list on a day, for the app to search: "Did you mean" for part of
+ * a name or a typo in its first letters (which the bucketed check can't see), and every answer in the review. The
+ * key buckets as stored, joined without parsing them (light on CPU): [[[key, rank, name, views], ...], ...].
+ */
+export async function hotList(url: URL, env: Env) {
+  const date = url.searchParams.get('date') ?? '', cat = url.searchParams.get('cat') ?? '';
+  if (!DATE.test(date) || !CAT.test(cat)) return error(400, 'bad list');
+  // Cleared with the category's buckets when the nightly job re-uploads them (the `hot:date:cat:` prefix).
+  const body = await memo(`hot:${date}:${cat}:list`, 10 * 60e3, async () => {
+    const { results } = await env.DB.prepare('SELECT data FROM hot_keys WHERE date = ? AND cat = ?').bind(date, cat).all<{ data: string }>();
+    return results.length ? `[${results.map((r) => r.data).join(',')}]` : null;
+  });
+  if (!body) return error(404, 'no list');
+  return new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+}
+
 /** GET /api/hot/check?date=&cat=&q= : how a guess would be judged. */
 export async function checkHot(url: URL, env: Env) {
   const date = url.searchParams.get('date') ?? '', cat = url.searchParams.get('cat') ?? '', q = url.searchParams.get('q') ?? '';

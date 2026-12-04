@@ -4,7 +4,7 @@ import { memo } from './memo';
 import { available, config, getMe, googleAuth, logout, register, rename, setPin, signInWithPin } from './players';
 import { history, myRuns, submitRun } from './runs';
 import { leaderboard, stats } from './leaderboard';
-import { checkHot, editionExists, putEdition, putHot } from './hot';
+import { checkHot, editionExists, hotList, putEdition, putHot } from './hot';
 
 const userAgent = (env: Env) => `ScoopGame/0.1 (https://github.com/; ${env.CONTACT})`;
 
@@ -68,6 +68,7 @@ export default {
 
     if (p.startsWith('/api/stats/')) return stats(p.split('/')[3], env);
     if (p === '/api/hot/check') return checkHot(url, env);
+    if (p === '/api/hot/list') return hotList(url, env);
 
     // The nightly job's uploads: /api/admin/hot/:date/:cat, then /api/admin/edition/:date.
     const seg = p.split('/');
