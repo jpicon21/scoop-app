@@ -293,7 +293,7 @@ export function pulseStart(edition: Edition) {
 }
 export const pulseCorrect = (a: PulseItem, b: PulseItem, up: boolean) => b.v === a.v || (up ? b.v > a.v : b.v < a.v);
 
-/* ---------------------------------------------------------------- Spike Detective */
+/* ---------------------------------------------------------------- Spike Watch */
 export const SPIKE_SECONDS = 30;
 export type Spike = SpikeItem & { pk: number };
 export const hasSpikes = (spike: SpikeItem[] | undefined) => !!spike && spike.length >= 1;

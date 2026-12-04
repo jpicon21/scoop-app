@@ -21,7 +21,7 @@ export function EditionOverview({ edition, results, logs }: { edition: Edition; 
 
   // Nothing played yet today: a welcome in place of the tally.
   if (!filed) return (
-    <div className="py-2">
+    <div className="-mx-2 py-2">
       <p className="m-0 font-serif text-[17px] leading-tight font-bold">Welcome to The Daily Scoop.</p>
       <p className="m-0 mt-0.5 font-serif text-[14px] leading-snug text-ink/80">
         Choose a game and go for the highest score. There are three to choose from below, and a new edition every day.
@@ -31,10 +31,10 @@ export function EditionOverview({ edition, results, logs }: { edition: Edition; 
 
   const played = MODE_IDS.filter((m) => results[m] != null).map((mode) => ({ mode, log: logs[mode] }));
   return (
-    // a little taller than a line, and nearer the left edge than the page's gutter, to make room for Share
-    <div className="-ml-1.5 flex min-h-[46px] items-center gap-3 py-1.5">
+    // the title, then the stats under it; nearer the left edge than the page's gutter (like the sections), Share at the right
+    <div className="-ml-2 flex min-h-[46px] items-center gap-3 py-1.5">
       <div className="min-w-0 flex-1 font-sans text-[12.5px] leading-snug">
-        <b className="font-serif text-[15px]">Today's edition:</b>{' '}
+        <b className="block font-serif text-[15px]">Today's edition</b>
         <b className="text-press">{points} pts</b> · <span className="text-[9.5px] align-[1px]">✅</span> {right}/{cap}{bonus ? ` · 🗞️ +${PERFECT_BONUS}` : ''}{rank !== '—' ? <> · {rank}</> : null} · {filed}/3 played
       </div>
       <ShareButton word text={editionShareText(played, points, bonus)} label="Share today's edition" />

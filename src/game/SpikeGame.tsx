@@ -7,7 +7,7 @@ import { Paper, type Story } from './Paper';
 import type { RunProps } from './types';
 
 /**
- * Spike Detective plays like What's Hot: name the story behind the spike. The exact story is worth 50;
+ * Spike Watch plays like What's Hot: name the story behind the spike. The exact story is worth 50;
  * otherwise the closer your answer ranks to it on the day's list, the more it's worth. Keep guessing
  * until the clock runs out: a guess that wouldn't score is wiped, a misspelled one gets a nudge, and
  * when time's up whatever is in the box is the answer. Under the chart, other stories big that day give

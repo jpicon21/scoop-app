@@ -122,7 +122,7 @@ export function TrendChart({ segments, avg, className = 'h-[200px] md:h-[240px]'
           {tiers.map((t) => (
             <g key={t.name}>
               <line x1={pad.l} x2={pad.l + iw} y1={y(t.min)} y2={y(t.min)} stroke="#cdc6b6" strokeDasharray="1 3" />
-              <text x={pad.l + iw + 6} y={y(t.min) + 4} fontSize="11">{t.icon}</text>
+              <text x={pad.l + iw + 6} y={y(t.min) + 4} fontSize="10">{t.icon}</text>
             </g>
           ))}
           <line x1={pad.l} x2={pad.l + iw} y1={base} y2={base} stroke="currentColor" opacity=".55" />
@@ -165,7 +165,7 @@ export function TrendChart({ segments, avg, className = 'h-[200px] md:h-[240px]'
                   const t = tierFor(p.y);
                   const cy = p.e.ok ? y(p.y) : base;
                   // Icons shrink to fit narrow slots (15 questions on a phone).
-                  const fs = Math.round(Math.max(13, Math.min(22, sw - 2)));
+                  const fs = Math.round(Math.max(10, Math.min(15, sw - 8)));
                   const label = p.e.ok ? `Question ${j + 1}: ${t.icon} ${p.y} points${p.e.why ? `, ${p.e.why}` : ''}` : `Question ${j + 1}: missed`;
                   return (
                     <g key={j} aria-label={label}>
@@ -204,7 +204,7 @@ export function KeyTable({ title, rows, wide, className = '' }: { title: string;
       <h3 className="m-0 mb-0.5 font-sans text-[9px] font-semibold tracking-[.12em] text-mute uppercase">{title}</h3>
       <ul className="m-0 list-none p-0">
         {rows.map((r, i) => (
-          <li key={i} className={`grid items-baseline border-b border-line py-px last:border-b-0 ${wide ? 'grid-cols-[17px_52px_minmax(0,1fr)]' : 'grid-cols-[17px_28px_minmax(0,1fr)]'} ${r.on ? 'font-semibold text-press' : ''}`}>
+          <li key={i} className={`grid items-baseline gap-x-4 border-b border-line py-0.5 last:border-b-0 ${wide ? 'grid-cols-[16px_46px_minmax(0,1fr)]' : 'grid-cols-[16px_30px_minmax(0,1fr)]'} ${r.on ? 'font-semibold text-press' : ''}`}>
             <span>{r.icon}</span><b className="tabular-nums">{r.value}</b><span>{r.text}{r.on && ' · you'}</span>
           </li>
         ))}

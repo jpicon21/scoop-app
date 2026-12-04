@@ -2,7 +2,7 @@ import type { Mode } from '../../shared/types';
 
 export const MODES: { id: Mode; sec: string; nm: string; letter: string }[] = [
   { id: 'hot', sec: 'Section A', nm: "What's Hot", letter: 'A' },
-  { id: 'spike', sec: 'Section B', nm: 'Spike Detective', letter: 'B' },
+  { id: 'spike', sec: 'Section B', nm: 'Spike Watch', letter: 'B' },
   { id: 'pulse', sec: 'Section C', nm: 'Pulse', letter: 'C' },
 ];
 /** The day's leaderboard's name on its page (the menu just says Leaderboard). */

@@ -18,7 +18,7 @@ describe('share text', () => {
       'The Daily Scoop · Dec 4',
       "Today's edition · 95 pts",
       '',
-      'Spike Detective · 85 pts',
+      'Spike Watch · 85 pts',
       '🚨  ❌  📡',
       '',
       'Pulse · 🔥 2 in a row · 10 pts',
@@ -26,7 +26,7 @@ describe('share text', () => {
       'https://dailyscoop.app',
     ].join('\n'));
     // the same lines a single section's share has
-    expect(sectionShareText('spike', spike)).toContain('Spike Detective · 85 pts\n\n🚨  ❌  📡');
+    expect(sectionShareText('spike', spike)).toContain('Spike Watch · 85 pts\n\n🚨  ❌  📡');
   });
 
   it('shows the Front Page bonus when every question was right', () => {
