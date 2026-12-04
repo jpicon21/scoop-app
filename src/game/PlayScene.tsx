@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Edition, Mode } from '../../shared/types';
 import { useFileRun } from '../lib/api';
-import { answerRun, fileRun, getLive, useScore } from './run';
+import { answerRun, fileRun, getLive, hintRun, useScore } from './run';
 import { PageTurnProvider } from './pageTurn';
 import { SceneContext, type SceneCtx } from './Paper';
 import { HotGame } from './HotGame';
@@ -65,7 +65,7 @@ export function PlayScene({ edition, mode, onDone }: { edition: Edition; mode: M
   return createPortal(
     <SceneContext.Provider value={{ pageRef, hostRef, phase, onLeave }}>
       <PageTurnProvider pageRef={pageRef} hostRef={hostRef}>
-        <Runner edition={edition} {...score} landed={phase === 'play'} answer={answerRun} next={next} />
+        <Runner edition={edition} {...score} landed={phase === 'play'} answer={answerRun} hint={hintRun} next={next} />
       </PageTurnProvider>
     </SceneContext.Provider>,
     document.body,

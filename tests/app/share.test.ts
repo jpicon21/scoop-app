@@ -29,6 +29,10 @@ describe('share text', () => {
     expect(sectionShareText('spike', spike)).toContain('Spike Watch · 85 pts\n\n🚨  ❌  📡');
   });
 
+  it('a Spike run with hints says how many were taken', () => {
+    expect(sectionShareText('spike', { ...log('spike', 81, 0, [50, 35]), hints: 2 })).toContain('Spike Watch · 81 pts · 💡 2\n\n🚨  📡');
+  });
+
   it('shows the Front Page bonus when every question was right', () => {
     expect(editionShareText([], 1352, 150).split('\n')[1]).toBe("Today's edition · 1352 pts · 🗞️ +150");
   });

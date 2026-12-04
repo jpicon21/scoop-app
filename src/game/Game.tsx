@@ -58,7 +58,7 @@ export function Game({ edition }: { edition: Edition }) {
       const l = localLogs[r.mode];
       const stale = !!l && (l.right == null || l.entries.some((e) => !e.opts));
       if ((local[r.mode] != null && !stale) || getLive()?.mode === r.mode) continue;
-      try { setLog(date, r.mode, replay(edition, r.mode, r.answers, r.hits ? resolverFromHits(edition, r.answers, r.hits) : undefined)); }
+      try { setLog(date, r.mode, replay(edition, r.mode, r.answers, r.hits ? resolverFromHits(edition, r.answers, r.hits) : undefined, r.hints ?? undefined)); }
       catch { setLog(date, r.mode, { mode: r.mode, streak: r.streak, right: r.correct, points: r.points, end: r.ended, entries: [] }); }
     }
   }, [serverRuns, date, edition]);

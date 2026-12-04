@@ -2,8 +2,12 @@
 
 export interface HotItem { n: string; v: number; a?: string[] }
 export interface PulseItem { n: string; s: string; v: number; t: string }
-/** A spike story: `d` is a month of daily views; `v` its views on the edition's day (older editions: the last of `d`). */
-export interface SpikeItem { n: string; s: string; d: number[]; v?: number }
+/**
+ * A spike story: `d` is a month of daily views; `v` its views on the edition's day (older editions: the last of `d`).
+ * Written by the nightly job's Claude pass (missing on editions built without it): `k`, what kind of story it is
+ * ("athlete", "song", "event", ...: the question asks "What athlete caused this spike?"), and `h`, two hints about it.
+ */
+export interface SpikeItem { n: string; s: string; d: number[]; v?: number; k?: string; h?: string[] }
 export interface Edition {
   date: string;            // the day the views are from (UTC), YYYY-MM-DD
   spikeStart: string;      // first day of each spike series
@@ -40,19 +44,22 @@ export interface RunOption { n: string; note?: string; pts?: number; right?: boo
  * list", "#8 vs #1 today", "7 in a row"); `run` is how many right in a row it made (0 on a miss).
  * `pts` = value when right, 0 when wrong.
  */
-export interface RunEntry { q: string; a: string; ok: boolean; pts: number; value?: number; why?: string; run?: number; note?: string; opts?: RunOption[] }
+/** `hints`: Spike hints taken on this question (their cost comes off the section's points, not `pts`). */
+export interface RunEntry { q: string; a: string; ok: boolean; pts: number; value?: number; why?: string; run?: number; note?: string; opts?: RunOption[]; hints?: number }
 /**
  * `streak` is Pulse's longest run of right guesses in a row (0 in What's Hot and Spike, which have no streaks);
- * `right` is how many were right in all. `points` is every question's points plus `bonus` (the perfect-section bonus).
+ * `right` is how many were right in all. `points` is every question's points plus `bonus` (the perfect-section bonus),
+ * less HINT_COST for each of the `hints` taken (Spike), and never below 0.
  */
-export interface RunLog { mode: Mode; streak: number; right: number; points: number; bonus?: number; end: RunEnd; entries: RunEntry[] }
+export interface RunLog { mode: Mode; streak: number; right: number; points: number; bonus?: number; hints?: number; end: RunEnd; entries: RunEntry[] }
 
 /**
  * What the app submits: the raw answers, in order. The Worker replays them against the
  * stored edition to get the streak and points, so a client can't just claim a score.
- * One answer per question. hot: typed answers ("" when time ran out). pulse: "up" | "down". spike: the picked topic's slug.
+ * One answer per question. hot: typed answers ("" when time ran out). pulse: "up" | "down". spike: typed answers.
+ * `hints` (Spike, only when any were taken): how many hints each question used, in the same order as `answers`.
  */
-export interface RunBody { date: string; mode: Mode; answers: string[] }
+export interface RunBody { date: string; mode: Mode; answers: string[]; hints?: number[] }
 
 export const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
 export const USERNAME_RULE = '3 to 20 letters, numbers or underscores.';
@@ -76,7 +83,7 @@ export type GoogleAuthResponse =
   | { status: 'needs-username' };                                      // new Google account: pick a username to finish
 
 /** One of my runs, with raw answers so the app can rebuild its share log on another device. */
-export interface MyRun { date: string; mode: Mode; streak: number; correct: number; points: number; ended: RunEnd; answers: string[]; /** What's Hot on a deep edition: the server's match for each answer. */ hits?: (HotMatch | null)[] | null }
+export interface MyRun { date: string; mode: Mode; streak: number; correct: number; points: number; ended: RunEnd; answers: string[]; /** What's Hot on a deep edition: the server's match for each answer. */ hits?: (HotMatch | null)[] | null; /** Spike: hints per question. */ hints?: number[] | null }
 export interface HistoryDay { date: string; runs: Partial<Record<Mode, { streak: number; correct?: number; points: number; ended: RunEnd }>>; points: number; pages: number; bonus: number }
 export interface HistoryResponse {
   days: HistoryDay[];

@@ -162,7 +162,7 @@ const same = (x: Queued, run: RunBody, pid: string) => x.pid === pid && x.date =
 const unqueue = (run: RunBody, pid?: string) => pid && setQueued(queued().filter((x) => !same(x, run, pid)));
 /** This player's runs that haven't reached the server yet. */
 export const unsentRuns = (pid: string): RunBody[] =>
-  queued().filter((x) => x.pid === pid).map((x) => ({ date: x.date, mode: x.mode, answers: x.answers }));
+  queued().filter((x) => x.pid === pid).map((x) => ({ date: x.date, mode: x.mode, answers: x.answers, ...(x.hints ? { hints: x.hints } : {}) }));
 /** Keeps a run played without a byline, for whoever signs up or in on this device. */
 const keepRun = (run: RunBody) => setQueued([...queued().filter((x) => !same(x, run, ANON)), { ...run, pid: ANON }]);
 /** Runs played here without a byline now belong to `pid` (unless it already has one queued for that section). */

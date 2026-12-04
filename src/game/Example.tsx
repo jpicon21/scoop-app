@@ -3,13 +3,13 @@
 // it gives nothing away; the points come from the real rules.
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Mode, PulseItem } from '../../shared/types';
-import { SPIKE_EXACT, HOT_QUESTIONS, HOT_NOUNS, hotValue, ladderValue, tierFor, tierRule, type Spike } from '../../shared/game';
+import { HINT_COST, HINT_MAX, SPIKE_EXACT, HOT_QUESTIONS, HOT_NOUNS, hotValue, ladderValue, spikeHints, tierFor, tierRule, type Spike } from '../../shared/game';
 import { dayLabel, fmt, short } from '../../shared/format';
 import { Button, Kicker } from '../components/ui';
 import { modeInfo } from './modes';
 import { ScoreStamp } from './Paper';
 import { Choices } from './Dock';
-import { Clues, SpikeChart } from './SpikeGame';
+import { Clues, Hints, SpikeChart } from './SpikeGame';
 import { Bar, Card, Num } from './PulseGame';
 
 /** One step of the example: a numbered heading, what happens, and how it looks. */
@@ -53,9 +53,10 @@ function HotExample() {
   );
 }
 
-/** A month of views with one big spike near the end. */
+/** A month of views with one big spike near the end, with its kind and hints as the nightly job writes them. */
 const SPIKE: Spike = {
-  n: 'Grammy Awards', s: 'Grammy_Awards', pk: 24,
+  n: 'Grammy Awards', s: 'Grammy_Awards', pk: 24, k: 'event',
+  h: ['A yearly ceremony, usually held in Los Angeles.', 'The music industry’s biggest prizes, handed out each February.'],
   d: [21, 19, 22, 20, 18, 23, 25, 22, 21, 24, 26, 25, 23, 27, 30, 28, 33, 36, 41, 52, 66, 95, 180, 610, 2150, 940, 310, 140, 90, 70, 61].map((k) => k * 1000),
 };
 
@@ -63,14 +64,17 @@ function SpikeExample() {
   const pts = SPIKE_EXACT;
   return (
     <>
-      <Step n={1} title="The question" text="Name the story behind this month of views.">
-        <SpikeChart spike={SPIKE} dayLabel={(i) => dayLabel('2026-01-08', i)} className="h-[100px]" />
+      <Step n={1} title="The question" text={<><b>What {SPIKE.k} caused this spike?</b> Name the story.</>}>
+        <SpikeChart spike={SPIKE} dayLabel={(i) => dayLabel('2026-01-08', i)} className="h-[80px]" />
         <Clues compact clues={{ topic: 'Music', list: [{ n: 'Bad Bunny', v: 412_000 }, { n: 'Billie Eilish', v: 268_000 }, { n: 'Sabrina Carpenter', v: 191_000 }] }} />
       </Step>
-      <Step n={2} title="You answer" text={<>A {short(Math.max(...SPIKE.d))} spike, musicians in the news… it was awards night. Type the story and file it.</>}>
-        <Typed>{SPIKE.n}</Typed>
+      <Step n={2} title="You answer" text={<>Stuck? Tap <b>Give me a hint</b>: up to {HINT_MAX} per spike, {HINT_COST} points off each. Then it clicks: awards night.</>}>
+        <div aria-hidden className="grid gap-2">
+          <Hints compact hints={spikeHints(SPIKE).slice(0, 1)} onHint={null} />
+          <Typed>{SPIKE.n}</Typed>
+        </div>
       </Step>
-      <Step n={3} title="You score" text={<>The exact story: <b>{pts} points</b>. A near miss, a story ranked close to it on yesterday’s list, still scores some.</>}>
+      <Step n={3} title="You score" text={<>The exact story: <b>{pts} points</b>, {pts - HINT_COST} after the hint. A near miss still scores some.</>}>
         <div className="py-2 pl-3"><ScoreStamp mini story={{ label: SPIKE.n, pts, stamp: 'Exact story' }} /></div>
       </Step>
     </>

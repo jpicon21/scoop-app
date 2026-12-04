@@ -13,9 +13,12 @@ export async function submitRun(req: Request, env: Env) {
 
   const b = await readJson<RunBody>(req);
   if (!b || !DATE.test(b.date) || !MODE_IDS.includes(b.mode as Mode)
-    || !Array.isArray(b.answers) || b.answers.length > 500 || !b.answers.every((a) => typeof a === 'string' && a.length <= 120)) {
+    || !Array.isArray(b.answers) || b.answers.length > 500 || !b.answers.every((a) => typeof a === 'string' && a.length <= 120)
+    || (b.hints != null && !Array.isArray(b.hints))) {
     return error(400, 'bad run');
   }
+  // Spike hints (the replay checks their counts and charges for them); none taken is the same as none sent.
+  const hints = b.hints?.some((h) => h !== 0) ? b.hints : undefined;
 
   // Only the two newest editions take runs: today's, plus yesterday's for anyone mid-game at rollover.
   const open = async () => (await env.DB.prepare('SELECT date, data FROM editions ORDER BY date DESC LIMIT 2').all<{ date: string; data: string }>()).results;
@@ -32,15 +35,15 @@ export async function submitRun(req: Request, env: Env) {
   // Deep editions: What's Hot guesses are judged against the lists on the server.
   const hits = b.mode === 'hot' && edition.deep ? await resolveHot(env, edition, b.answers) : null;
   let log;
-  try { log = replay(edition, b.mode, b.answers, hits ? resolverFromHits(edition, b.answers, hits) : undefined); } catch (e) {
+  try { log = replay(edition, b.mode, b.answers, hits ? resolverFromHits(edition, b.answers, hits) : undefined, hints); } catch (e) {
     if (e instanceof InvalidRun) return error(400, e.message);
     throw e;
   }
 
   // First run per player per section per day wins: no replays.
   const ins = await env.DB.prepare(
-    'INSERT INTO runs (date, mode, player_id, streak, correct, points, ended, answers, hits) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (date, mode, player_id) DO NOTHING',
-  ).bind(b.date, b.mode, player.id, log.streak, log.right, log.points, log.end, JSON.stringify(b.answers), hits && JSON.stringify(hits)).run();
+    'INSERT INTO runs (date, mode, player_id, streak, correct, points, ended, answers, hits, hints) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (date, mode, player_id) DO NOTHING',
+  ).bind(b.date, b.mode, player.id, log.streak, log.right, log.points, log.end, JSON.stringify(b.answers), hits && JSON.stringify(hits), hints ? JSON.stringify(hints) : null).run();
 
   return json({ recorded: ins.meta.changes > 0, streak: log.streak, points: log.points }, { status: ins.meta.changes > 0 ? 201 : 200 });
 }
@@ -51,9 +54,9 @@ export async function myRuns(req: Request, url: URL, env: Env) {
   if (!player) return error(401, 'unknown player');
   const date = url.searchParams.get('date') || '';
   if (!DATE.test(date)) return error(400, 'bad date');
-  const { results } = await env.DB.prepare('SELECT date, mode, streak, correct, points, ended, answers, hits FROM runs WHERE player_id = ? AND date = ?')
-    .bind(player.id, date).all<Omit<MyRun, 'answers' | 'hits'> & { answers: string; hits: string | null }>();
-  return json(results.map((r) => ({ ...r, answers: JSON.parse(r.answers), hits: r.hits ? JSON.parse(r.hits) : null })) satisfies MyRun[], { headers: { 'cache-control': 'private, no-store' } });
+  const { results } = await env.DB.prepare('SELECT date, mode, streak, correct, points, ended, answers, hits, hints FROM runs WHERE player_id = ? AND date = ?')
+    .bind(player.id, date).all<Omit<MyRun, 'answers' | 'hits' | 'hints'> & { answers: string; hits: string | null; hints: string | null }>();
+  return json(results.map((r) => ({ ...r, answers: JSON.parse(r.answers), hits: r.hits ? JSON.parse(r.hits) : null, hints: r.hints ? JSON.parse(r.hints) : null })) satisfies MyRun[], { headers: { 'cache-control': 'private, no-store' } });
 }
 
 /** Every day I've played, newest first, plus my daily streak (consecutive editions with a run). */

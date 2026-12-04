@@ -4,8 +4,8 @@
 //     a tier-shaded marker, a dashed trend line through the run, and today's average as a dotted reference.
 //     For the whole edition the three sections sit side by side as shaded "seasons".
 import { MODE_IDS, type Distribution, type Mode, type RunEntry } from '../../shared/types';
-import { PERFECT_BONUS, PERFECT_SECTION, TIERS, deskLadder, hasStreak, maxPoints, rankFor, rankRange, tierFor, tierRule, tiersFor, type Tier } from '../../shared/game';
-import { fmt } from '../../shared/format';
+import { HINT_COST, PERFECT_BONUS, PERFECT_SECTION, TIERS, deskLadder, hasStreak, maxPoints, rankFor, rankRange, tierFor, tierRule, tiersFor, type Tier } from '../../shared/game';
+import { fmt, plural } from '../../shared/format';
 import { useSize } from './useSize';
 
 const FONT = 'Libre Franklin,system-ui,sans-serif';
@@ -248,6 +248,7 @@ export function ScoringKey({ mode, brief, fold, className = '' }: { mode: Mode; 
     <KeyTable title="Scoring" big={brief} fold={fold} className={className} rows={brief ? tiers : [
       ...tiers,
       { icon: '❌', value: 0, text: hasStreak(mode) ? 'Miss (resets your streak)' : 'Miss' },
+      ...(mode === 'spike' ? [{ icon: '💡', value: `−${HINT_COST}`, text: 'Each hint taken' }] : []),
       { icon: '⭐', value: `+${PERFECT_SECTION}`, text: 'Perfect section' },
       { icon: '🗞️', value: `+${PERFECT_BONUS}`, text: 'Every question right today' },
     ]} />
@@ -267,6 +268,7 @@ export function QuestionCard({ entry, n, opts, open, onToggle }: {
         </span>
         <span className="mt-0.5 block font-sans text-[11.5px]/[1.3] text-mute">
           <b className="font-semibold">Q{n}</b> · {entry.q}{entry.ok && <> · <b className="text-ink">{entry.pts} pts</b></>}
+          {!!entry.hints && <> · 💡 {plural(entry.hints, 'hint')} (−{entry.hints * HINT_COST})</>}
         </span>
       </span>
       <span aria-hidden className="shrink-0 font-sans text-xs leading-5 text-mute transition-transform group-open:rotate-180">▾</span>
