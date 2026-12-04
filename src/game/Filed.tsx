@@ -11,7 +11,6 @@ import { statsQuery } from '../lib/api';
 import { ShareButton } from '../components/ShareCard';
 import { LevelKey, QuestionCard, RankChart, ScoringKey, TrendChart } from '../components/Overview';
 import { sectionShareText } from '../lib/share';
-import { AdSlot } from '../components/AdSlot';
 
 /**
  * Every answer a question could have had. What's Hot: the category's top answers (older editions: every
@@ -85,7 +84,6 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
       {/* the levels (open) and the scoring legend (closed) under the charts; folding them up gives the charts the room */}
       <LevelKey mode={mode} points={points} fold="open" className="mt-1 shrink-0" />
       <ScoringKey mode={mode} fold="closed" className="shrink-0" />
-      <AdSlot placement="results" className="mt-2 mb-1 shrink-0" />
     </div>
   );
 }

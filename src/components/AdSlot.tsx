@@ -8,6 +8,8 @@ import { configQuery, type AdPlacement } from '../lib/api';
 
 /** Large mobile banner: fits the 440px paper, and the box is the same size before and after the ad loads. */
 const BANNER = { w: 320, h: 100 };
+/** Mobile banner, for a slot that's always on screen and shouldn't take much of it (the front page's, under the masthead). */
+export const SMALL_BANNER = { w: 320, h: 50 };
 
 declare global { interface Window { adsbygoogle?: unknown[] } }
 
