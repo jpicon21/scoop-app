@@ -37,22 +37,35 @@ export function ShareCard({ title, note, text, className = '', children }: { tit
   );
 }
 
-/** Just the Share button (copies where the share sheet isn't available). */
-export function ShareButton({ text, label = 'Share', className = '' }: { text: string | null; label?: string; className?: string }) {
+/** The share icon: a box with an arrow out of the top. */
+const ShareIcon = ({ className }: { className: string }) => (
+  <svg aria-hidden viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2" />
+  </svg>
+);
+
+/**
+ * A Share button (copies where the share sheet isn't available): the icon, or with `word` a small button that
+ * just says "Share" (and "Copied" for a moment after copying).
+ */
+export function ShareButton({ text, label = 'Share', word, className = '' }: { text: string | null; label?: string; word?: boolean; className?: string }) {
   const [status, setStatus] = useState<string | null>(null);
   const share = async () => {
     if (!text) return;
     const r = await shareText(text);
     if (r === 'copied' || r === 'failed') { setStatus(r === 'copied' ? 'Copied' : 'Copy failed'); setTimeout(() => setStatus(null), 1600); }
   };
+  const box = 'cursor-pointer rounded-[2px] border-[1.5px] border-ink bg-transparent text-ink hover:bg-ink hover:text-paper disabled:opacity-40';
+  if (word) return (
+    <button type="button" aria-label={label} title={label} disabled={!text} onClick={share}
+      className={`inline-flex h-6 shrink-0 items-center px-2 font-sans text-[12px] font-semibold ${box} ${className}`}>
+      <span role={status ? 'status' : undefined}>{status ?? 'Share'}</span>
+    </button>
+  );
   return (
     <span className={`relative inline-flex ${className}`}>
-      <button type="button" aria-label={label} title={label} disabled={!text} onClick={share}
-        className="grid size-8 cursor-pointer place-items-center rounded-[2px] border-[1.5px] border-ink bg-transparent text-ink hover:bg-ink hover:text-paper disabled:opacity-40">
-        {/* share: a box with an arrow out of the top */}
-        <svg aria-hidden viewBox="0 0 24 24" className="size-[17px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2" />
-        </svg>
+      <button type="button" aria-label={label} title={label} disabled={!text} onClick={share} className={`grid size-8 place-items-center ${box}`}>
+        <ShareIcon className="size-[17px]" />
       </button>
       {status && <span role="status" className="absolute top-1/2 right-full mr-1.5 -translate-y-1/2 font-sans text-[11px] font-semibold whitespace-nowrap">{status}</span>}
     </span>

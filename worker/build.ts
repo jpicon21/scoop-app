@@ -1,8 +1,8 @@
 // Builds one day's Scoop edition from Wikimedia pageviews + Wikidata.
 // Subrequest budget per run: the Workers free plan allows 50. The fixed part (top list + Wikidata) uses
-// about 15; Spike Detective's per-topic series fill the rest, stopping at SUBREQUESTS.
+// about 15; Spike Watch's per-topic series fill the rest, stopping at SUBREQUESTS.
 const SUBREQUESTS = 48;
-/** Spike Detective asks up to 8 questions. */
+/** Spike Watch asks up to 8 questions. */
 const SPIKES_WANTED = 8;
 /** Spike stories are drawn from this many of the day's top stories, so their ranks spread out. */
 const SPIKE_POOL = 100;
@@ -189,7 +189,7 @@ export async function buildEdition(day: Date, ua: string, budget = SUBREQUESTS):
   }
   for (const k of Object.keys(hot)) if (hot[k].length < 6) delete hot[k];
 
-  // 4. Spike Detective: stories from the day's top list (players name them and score by how near their
+  // 4. Spike Watch: stories from the day's top list (players name them and score by how near their
   //    answer ranks), shuffled so their ranks spread out; keep the ones with a clear spike in the month.
   const cands = makeRng(ymd(day) + 'spikes').shuffle(pool.slice(0, SPIKE_POOL).filter((a) => !info(a.article).grim && q.has(a.article)));
   const spike: SpikeItem[] = [];

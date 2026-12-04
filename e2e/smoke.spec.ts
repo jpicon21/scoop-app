@@ -1,5 +1,6 @@
 // The game against a fresh database with the built-in sample published as the edition (e2e/server.sh).
-//  - A visitor plays without a byline (asked once whether to make one first), reads the review, then creates
+//  - A visitor plays without a byline (asked once whether to make one first), reads the review, answers a
+//    Pulse question (stamped straight away, the streak in the coffee), then creates
 //    a byline in Account: the run they played is filed to it and they're on the leaderboard.
 //  - When the edition can't be loaded, a practice paper that says so.
 //  - A byline with a PIN, signed into again from a browser that has nothing saved.
@@ -64,6 +65,8 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   // The review, kept in this browser only: nothing sent yet.
   await expect(page.getByText(/Ranks show once a few more editors have filed\.|Rank of \d+ players/)).toBeVisible();
   await expect(page.getByText('Saved in this browser only.')).toBeVisible();
+  await expect(page.getByLabel(/^Your score: \d+ points$/)).toBeVisible(); // the score, in red over the tabs
+  await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible(); // the desk titles and their ranges
   await page.getByRole('tab', { name: 'questions' }).click();
   await expect(page.getByText(top.n).first()).toBeVisible();
   expect(posts).toEqual([]);
@@ -72,7 +75,15 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await page.getByRole('tab', { name: /Pulse/ }).click();
   await page.getByRole('button', { name: "Let's play →" }).click();
   await expect(page.getByRole('heading', { name: 'Save your runs?' })).toHaveCount(0);
+  // Pulse: the stamp lands straight away (no pencil) and the coffee shows the streak.
+  await page.getByRole('button', { name: '▲ Higher' }).click();
+  await expect(page.getByRole('img', { name: /^(5 points, Streak ×1|No points)$/ })).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Streak: [01] in a row$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
   await page.getByRole('button', { name: 'Leave and file this section' }).click();
+  // Two sections filed: the edition bar shares them both at once.
+  await expect(page.getByText("Today's edition", { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: "Share today's edition" })).toBeEnabled();
 
   // Create a byline: the runs played so far are filed to it.
   await page.goto('/account');

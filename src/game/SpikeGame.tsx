@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSize } from '../components/useSize';
-import { SPIKE_SECONDS, TIMEOUT, capFor, dayTopics, exactHot, matchHot, rankOn, spikeScore, spikeStart, spikeViews, type Spike, type Topic } from '../../shared/game';
+import { SPIKE_SECONDS, TIMEOUT, capFor, dayTopics, exactHot, matchHot, rankOn, spikeClues, spikeScore, spikeStart, spikeViews, type Spike, type SpikeClues, type Topic } from '../../shared/game';
 import { dayLabel as day, short } from '../../shared/format';
-import { Button } from '../components/ui';
+import { AnswerBox, Countdown, DockHint } from './Dock';
 import { Paper, type Story } from './Paper';
 import type { RunProps } from './types';
 
 /**
- * Spike Detective plays like What's Hot: name the story behind the spike. The exact story is worth 50;
+ * Spike Watch plays like What's Hot: name the story behind the spike. The exact story is worth 50;
  * otherwise the closer your answer ranks to it on the day's list, the more it's worth. Keep guessing
  * until the clock runs out: a guess that wouldn't score is wiped, a misspelled one gets a nudge, and
- * when time's up whatever is in the box is the answer.
+ * when time's up whatever is in the box is the answer. Under the chart, other stories big that day give
+ * a lead; they're never the answer, and naming one scores nothing. No scribbled copy: the score is
+ * stamped straight over the page.
  */
 export function SpikeGame({ edition, answered, points, landed, answer, next }: RunProps) {
   const [order] = useState(() => spikeStart(edition));
@@ -33,21 +35,22 @@ export function SpikeGame({ edition, answered, points, landed, answer, next }: R
   const valueRef = useRef('');
   valueRef.current = value;
 
-  const settle = (raw: string, pts: number, text: string, label = raw || 'Time ran out', kicker = '') => {
+  const settle = (raw: string, pts: number, text: string, label = raw || 'Time ran out', stamp?: string) => {
     answer(raw, pts > 0, pts);
-    setStories((x) => [...x, { label, kicker, pts }]);
+    setStories((x) => [...x, { label, pts, stamp }]);
     setVerdict({ pts, text });
     setHint(null);
   };
   /** Files a named story: scored by how close it ranks to the real one. */
   const file = (raw: string, named: Topic) => {
     setUsed((u) => [...u, named.n]);
-    const { value: pts, yours } = spikeScore(edition, s, named);
+    const { value: pts, yours, clue } = spikeScore(edition, s, named);
     const off = Math.abs(yours - real);
     settle(raw, pts, named.n === s.n
       ? `${s.n}, #${real} on yesterday's list.`
+      : clue ? `It was ${s.n} (#${real}). ${named.n} was one of the clues, so it can't score.`
       : `It was ${s.n} (#${real}). ${named.n} is #${yours}, ${off} ranks off${pts ? '.' : ', too far to score.'}`,
-    named.n, named.n === s.n ? 'Exact story' : `${off} ${off === 1 ? 'rank' : 'ranks'} off`);
+    named.n, named.n === s.n ? 'Exact story' : clue ? 'A clue' : `${off} ${off === 1 ? 'rank' : 'ranks'} off`);
   };
   /** Time's up: whatever is in the box is the answer, judged the way the server replays it (small typos count). */
   const timeUp = () => {
@@ -83,7 +86,9 @@ export function SpikeGame({ edition, answered, points, landed, answer, next }: R
     if (!v || verdict) return;
     const topics = dayTopics(edition), named = exactHot(topics, v);
     if (named && used.includes(named.n)) { setHint(`Already used ${named.n}. Try another.`); setValue(''); return; }
-    if (named && spikeScore(edition, s, named).value > 0) return file(v, named);
+    const sc = named && spikeScore(edition, s, named);
+    if (named && sc?.value) return file(v, named);
+    if (named && sc?.clue) { setHint(`${named.n} is a clue, not the answer. Keep guessing.`); setValue(''); return; }
     if (named) { setHint(`Not ${named.n}: too far off. Keep guessing.`); setValue(''); return; }
     if (matchHot(topics, v)) { setHint(`"${v}" looks misspelled. Fix it and try again.`); return; }
     setHint(`"${v}" isn't on the list. Keep guessing.`);
@@ -99,36 +104,41 @@ export function SpikeGame({ edition, answered, points, landed, answer, next }: R
       points={points}
       stories={stories}
       headline="Whose spike is this?"
-      art={<SpikeChart key={round} spike={s} dayLabel={dayLabel} />}
+      copy={false}
+      art={<>
+        <SpikeChart key={round} spike={s} dayLabel={dayLabel} />
+        <Clues clues={spikeClues(edition, s)} />
+      </>}
       verdict={verdict && { ...verdict, last: answered >= cap, onNext }}
       controls={
         <>
-          <div className="mb-2 flex items-center gap-3 font-sans text-[13px] text-mute" aria-live="polite">
-            <div className="h-1 flex-1 bg-line">
-              <i className="block h-full origin-left bg-press" style={{ transform: `scaleX(${left / SPIKE_SECONDS})` }} />
-            </div>
-            <span className="text-right">{Math.ceil(left)}s · near misses still score</span>
-          </div>
-          {hint && <p role="status" className="hint-line m-0 mb-2 font-sans text-[14px] font-semibold">{hint}</p>}
-          <form onSubmit={submit} autoComplete="off" className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-            <input
-              ref={input}
-              value={value}
-              onChange={(e) => { setValue(e.target.value); if (hint) setHint(null); }}
-              aria-label="Your answer"
-              placeholder="Name the story"
-              autoCapitalize="words"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint="go"
-              maxLength={120}
-              className="min-h-[42px] w-full rounded-[2px] border-[1.5px] border-ink bg-field px-3 font-serif text-[16px] text-ink"
-            />
-            <Button tone="primary">File</Button>
-          </form>
+          <Countdown left={left} total={SPIKE_SECONDS}>{Math.ceil(left)}s · near misses still score</Countdown>
+          <DockHint>{hint}</DockHint>
+          <AnswerBox inputRef={input} value={value} onChange={(v) => { setValue(v); if (hint) setHint(null); }} onSubmit={submit} placeholder="Name the story" />
         </>
       }
     />
+  );
+}
+
+/** Other stories big that day, under the chart: a lead on the spike's story, never the story itself. */
+function Clues({ clues }: { clues: SpikeClues }) {
+  if (!clues.list.length) return null;
+  return (
+    <div className="pt-2.5 pb-1">
+      <div className="flex items-baseline justify-between gap-3 font-sans text-[10px] font-semibold tracking-wider uppercase">
+        <span className="text-press">{clues.topic ? `Also big in ${clues.topic}` : 'Also big that day'}</span>
+        <span className="text-mute">Clues, not answers</span>
+      </div>
+      <ol className="m-0 mt-1 list-none border-t border-ink p-0">
+        {clues.list.map((c) => (
+          <li key={c.n} className="flex items-baseline justify-between gap-3 border-b border-line py-1.5">
+            <span className="min-w-0 truncate font-serif text-[16px]/[1.2] font-bold">{c.n}</span>
+            <span className="shrink-0 font-sans text-[12px] text-mute tabular-nums">{short(c.v)} views</span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 

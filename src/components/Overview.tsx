@@ -4,7 +4,7 @@
 //     a tier-shaded marker, a dashed trend line through the run, and today's average as a dotted reference.
 //     For the whole edition the three sections sit side by side as shaded "seasons".
 import { MODE_IDS, type Distribution, type Mode, type RunEntry } from '../../shared/types';
-import { PERFECT_BONUS, PERFECT_SECTION, TIERS, hasStreak, maxPoints, tierFor, tierRule, tiersFor, type Tier } from '../../shared/game';
+import { PERFECT_BONUS, PERFECT_SECTION, TIERS, deskLadder, hasStreak, maxPoints, rankFor, rankRange, tierFor, tierRule, tiersFor, type Tier } from '../../shared/game';
 import { fmt } from '../../shared/format';
 import { useSize } from './useSize';
 
@@ -122,7 +122,7 @@ export function TrendChart({ segments, avg, className = 'h-[200px] md:h-[240px]'
           {tiers.map((t) => (
             <g key={t.name}>
               <line x1={pad.l} x2={pad.l + iw} y1={y(t.min)} y2={y(t.min)} stroke="#cdc6b6" strokeDasharray="1 3" />
-              <text x={pad.l + iw + 6} y={y(t.min) + 4} fontSize="11">{t.icon}</text>
+              <text x={pad.l + iw + 6} y={y(t.min) + 4} fontSize="10">{t.icon}</text>
             </g>
           ))}
           <line x1={pad.l} x2={pad.l + iw} y1={base} y2={base} stroke="currentColor" opacity=".55" />
@@ -165,7 +165,7 @@ export function TrendChart({ segments, avg, className = 'h-[200px] md:h-[240px]'
                   const t = tierFor(p.y);
                   const cy = p.e.ok ? y(p.y) : base;
                   // Icons shrink to fit narrow slots (15 questions on a phone).
-                  const fs = Math.round(Math.max(13, Math.min(22, sw - 2)));
+                  const fs = Math.round(Math.max(10, Math.min(15, sw - 8)));
                   const label = p.e.ok ? `Question ${j + 1}: ${t.icon} ${p.y} points${p.e.why ? `, ${p.e.why}` : ''}` : `Question ${j + 1}: missed`;
                   return (
                     <g key={j} aria-label={label}>
@@ -194,24 +194,48 @@ export function TrendChart({ segments, avg, className = 'h-[200px] md:h-[240px]'
 }
 
 /** The scoring rubric as a small key: icon, points, and what earns it. */
-export function ScoringKey({ mode, className = '' }: { mode: Mode; className?: string }) {
-  const rows: [React.ReactNode, React.ReactNode, string][] = [
-    ...tiersFor(mode).map((t): [React.ReactNode, React.ReactNode, string] => [t.icon, t.min, tierRule(mode, t)]),
-    ['❌', 0, hasStreak(mode) ? 'Miss (resets your streak)' : 'Miss'],
-    ['⭐', `+${PERFECT_SECTION}`, 'Perfect section'],
-    ['🗞️', `+${PERFECT_BONUS}`, 'Every question right today'],
-  ];
+/** One row of a key: an icon, a number, what it means; `on` marks yours. */
+interface KeyRow { icon: React.ReactNode; value: React.ReactNode; text: React.ReactNode; on?: boolean }
+
+/**
+ * A small titled key (Levels, Scoring): icon, number, meaning, one per line. `wide` makes room for ranges
+ * ("140–219"); `big` is the readable size for a section's intro (the review's keys are small print).
+ */
+export function KeyTable({ title, rows, wide, big, className = '' }: { title: string; rows: KeyRow[]; wide?: boolean; big?: boolean; className?: string }) {
+  const cols = big ? (wide ? 'grid-cols-[20px_64px_minmax(0,1fr)]' : 'grid-cols-[20px_32px_minmax(0,1fr)]') : wide ? 'grid-cols-[16px_46px_minmax(0,1fr)]' : 'grid-cols-[16px_30px_minmax(0,1fr)]';
   return (
-    <div className={`font-sans text-[10px] text-ink ${className}`}>
-      <h3 className="m-0 mb-0.5 font-sans text-[9px] font-semibold tracking-[.12em] text-mute uppercase">Scoring</h3>
+    <div className={`font-sans text-ink ${big ? 'text-[14px]' : 'text-[10px]'} ${className}`}>
+      <h3 className={`m-0 mb-0.5 font-sans font-semibold tracking-[.12em] text-mute uppercase ${big ? 'text-[10px]' : 'text-[9px]'}`}>{title}</h3>
       <ul className="m-0 list-none p-0">
-        {rows.map(([icon, pts, rule]) => (
-          <li key={rule} className="grid grid-cols-[17px_28px_minmax(0,1fr)] items-baseline border-b border-line py-px last:border-b-0">
-            <span>{icon}</span><b className="tabular-nums">{pts}</b><span>{rule}</span>
+        {rows.map((r, i) => (
+          <li key={i} className={`grid items-baseline gap-x-4 border-b border-line last:border-b-0 ${big ? 'py-1' : 'py-0.5'} ${cols} ${r.on ? 'font-semibold text-press' : ''}`}>
+            <span>{r.icon}</span><b className="tabular-nums">{r.value}</b><span>{r.text}{r.on && ' · you'}</span>
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+
+/** The section's desk titles and the points each takes, yours marked. */
+export function LevelKey({ mode, points, className = '' }: { mode: Mode; points: number; className?: string }) {
+  const ladder = deskLadder(mode), mine = rankFor(points, ladder);
+  return (
+    <KeyTable title="Levels" wide className={className}
+      rows={ladder.slice().reverse().map((r) => ({ icon: r.icon, value: rankRange(r, ladder), text: r.name, on: r === mine }))} />
+  );
+}
+
+/** What each answer is worth in a section. `brief`: just the values, big (a section's intro); else small, with misses and bonuses (the review). */
+export function ScoringKey({ mode, brief, className = '' }: { mode: Mode; brief?: boolean; className?: string }) {
+  const tiers = tiersFor(mode).map((t) => { const r = tierRule(mode, t); return { icon: t.icon, value: t.min, text: r[0].toUpperCase() + r.slice(1) }; });
+  return (
+    <KeyTable title="Scoring" big={brief} className={className} rows={brief ? tiers : [
+      ...tiers,
+      { icon: '❌', value: 0, text: hasStreak(mode) ? 'Miss (resets your streak)' : 'Miss' },
+      { icon: '⭐', value: `+${PERFECT_SECTION}`, text: 'Perfect section' },
+      { icon: '🗞️', value: `+${PERFECT_BONUS}`, text: 'Every question right today' },
+    ]} />
   );
 }
 

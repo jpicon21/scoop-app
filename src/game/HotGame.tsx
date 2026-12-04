@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { HotMatch } from '../../shared/types';
 import { HOT_NOUNS, HOT_QUESTIONS, HOT_SECONDS, TIMEOUT, capFor, hotStart, hotValue } from '../../shared/game';
 import { checkHot } from '../lib/hotCheck';
-import { Button } from '../components/ui';
+import { AnswerBox, Countdown, DockHint } from './Dock';
 import { Paper, type Story } from './Paper';
 import type { RunProps } from './types';
 
@@ -105,29 +105,9 @@ export function HotGame({ edition, answered, points, landed, answer, next }: Run
       verdict={verdict && { ...verdict, last: answered >= cap, onNext }}
       controls={
         <>
-          <div className="mb-2 flex items-center gap-3 font-sans text-[13px] text-mute" aria-live="polite">
-            <div className="h-1 flex-1 bg-line">
-              <i className="block h-full origin-left bg-press" style={{ transform: `scaleX(${left / HOT_SECONDS})` }} />
-            </div>
-            <span className="min-w-[9ch] text-right">{Math.ceil(left)} seconds</span>
-          </div>
-          {hint && <p role="status" className="hint-line m-0 mb-2 font-sans text-[14px] font-semibold">{hint}</p>}
-          <form onSubmit={submit} autoComplete="off" className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-            <input
-              ref={input}
-              value={value}
-              onChange={(e) => { setValue(e.target.value); if (hint) setHint(null); }}
-              aria-label="Your answer"
-              placeholder="Type a name or title"
-              autoCapitalize="words"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint="go"
-              maxLength={120}
-              className="min-h-[42px] w-full rounded-[2px] border-[1.5px] border-ink bg-field px-3 font-serif text-[16px] text-ink"
-            />
-            <Button tone="primary">File</Button>
-          </form>
+          <Countdown left={left} total={HOT_SECONDS}><span className="inline-block min-w-[9ch]">{Math.ceil(left)} seconds</span></Countdown>
+          <DockHint>{hint}</DockHint>
+          <AnswerBox inputRef={input} value={value} onChange={(v) => { setValue(v); if (hint) setHint(null); }} onSubmit={submit} placeholder="Type a name or title" />
         </>
       }
     />

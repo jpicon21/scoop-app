@@ -12,5 +12,5 @@
     "resolveJsonModule": true
   },
   "include": ["vite.config.ts", "vitest.config.ts", "playwright.config.ts", "tests", "e2e", "scripts"],
-  "exclude": ["tests/worker"]
+  "exclude": ["tests/worker", "tests/app"]
 }

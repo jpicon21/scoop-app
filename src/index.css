@@ -147,7 +147,7 @@
     mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.9'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
     animation: stamp-down var(--stamp-d, .28s) cubic-bezier(.5, 0, .75, .3) var(--stamp-at, .8s) both; }
   .score-stamp-icon { font-size: .72em; mix-blend-mode: normal; }
-  .score-stamp.is-scoop { width: max-content; display: grid; grid-template-columns: auto auto; justify-content: center; row-gap: 2px; padding-bottom: 8px; }
+  .score-stamp.has-label { width: max-content; display: grid; grid-template-columns: auto auto; justify-content: center; row-gap: 2px; padding-bottom: 8px; }
   .score-stamp-label { grid-column: 1 / -1; text-align: center; font: 900 19px/1 var(--font-sans); letter-spacing: .32em; text-transform: uppercase; }
   .score-stamp.is-miss { border-color: #2a2622; color: #2a2622; }
   @keyframes stamp-down {
@@ -158,15 +158,14 @@
   @keyframes paper-type { from { clip-path: inset(0 100% 0 0); } }
   /* A new question typesets onto the page as its headline. */
   .paper-type { animation: paper-type .8s cubic-bezier(.4, 0, .2, 1) both; }
-  /* The answer controls float on the desk: light text and controls lifted off the wood by drop shadows. */
+  /* The answer controls float on the desk (Dock.tsx): light text and controls lifted off the wood by drop shadows.
+     Text there takes this color; Tailwind's text color utilities would win over anything set here. */
   .dock-float { color: var(--color-paper); text-shadow: 0 1px 3px rgb(0 0 0 / .85), 0 0 10px rgb(0 0 0 / .45); }
-  .dock-float :is(.text-mute, .text-ink):not(button, button *, input) { color: var(--color-paper); }
-  .dock-float .text-press:not(button, button *) { color: var(--color-paper); }
   .dock-float :focus-visible, .dock-float :focus { outline: none; }
   .dock-float input:focus { border-color: var(--color-ink); }
   .hint-line { color: #fff3b0; }
   .dock-float button, .dock-float input { text-shadow: none; box-shadow: 0 10px 22px -6px rgb(0 0 0 / .75), 0 3px 6px rgb(0 0 0 / .4); }
-  .dock-float .bg-line { background: rgb(244 240 230 / .3); box-shadow: 0 1px 3px rgb(0 0 0 / .5); }
+  .dock-track { background: rgb(244 240 230 / .3); box-shadow: 0 1px 3px rgb(0 0 0 / .5); }
   /* Perfect score: newsprint confetti and a stamp slammed onto the desk. */
   .perfect { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; overflow: hidden; pointer-events: none; }
   .perfect-bit { position: absolute; top: -20px; animation: perfect-fall linear both; }
@@ -255,6 +254,10 @@
     font-style: normal; font-size: 13px; line-height: 1; }
   .note-emoji { display: grid; place-items: center; width: 14px; height: 14px; font-size: 11px; line-height: 1; font-style: normal; }
   .note-box.is-now { border-color: var(--color-press); background: rgb(200 20 28 / .12); }
+  /* Pulse ticks each box: a green check, or a red cross. */
+  .note-box svg { width: 10px; height: 10px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .note-box.is-ok { color: var(--color-ok); }
+  .note-box.is-miss { color: var(--color-press); }
   .mug { position: relative; flex: none; width: 70px; height: 70px; margin-right: 14px; padding: 7px; border-radius: 50%;
     background: radial-gradient(circle at 40% 35%, #fffdf8, #ece5d8 70%, #d9d0bf);
     box-shadow: 6px 10px 16px rgb(0 0 0 / .45), inset 0 -2px 0 rgb(0 0 0 / .08); }

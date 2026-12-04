@@ -1,8 +1,9 @@
 // The play screen: full screen, a newspaper laid on the editor's desk, written as you go.
 //
 // Each question is a fresh page with the question as its headline. Answer it and your answer becomes
-// the headline, the pencil scribbles a few lines of copy under it, and a stamp slams down
-// with the score and its icon. A miss snaps the pencil's point and stamps a 0. Next turns the page.
+// the headline, and a stamp slams down with the score and its icon (a miss stamps a 0). In What's Hot
+// the pencil first scribbles copy under it, as much as the answer was worth, and a miss snaps its point;
+// in Pulse and Spike (`copy={false}`) the stamp lands straight over the page. Next turns the page.
 // Getting every question to its top value (a perfect score) brings on the celebration.
 //
 // Layout (fits the screen, phone first): a HUD (leave, progress, score), the desk with the
@@ -13,9 +14,14 @@ import { BREAKING, capFor, maxPoints, sectionMax, tierFor } from '../../shared/g
 import { usePageTurn } from './pageTurn';
 import { modeInfo } from './modes';
 import { Button } from '../components/ui';
+import { DockText } from './Dock';
+import { Mug, StickyNote, type Tally } from './Hud';
 
-/** One answered question: what it's headlined as, and what it scored (0 for a miss). */
-export interface Story { label: string; kicker: string; pts: number }
+/**
+ * One answered question: what it's headlined as and what it scored (0 for a miss). `kicker` goes above the
+ * scribbled copy; `stamp` is a line on the score stamp (big What's Hot answers get "The Scoop").
+ */
+export interface Story { label: string; pts: number; kicker?: string; stamp?: string }
 export interface PaperVerdict { pts: number; text: ReactNode; last: boolean; onNext: () => void }
 
 /** What the play route hands the paper: where the sheet lives (for page turns), and the scene's phase. */
@@ -80,7 +86,7 @@ function scribble(seed: number) {
   return d;
 }
 
-export function Paper({ edition, mode, answered, points, stories, headline, art, controls, verdict }: {
+export function Paper({ edition, mode, answered, points, stories, headline, art, controls, verdict, copy = true, tally, mug }: {
   edition: Edition;
   mode: Mode;
   /** Questions answered so far (counts the one under a verdict). */
@@ -95,6 +101,12 @@ export function Paper({ edition, mode, answered, points, stories, headline, art,
   controls: ReactNode;
   /** Set once the question is answered: the result, then a Next button once the stamp is down. */
   verdict: PaperVerdict | null;
+  /** The pencil scribbles copy under a right answer (ruled lines wait for it). Off: no pencil, no lines. */
+  copy?: boolean;
+  /** How the sticky note marks answered questions. */
+  tally?: Tally;
+  /** What the coffee shows: the score unless given. */
+  mug?: { value: number; label: string; aria: string };
 }) {
   const scene = useContext(SceneContext)!;
   const turn = usePageTurn();
@@ -138,10 +150,11 @@ export function Paper({ edition, mode, answered, points, stories, headline, art,
 
   // The copy runs as far as the answer is worth: a 50 fills the whole sheet, a 5 is a line or two.
   const rows = Math.max(1, Math.floor((fit.colh - 14) / LINE_H));
-  const lines = hit ? Math.max(1, Math.round(rows * Math.min(1, last!.pts / maxPoints(mode)))) : 0;
+  const lines = copy && hit ? Math.max(1, Math.round(rows * Math.min(1, last!.pts / maxPoints(mode)))) : 0;
   const lineD = lines ? Math.min(LINE, SCRIBBLE_MAX / lines) : LINE;
   const widths = Array.from({ length: lines }, (_, i) => lineWidth(i, lines, answered));
-  const stampAt = hit ? LEAD + lines * lineD + 0.1 : 1.15;
+  // Without copy the stamp comes straight down; with it, once the pencil is done (or has snapped).
+  const stampAt = !copy ? 0.1 : hit ? LEAD + lines * lineD + 0.1 : 1.15;
 
   // ---- The pencil. It rests by the page, writes the answer in, and snaps on a miss.
   const pen = useRef<HTMLDivElement>(null);
@@ -180,7 +193,7 @@ export function Paper({ edition, mode, answered, points, stories, headline, art,
   // A right answer: the headline is set straight away; the pencil scribbles each line of copy, then goes back to rest.
   useLayoutEffect(() => {
     const sheet = scene.pageRef.current;
-    if (!verdict || !sheet) return;
+    if (!copy || !verdict || !sheet) return;
     const r = rest(), headEl = sheet.querySelector<HTMLElement>('.answer-head');
     if (hit) {
       const lines = [...sheet.querySelectorAll<HTMLElement>('.squig')];
@@ -224,28 +237,13 @@ export function Paper({ edition, mode, answered, points, stories, headline, art,
     <div className={`scene scene-${scene.phase}`} style={{ top: vp.top, height: vp.h }}>
       <div className="desk-ring" aria-hidden />
 
-      {/* HUD: leave, a sticky note of questions (each answered one shows its score's icon), and the score in a cup of joe */}
+      {/* HUD: leave, a sticky note of questions, and the score (or streak) in a cup of joe */}
       <div className="hud-row relative z-10 mx-auto flex w-full max-w-[440px] items-center gap-2 px-3 pt-[max(10px,env(safe-area-inset-top))] pb-1">
         <button onClick={scene.onLeave} aria-label="Leave and file this section" className="hud grid size-11 shrink-0 cursor-pointer place-items-center text-xl leading-none">×</button>
         <div className="flex min-w-0 flex-1 justify-center">
-          <div className="sticky-note" aria-label={`Question ${Math.min(q, cap)} of ${cap}`}>
-            <div className="text-[19px] leading-none">Question {Math.min(q, cap)} <span className="text-[15px]">of {cap}</span></div>
-            <div className="mt-1 flex flex-wrap justify-center gap-[2px]" aria-hidden>
-              {Array.from({ length: cap }, (_, i) => i < stories.length ? (
-                <i key={i} className="note-emoji">{stories[i].pts > 0 ? tierFor(stories[i].pts).icon : '❌'}</i>
-              ) : (
-                <i key={i} className={`note-box ${i === stories.length ? 'is-now' : ''}`} />
-              ))}
-            </div>
-          </div>
+          <StickyNote q={Math.min(q, cap)} cap={cap} scores={stories.map((s) => s.pts)} tally={tally} />
         </div>
-        <div className="mug" role="img" aria-label={`Score: ${points} points`}>
-          <div className="mug-coffee">
-            <i key={points} className="mug-ripple" />
-            <span key={`s${points}`} className="mug-score tabular-nums">{points}</span>
-            <span className="mug-label">pts</span>
-          </div>
-        </div>
+        <Mug {...(mug ?? { value: points, label: 'pts', aria: `Score: ${points} points` })} />
       </div>
 
       {/* The desk, with the paper laid on it */}
@@ -260,49 +258,51 @@ export function Paper({ edition, mode, answered, points, stories, headline, art,
                   <span className="shrink-0 tabular-nums">No. {Math.min(q, cap)}</span>
                 </div>
 
-                {last ? (
-                  // Answered: the answer is the headline.
-                  <div key={`a${answered}`} className="mt-2 mb-2.5">
-                    <div className="truncate font-sans text-[10px] font-semibold tracking-wider text-mute uppercase">{headline}</div>
-                    <h2 className={`answer-head m-0 mt-0.5 font-serif text-[clamp(24px,6.4vw,32px)]/[1.06] font-extrabold ${missed ? 'is-miss' : ''}`}>
-                      <span>{last.label}</span>
-                    </h2>
-                  </div>
-                ) : (
-                  <h2 key={`${q}:${scene.phase === 'enter'}`} className="paper-type mt-2.5 mb-2.5 font-serif text-[clamp(24px,6.4vw,34px)]/[1.06] font-extrabold">{headline}</h2>
-                )}
+                <div className="relative">{/* the headline, the art and the copy: what a stamp without copy lands over */}
+                  {last ? (
+                    // Answered: the answer is the headline.
+                    <div key={`a${answered}`} className="mt-2 mb-2.5">
+                      <div className="truncate font-sans text-[10px] font-semibold tracking-wider text-mute uppercase">{headline}</div>
+                      <h2 className={`answer-head m-0 mt-0.5 font-serif text-[clamp(24px,6.4vw,32px)]/[1.06] font-extrabold ${missed ? 'is-miss' : ''}`}>
+                        <span>{last.label}</span>
+                      </h2>
+                    </div>
+                  ) : (
+                    <h2 key={`${q}:${scene.phase === 'enter'}`} className="paper-type mt-2.5 mb-2.5 font-serif text-[clamp(24px,6.4vw,34px)]/[1.06] font-extrabold">{headline}</h2>
+                  )}
 
-                {art}
+                  {art}
 
-                {/* The copy: faint ruled lines waiting, scribbled under a right answer, with the stamp on top. */}
-                <div className="paper-body" style={{ ['--colh' as string]: `${fit.colh}px` }}>
-                  {hit && (
-                    <div key={`s${answered}`} className="pt-1.5" aria-hidden>
-                      {last.kicker && <div className="squig-kicker font-sans text-[9px] font-semibold tracking-wider text-press uppercase">{last.kicker}</div>}
-                      {widths.map((w, i) => (
-                        <div key={i} className="squig" style={{ ['--i' as string]: i }}>
-                          <svg viewBox="0 0 100 10" preserveAspectRatio="none" style={{ width: `${w * 100}%` }}>
-                            <path d={scribble(answered * 7 + i)} pathLength={1} />
-                          </svg>
+                  {/* The copy: faint ruled lines waiting, scribbled under a right answer, with the stamp on top. */}
+                  {copy && (
+                    <div className="paper-body" style={{ ['--colh' as string]: `${fit.colh}px` }}>
+                      {hit && (
+                        <div key={`s${answered}`} className="pt-1.5" aria-hidden>
+                          {last.kicker && <div className="squig-kicker font-sans text-[9px] font-semibold tracking-wider text-press uppercase">{last.kicker}</div>}
+                          {widths.map((w, i) => (
+                            <div key={i} className="squig" style={{ ['--i' as string]: i }}>
+                              <svg viewBox="0 0 100 10" preserveAspectRatio="none" style={{ width: `${w * 100}%` }}>
+                                <path d={scribble(answered * 7 + i)} pathLength={1} />
+                              </svg>
+                            </div>
+                          ))}
                         </div>
-                      ))}
+                      )}
+                      {last && <ScoreStamp key={`t${answered}`} story={last} />}
                     </div>
                   )}
-                  {last && (
-                    <div key={`t${answered}`} className={`score-stamp ${hit ? '' : 'is-miss'} ${hit && last.pts > BREAKING.min ? 'is-scoop' : ''}`} role="img" aria-label={hit ? `${last.pts} points` : 'No points'}>
-                      <span className="score-stamp-icon">{hit ? tierFor(last.pts).icon : '❌'}</span>
-                      <span>{hit ? `+${last.pts}` : '0'}</span>
-                      {hit && last.pts > BREAKING.min && <span className="score-stamp-label">The Scoop</span>}
-                    </div>
-                  )}
+                  {/* No copy: the stamp lands over the whole page under the running head. */}
+                  {!copy && last && <ScoreStamp key={`t${answered}`} story={last} />}
                 </div>
               </div>
             </section>
             <div ref={scene.hostRef} className="contents" />
-            {snap && <i className="lead-mark" style={{ left: snap.x - 3, top: snap.y - 1 }} aria-hidden />}
-            <div className="pencil-slot" aria-hidden>
-              <div ref={pen} className={`pencil ${snap ? 'snapped' : ''}`}><Pencil /></div>
-            </div>
+            {copy && snap && <i className="lead-mark" style={{ left: snap.x - 3, top: snap.y - 1 }} aria-hidden />}
+            {copy && (
+              <div className="pencil-slot" aria-hidden>
+                <div ref={pen} className={`pencil ${snap ? 'snapped' : ''}`}><Pencil /></div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -315,16 +315,29 @@ export function Paper({ edition, mode, answered, points, stories, headline, art,
           {verdict ? (
             <div className="grid gap-2.5" aria-live="polite">
               {/* just where your answer placed; the score itself is stamped on the page */}
-              <p className={`m-0 min-w-0 font-sans text-[14px]/[1.35] ${verdict.pts ? '' : 'text-press'}`}>{verdict.text}</p>
+              <DockText>{verdict.text}</DockText>
               {ready
                 ? <Button tone="primary" autoFocus onClick={onNext!}>{verdict.last ? 'File section →' : 'Next question →'}</Button>
-                : <div className="min-h-[42px] content-center font-sans text-[13px] text-mute italic">{verdict.pts ? 'Writing…' : 'Sharpening…'}</div>}
+                : copy ? <DockText muted center>{verdict.pts ? 'Writing…' : 'Sharpening…'}</DockText> : <div className="min-h-[42px]" />}
             </div>
           ) : scene.phase === 'enter' ? (
-            <div className="min-h-[42px] content-center text-center font-sans text-[13px] text-mute italic">Fresh paper on the desk…</div>
+            <DockText muted center>Fresh paper on the desk…</DockText>
           ) : controls}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The score, slammed down in red ink: its tier icon and points (a miss: ❌ 0, in black), and a line under them. */
+function ScoreStamp({ story }: { story: Story }) {
+  const hit = story.pts > 0;
+  const label = story.stamp ?? (story.pts > BREAKING.min ? 'The Scoop' : undefined);
+  return (
+    <div className={`score-stamp ${hit ? '' : 'is-miss'} ${label ? 'has-label' : ''}`} role="img" aria-label={`${hit ? `${story.pts} points` : 'No points'}${label ? `, ${label}` : ''}`}>
+      <span className="score-stamp-icon">{hit ? tierFor(story.pts).icon : '❌'}</span>
+      <span>{hit ? `+${story.pts}` : '0'}</span>
+      {label && <span className="score-stamp-label">{label}</span>}
     </div>
   );
 }

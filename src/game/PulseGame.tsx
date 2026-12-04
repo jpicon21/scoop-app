@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PulseItem } from '../../shared/types';
-import { capFor, ladderValue, pulseCorrect, pulseStart, tierFor } from '../../shared/game';
+import { capFor, ladderValue, pulseCorrect, pulseStart } from '../../shared/game';
 import { fmt, short } from '../../shared/format';
-import { Button } from '../components/ui';
+import { Choices, DockText } from './Dock';
 import { Paper, type Story } from './Paper';
 import type { RunProps } from './types';
 
 const wikiUrl = (d: PulseItem) => 'https://en.wikipedia.org/wiki/' + encodeURIComponent(d.s);
 
-/** Higher or lower: each right guess is worth its place in your streak. */
+/**
+ * Higher or lower: each right guess is worth its place in your streak. A streak game, so no scribbled copy:
+ * the stamp lands over the page with the streak on it, the coffee shows the streak, and the note ticks ✓ / ✗.
+ */
 export function PulseGame({ edition, answered, points, inRow, answer, next }: RunProps) {
   const cap = capFor(edition, 'pulse');
   const [init] = useState(() => pulseStart(edition));
@@ -27,7 +30,7 @@ export function PulseGame({ edition, answered, points, inRow, answer, next }: Ru
     const ok = pulseCorrect(a, b, up), pts = ok ? ladderValue(inRow + 1) : 0;
     answer(up ? 'up' : 'down', ok, pts);
     setReveal({ ok, up, pts, run: ok ? inRow + 1 : 0 });
-    setStories((x) => [...x, { label: `${b.n}: ${short(b.v)} views`, kicker: ok ? `${inRow + 1} in a row` : '', pts }]);
+    setStories((x) => [...x, { label: `${b.n}: ${short(b.v)} views`, pts, stamp: ok ? `Streak ×${inRow + 1}` : inRow > 0 ? 'Streak lost' : undefined }]);
   };
   const onNext = () => next(() => { setPair({ a: b, b: deck.current.pop()! }); setReveal(null); });
 
@@ -55,6 +58,9 @@ export function PulseGame({ edition, answered, points, inRow, answer, next }: Ru
       answered={answered}
       points={points}
       stories={stories}
+      copy={false}
+      tally="check"
+      mug={{ value: inRow, label: 'streak', aria: `Streak: ${inRow} in a row` }}
       headline={<>More or fewer readers than {a.n}?</>}
       art={
         <div className="grid grid-cols-[minmax(0,1fr)] border-y border-line md:grid-cols-2">
@@ -65,7 +71,7 @@ export function PulseGame({ edition, answered, points, inRow, answer, next }: Ru
           <Card item={b} second>
             <Num
               value={reveal ? fmt(b.v) : '?'}
-              label={reveal ? `${d === 0 ? 'same as the left' : `${short(Math.abs(d))} ${d > 0 ? 'more' : 'fewer'}`}${reveal.ok ? ` · ${tierFor(reveal.pts).icon} +${reveal.pts}` : ''}` : 'views'}
+              label={reveal ? (d === 0 ? 'same as the left' : `${short(Math.abs(d))} ${d > 0 ? 'more' : 'fewer'}`) : 'views'}
               className={reveal ? tone : 'text-mute'}
             />
             <Bar pct={reveal ? pct(b.v) : 0} tone={barTone} />
@@ -79,16 +85,10 @@ export function PulseGame({ edition, answered, points, inRow, answer, next }: Ru
           : `${b.n} had ${fmt(b.v)} views, ${b.v > a.v ? 'more' : 'fewer'} than ${a.n}. Streak reset.`,
       }}
       controls={
-        <>
-          <div className="mb-2 flex justify-between gap-3 font-sans text-[13px] text-mute">
-            <span>Did <b className="text-ink">{b.n}</b> get more views?</span>
-            {inRow > 0 && <span className="shrink-0 text-ink">🔥 {inRow} in a row</span>}
-          </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            <Button tone="primary" onClick={() => go(true)}>▲ Higher</Button>
-            <Button onClick={() => go(false)}>▼ Lower</Button>
-          </div>
-        </>
+        <div className="grid gap-2">
+          <DockText aside={inRow > 0 && `🔥 ${inRow} in a row`}>Did <b>{b.n}</b> get more views?</DockText>
+          <Choices first={{ label: '▲ Higher', onClick: () => go(true) }} second={{ label: '▼ Lower', onClick: () => go(false) }} />
+        </div>
       }
     />
   );
