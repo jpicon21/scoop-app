@@ -60,11 +60,11 @@ export function AnswerBox({ inputRef, value, onChange, onSubmit, placeholder }: 
   );
 }
 
-/** Two answers side by side, as big as the Next button: the first in black, the second in red. */
+/** Two answers side by side, as big as the Next button: the first in black, the second in red (neither changes color on hover). */
 export function Choices({ first, second }: { first: { label: ReactNode; onClick: () => void }; second: { label: ReactNode; onClick: () => void } }) {
   return (
     <div className="grid grid-cols-2 gap-2.5">
-      <Button tone="primary" onClick={first.onClick}>{first.label}</Button>
+      <Button tone="ink" onClick={first.onClick}>{first.label}</Button>
       <Button tone="no" onClick={second.onClick}>{second.label}</Button>
     </div>
   );

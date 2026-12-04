@@ -201,36 +201,49 @@ interface KeyRow { icon: React.ReactNode; value: React.ReactNode; text: React.Re
  * A small titled key (Levels, Scoring): icon, number, meaning, one per line. `wide` makes room for ranges
  * ("140–219"); `big` is the readable size for a section's intro (the review's keys are small print).
  */
-export function KeyTable({ title, rows, wide, big, className = '' }: { title: string; rows: KeyRow[]; wide?: boolean; big?: boolean; className?: string }) {
+/** Whether a key folds up under its title, and how it starts. */
+export type Fold = 'open' | 'closed';
+
+export function KeyTable({ title, rows, wide, big, fold, className = '' }: { title: string; rows: KeyRow[]; wide?: boolean; big?: boolean; fold?: Fold; className?: string }) {
   const cols = big ? (wide ? 'grid-cols-[20px_64px_minmax(0,1fr)]' : 'grid-cols-[20px_32px_minmax(0,1fr)]') : wide ? 'grid-cols-[16px_46px_minmax(0,1fr)]' : 'grid-cols-[16px_30px_minmax(0,1fr)]';
+  const heading = <h3 className={`m-0 font-sans font-semibold tracking-[.12em] text-mute uppercase ${big ? 'text-[10px]' : 'text-[9px]'}`}>{title}</h3>;
+  const list = (
+    <ul className="m-0 list-none p-0">
+      {rows.map((r, i) => (
+        <li key={i} className={`grid items-baseline gap-x-4 border-b border-line last:border-b-0 ${big ? 'py-1' : 'py-0.5'} ${cols} ${r.on ? 'font-semibold text-press' : ''}`}>
+          <span>{r.icon}</span><b className="tabular-nums">{r.value}</b><span>{r.text}{r.on && ' · you'}</span>
+        </li>
+      ))}
+    </ul>
+  );
+  const font = `font-sans text-ink ${big ? 'text-[14px]' : 'text-[10px]'} ${className}`;
+  if (!fold) return <div className={font}><div className="mb-0.5">{heading}</div>{list}</div>;
+  // A folding key: the title row opens and closes it (the chevron turns when it's open).
   return (
-    <div className={`font-sans text-ink ${big ? 'text-[14px]' : 'text-[10px]'} ${className}`}>
-      <h3 className={`m-0 mb-0.5 font-sans font-semibold tracking-[.12em] text-mute uppercase ${big ? 'text-[10px]' : 'text-[9px]'}`}>{title}</h3>
-      <ul className="m-0 list-none p-0">
-        {rows.map((r, i) => (
-          <li key={i} className={`grid items-baseline gap-x-4 border-b border-line last:border-b-0 ${big ? 'py-1' : 'py-0.5'} ${cols} ${r.on ? 'font-semibold text-press' : ''}`}>
-            <span>{r.icon}</span><b className="tabular-nums">{r.value}</b><span>{r.text}{r.on && ' · you'}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <details open={fold === 'open'} className={`group ${font}`}>
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 py-1 [&::-webkit-details-marker]:hidden">
+        {heading}
+        <span aria-hidden className="text-[10px] leading-none text-mute transition-transform group-open:rotate-180">▾</span>
+      </summary>
+      {list}
+    </details>
   );
 }
 
 /** The section's desk titles and the points each takes, yours marked. */
-export function LevelKey({ mode, points, className = '' }: { mode: Mode; points: number; className?: string }) {
+export function LevelKey({ mode, points, fold, className = '' }: { mode: Mode; points: number; fold?: Fold; className?: string }) {
   const ladder = deskLadder(mode), mine = rankFor(points, ladder);
   return (
-    <KeyTable title="Levels" wide className={className}
+    <KeyTable title="Levels" wide fold={fold} className={className}
       rows={ladder.slice().reverse().map((r) => ({ icon: r.icon, value: rankRange(r, ladder), text: r.name, on: r === mine }))} />
   );
 }
 
 /** What each answer is worth in a section. `brief`: just the values, big (a section's intro); else small, with misses and bonuses (the review). */
-export function ScoringKey({ mode, brief, className = '' }: { mode: Mode; brief?: boolean; className?: string }) {
+export function ScoringKey({ mode, brief, fold, className = '' }: { mode: Mode; brief?: boolean; fold?: Fold; className?: string }) {
   const tiers = tiersFor(mode).map((t) => { const r = tierRule(mode, t); return { icon: t.icon, value: t.min, text: r[0].toUpperCase() + r.slice(1) }; });
   return (
-    <KeyTable title="Scoring" big={brief} className={className} rows={brief ? tiers : [
+    <KeyTable title="Scoring" big={brief} fold={fold} className={className} rows={brief ? tiers : [
       ...tiers,
       { icon: '❌', value: 0, text: hasStreak(mode) ? 'Miss (resets your streak)' : 'Miss' },
       { icon: '⭐', value: `+${PERFECT_SECTION}`, text: 'Perfect section' },

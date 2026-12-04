@@ -82,9 +82,9 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
         )}
       </div>
 
-      {/* the levels and the scoring legend under the charts (the page scrolls to them) */}
-      <LevelKey mode={mode} points={points} className="mt-2 shrink-0" />
-      <ScoringKey mode={mode} className="mt-1 shrink-0" />
+      {/* the levels (open) and the scoring legend (closed) under the charts; folding them up gives the charts the room */}
+      <LevelKey mode={mode} points={points} fold="open" className="mt-1 shrink-0" />
+      <ScoringKey mode={mode} fold="closed" className="shrink-0" />
       <AdSlot placement="results" className="mt-2 mb-1 shrink-0" />
     </div>
   );
