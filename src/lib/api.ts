@@ -68,11 +68,15 @@ export const configQuery = queryOptions({
   staleTime: Infinity,
 });
 
-/** Sign up. Pass a Google `credential` to create the player already linked to Google, or a `pin` to set one. */
+/**
+ * Sign up. Pass a Google `credential` to create the player already linked to Google, or a `pin` to set one.
+ * Runs played on this device before signing up are filed to the new byline.
+ */
 export function useRegister() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: { username: string; credential?: string; pin?: string }) => api<RegisterResponse>('/api/players', { method: 'POST', body: JSON.stringify(v) }),
-    onSuccess: savePlayer,
+    onSuccess: (r) => { savePlayer(r); claimRuns(r.id); void flushOutbox(qc); },
   });
 }
 
@@ -89,11 +93,15 @@ export function useGoogleAuth() {
   });
 }
 
-/** Signed in as another player: drop this device's local runs (the server's copy, merged, is restored) and refetch. */
+/**
+ * Signed in as another player: drop this device's local runs (the server's copy is restored) and refetch.
+ * Runs played here without a byline go to the account first.
+ */
 function switchPlayer(qc: QueryClient, player: Me, token: string) {
   clearAllLocalRuns();
   savePlayer({ ...player, token });
-  qc.invalidateQueries();
+  claimRuns(player.id);
+  void flushOutbox(qc).then(() => qc.invalidateQueries());
 }
 
 /** Byline + PIN sign-in (worker/players.ts signInWithPin). A plain guest on this device is merged in. */
@@ -143,8 +151,10 @@ export function useRename() {
 
 /* ---------- runs + standings ---------- */
 // A filed run waits on this device until the Worker has it, so one that never got through (offline, a browser
-// extension in the way, the tab closed) is sent again on the next visit. Kept per player.
+// extension in the way, the tab closed) is sent again on the next visit. Kept per player. Runs played without a
+// byline wait as ANON's until the player signs up or in (claimRuns), then go to that byline.
 const OUTBOX = 'scoop:outbox';
+const ANON = 'anon';
 type Queued = RunBody & { pid: string };
 const queued = (): Queued[] => { try { return JSON.parse(store.get(OUTBOX) ?? '[]') as Queued[]; } catch { return []; } };
 const setQueued = (l: Queued[]) => (l.length ? store.set(OUTBOX, JSON.stringify(l)) : store.del(OUTBOX));
@@ -153,6 +163,27 @@ const unqueue = (run: RunBody, pid?: string) => pid && setQueued(queued().filter
 /** This player's runs that haven't reached the server yet. */
 export const unsentRuns = (pid: string): RunBody[] =>
   queued().filter((x) => x.pid === pid).map((x) => ({ date: x.date, mode: x.mode, answers: x.answers }));
+/** Keeps a run played without a byline, for whoever signs up or in on this device. */
+const keepRun = (run: RunBody) => setQueued([...queued().filter((x) => !same(x, run, ANON)), { ...run, pid: ANON }]);
+/** Runs played here without a byline now belong to `pid` (unless it already has one queued for that section). */
+function claimRuns(pid: string) {
+  const all = queued();
+  setQueued(all.filter((x) => x.pid !== ANON || !all.some((y) => same(y, x, pid))).map((x) => (x.pid === ANON ? { ...x, pid } : x)));
+}
+/** Sends the signed-in player's queued runs now, one at a time; what can't go yet stays queued. */
+async function flushOutbox(qc: QueryClient) {
+  const pid = getPlayer()?.id;
+  if (!pid) return;
+  for (const run of unsentRuns(pid)) {
+    try {
+      await api('/api/runs', { method: 'POST', body: JSON.stringify(run) });
+      unqueue(run, pid);
+    } catch (e) {
+      if (e instanceof ApiError && e.status < 500 && e.status !== 408 && e.status !== 429) unqueue(run, pid);
+    }
+  }
+  for (const k of ['leaderboard', 'history', 'stats', 'my-runs']) qc.invalidateQueries({ queryKey: [k] });
+}
 
 export function useSubmitRun() {
   const qc = useQueryClient();
@@ -170,6 +201,12 @@ export function useSubmitRun() {
     onError: (e, run, pid) => { if (e instanceof ApiError && e.status < 500 && e.status !== 408 && e.status !== 429) unqueue(run, pid); },
     onSettled: () => { for (const k of ['leaderboard', 'history', 'stats']) qc.invalidateQueries({ queryKey: [k] }); },
   });
+}
+
+/** Files a finished run: sent now with a byline, kept on this device for later without one. */
+export function useFileRun() {
+  const submit = useSubmitRun();
+  return (run: RunBody) => (getPlayer() ? submit.mutate(run) : keepRun(run));
 }
 
 export const myRunsQuery = (date: string, playerId: string) =>

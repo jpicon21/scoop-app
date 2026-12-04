@@ -38,7 +38,9 @@ export function HistoryTable() {
       <h2 className="m-0 font-serif text-xl font-bold">Your history</h2>
       <Dek>Every edition you've played. Your daily streak counts editions in a row with at least one section played.</Dek>
 
-      {!player ? null : isPending ? (
+      {!player ? (
+        <p className="py-6 text-center italic text-mute">Create a byline above to keep a history of your editions.</p>
+      ) : isPending ? (
         <p className="py-10 text-center italic text-mute">Pulling the back issues…</p>
       ) : isError ? (
         <p className="py-10 text-center italic text-mute">Your history couldn't be loaded. Try again in a moment.</p>
