@@ -35,6 +35,8 @@ const MIN_VIEWS = 5;
 const TOP = 50;
 /** Re-check an item's category after this many days, a page with no Wikidata item after this many. */
 const ENT_TTL = 120, PAGE_TTL = 7;
+/** Bump when the category rules in worker/build.ts change: every cached item is sorted again (labels and Claude's work are kept). */
+const RULES_VERSION = 2;
 
 // ---------------------------------------------------------------- args and env
 const args = process.argv.slice(2);
@@ -111,7 +113,7 @@ const chunks = <T>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length
 
 // ---------------------------------------------------------------- cache
 /** title -> [QID or '' for none, day checked]; QID -> category ('' none, '!' grim), label, aliases, day checked. */
-interface Cache extends PassCache { pages: Record<string, [string, number]>; ents: Record<string, Ent> }
+interface Cache extends PassCache { pages: Record<string, [string, number]>; ents: Record<string, Ent>; rules?: number }
 function loadCache(): Cache {
   if (!existsSync(cacheFile)) return { pages: {}, ents: {} };
   try { return JSON.parse(gunzipSync(readFileSync(cacheFile)).toString()); } catch { return { pages: {}, ents: {} }; }
@@ -298,6 +300,11 @@ async function main() {
   }
 
   const cache = loadCache();
+  if (cache.rules !== RULES_VERSION) {
+    for (const e of Object.values(cache.ents)) e.d = 0; // stale: re-sorted below
+    cache.rules = RULES_VERSION;
+    log(`category rules changed: re-sorting ${Object.keys(cache.ents).length} cached items`);
+  }
   log(`cache: ${Object.keys(cache.pages).length} titles, ${Object.keys(cache.ents).length} items`);
 
   const views = await readDump(await fetchDump());
