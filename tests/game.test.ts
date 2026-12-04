@@ -6,7 +6,7 @@ import type { Edition, HotMatch } from '../shared/types';
 import {
   CAPS, HOT_MAX, InvalidRun, PERFECT_BONUS, PERFECT_SECTION, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
   hotStart, hotValue, ladderMax, SPIKE_EXACT, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
-  rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, spikeClues, spikeStart, spikeViews, tierRule, dayTopics, likeness, suggests, typoOf, SUGGEST_AT,
+  rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, SPIKE_REACH, spikeClues, spikeOptions, spikeStart, spikeViews, tierRule, dayTopics, likeness, suggests, typoOf, SUGGEST_AT,
   HINT_COST, HINT_MAX, hintLeaks, spikeHeadline, spikeHints, editsWithin, partOf, listFromBuckets, prepHot,
 } from '../shared/game';
 import { norm } from '../shared/format';
@@ -24,7 +24,8 @@ describe('tiers', () => {
 
   it('describes each tier for the scoring key', () => {
     expect(tierRule('hot', TIERS[0])).toBe('The Scoop: #1 in the category');
-    expect(tierRule('hot', TIERS[1])).toBe('Top 0.1% of the category');
+    expect(tierRule('hot', TIERS[1])).toBe('Top 0.5% of the category');
+    expect(tierRule('hot', TIERS[2])).toBe('Top 3% of the category');
     expect(tierRule('hot', TIERS[5])).toBe('Anywhere else on the list');
     expect(tierRule('spike', TIERS[0])).toBe('the exact story');
     expect(tierRule('pulse', TIERS[0])).toBe('10th in a row');
@@ -42,12 +43,15 @@ describe('tiers', () => {
 
 describe('What\'s Hot values', () => {
   it('scales with the list: an 8,000-entry category', () => {
-    expect(hotCuts(8000)).toEqual([1, 8, 80, 400, 1600, Infinity]);
+    expect(hotCuts(8000)).toEqual([1, 40, 240, 1600, 2400, Infinity]);
     const at = (r: number) => hotValue(r, 8000);
-    expect([at(1), at(2), at(8), at(9), at(80), at(81), at(400), at(401), at(1600), at(1601), at(8000)])
+    expect([at(1), at(2), at(40), at(41), at(240), at(241), at(1600), at(1601), at(2400), at(2401), at(8000)])
       .toEqual([75, 50, 50, 35, 35, 25, 25, 10, 10, 5, 5]);
   });
 
+  it('scales with the list: a 4,500-entry category', () => {
+    expect(hotCuts(4500)).toEqual([1, 23, 135, 900, 1350, Infinity]);
+  });
   it('keeps every tier on a short list, one rank each', () => {
     expect([1, 2, 3, 4, 5, 6].map((r) => hotValue(r, 6))).toEqual([75, 50, 35, 25, 10, 5]);
   });
@@ -213,6 +217,23 @@ describe('replay', () => {
     const s = order[i], clue = spikeClues(edition, s).list.find((c) => Math.abs(rankOn(edition, c.v) - rankOn(edition, spikeViews(s))) <= 3)!;
     const log = replay(edition, 'spike', [...order.slice(0, i).map((x) => x.n), clue.n]);
     expect(log.entries[i]).toMatchObject({ ok: false, pts: 0, note: 'A clue, not the answer' });
+  });
+
+  it('Spike review: every story within 100 ranks of the real one, each worth what the run would score', () => {
+    const order = spikeStart(edition);
+    for (const [i, s] of order.slice(0, CAPS.spike).entries()) {
+      const real = rankOn(edition, spikeViews(s)), opts = spikeOptions(edition, s);
+      expect(opts.filter((o) => o.n === s.n)).toMatchObject([{ pts: SPIKE_EXACT, note: `#${real}` }]);
+      for (const o of opts) expect(Math.abs(Number(o.note!.replace(/\D+/g, '')) - real)).toBeLessThanOrEqual(SPIKE_REACH);
+      expect(opts.length).toBe(dayTopics(edition).filter((t) => t.n === s.n || Math.abs(rankOn(edition, t.v) - real) <= SPIKE_REACH).length);
+      // Same points as naming it in a run (after the earlier questions, answered exactly).
+      for (const o of opts.filter((_, k) => k % 15 === 0)) {
+        if (order.slice(0, i).some((x) => x.n === o.n)) continue;
+        const log = replay(edition, 'spike', [...order.slice(0, i).map((x) => x.n), o.n]);
+        expect([o.n, log.entries[i].pts]).toEqual([o.n, o.pts]);
+      }
+    }
+    expect(spikeOptions(edition, order[0], order[0].n).find((o) => o.picked)?.n).toBe(order[0].n);
   });
 
   it('refuses bad runs', () => {

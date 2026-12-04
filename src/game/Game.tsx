@@ -54,9 +54,10 @@ export function Game({ edition }: { edition: Edition }) {
     if (!serverRuns) return;
     const local = getResults(date), localLogs = getLogs(date);
     for (const r of serverRuns) {
-      // Skip runs already here, unless their log predates per-question review options.
+      // Skip runs already here, unless their log predates per-question review options, or the server has rescored
+      // the run since (a scoring change: scripts/rescore.ts).
       const l = localLogs[r.mode];
-      const stale = !!l && (l.right == null || l.entries.some((e) => !e.opts));
+      const stale = !!l && (l.right == null || l.entries.some((e) => !e.opts) || l.points !== r.points);
       if ((local[r.mode] != null && !stale) || getLive()?.mode === r.mode) continue;
       try { setLog(date, r.mode, replay(edition, r.mode, r.answers, r.hits ? resolverFromHits(edition, r.answers, r.hits) : undefined, r.hints ?? undefined)); }
       catch { setLog(date, r.mode, { mode: r.mode, streak: r.streak, right: r.correct, points: r.points, end: r.ended, entries: [] }); }

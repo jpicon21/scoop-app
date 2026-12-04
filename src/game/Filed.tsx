@@ -1,12 +1,12 @@
-// A filed section, above the fold: your score in red, then either your rank among today's players over the
-// points chart, or the questions (cards with every answer that would have counted); at the foot, the
-// section's levels (desk titles and their point ranges) and the scoring legend.
+// A filed section: your score in red and the Chart / Questions tabs, pinned; under them, scrolling, either your rank
+// among today's players over the points chart, or the questions (cards with every answer that would have counted, one
+// after another); at the foot, the section's levels (desk titles and their point ranges) and the scoring legend.
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { usePlayer } from '../lib/player';
 import type { Edition, Mode, RunEntry, RunLog } from '../../shared/types';
-import { HINT_COST, HOT_QUESTIONS, capFor, hotStart, hotValue } from '../../shared/game';
+import { HINT_COST, HOT_QUESTIONS, capFor, hotStart, hotValue, spikeOptions, spikeStart } from '../../shared/game';
 import { useHotList } from '../lib/hotCheck';
 import { plural } from '../../shared/format';
 import { statsQuery } from '../lib/api';
@@ -16,7 +16,7 @@ import { sectionShareText } from '../lib/share';
 
 /**
  * A What's Hot question's card: every answer in the category (thousands on deep editions, fetched when the card is
- * first opened; the top ones until then), searchable, with each one's rank and points and yours pinned on top.
+ * first opened; the top ones until then), searchable, with each one's rank and points (yours marked where it ranks).
  */
 function HotCard({ edition, entry: e, n, open, onToggle }: { edition: Edition; entry: RunEntry; n: number; open: boolean; onToggle: (open: boolean) => void }) {
   const cat = Object.keys(HOT_QUESTIONS).find((k) => HOT_QUESTIONS[k] === e.q) ?? '';
@@ -36,6 +36,19 @@ function HotCard({ edition, entry: e, n, open, onToggle }: { edition: Edition; e
   );
 }
 
+/**
+ * A Spike question's card: every story within reach of the real one on the day's list (100 ranks either side), with
+ * what naming each was worth; searchable, and opening on the real story between its neighbours.
+ */
+function SpikeCard({ edition, entry: e, i, open, onToggle }: { edition: Edition; entry: RunEntry; i: number; open: boolean; onToggle: (open: boolean) => void }) {
+  const s = useMemo(() => spikeStart(edition)[i], [edition, i]);
+  const opts = useMemo<SearchOption[] | undefined>(
+    () => (s ? spikeOptions(edition, s, e.a).map((o) => (o.n === s.n ? { ...o, mark: 'answer' } : o)) : e.opts),
+    [edition, s, e.a, e.opts],
+  );
+  return <QuestionCard entry={e} n={i + 1} opts={opts} open={open} onToggle={onToggle} search={s && opts ? { total: opts.length, loading: false, focus: s.n } : undefined} />;
+}
+
 export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; log: RunLog | null }) {
   const cap = capFor(edition, mode);
   const points = log?.points ?? 0;
@@ -49,9 +62,9 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
   const toggle = (i: number, on: boolean) => setOpen((s) => { const n = new Set(s); if (on) n.add(i); else n.delete(i); return n; });
 
   return (
-    <div className="flex flex-1 flex-col gap-2">
+    <div className="flex min-h-0 flex-1 flex-col">
       {/* your score, close under the section tabs, with Share at the top right (set a little lower, clear of the tabs) */}
-      <div className="-mt-1 mb-2 flex items-start justify-between gap-2">
+      <div className="-mt-1 mb-2 flex shrink-0 items-start justify-between gap-2">
         <p className="m-0 flex items-baseline gap-2" aria-label={`Your score: ${points} points`}>
           <span className="font-display text-[44px] leading-[.8] font-black text-press tabular-nums">{points}</span>
           <span className="font-sans text-[12px] font-semibold tracking-wider text-press uppercase">pts</span>
@@ -59,42 +72,45 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
         </p>
         <ShareButton text={sectionShareText(mode, log)} label="Share this section" className="mt-2.5" />
       </div>
-      <div role="tablist" aria-label="Review" className="flex self-start border border-ink font-sans text-[13px] font-semibold">
+      <div role="tablist" aria-label="Review" className="flex shrink-0 self-start border border-ink font-sans text-[13px] font-semibold">
         {(['chart', 'questions'] as const).map((v) => (
           <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
             className={`cursor-pointer px-3 py-1 capitalize ${view === v ? 'bg-ink text-paper' : 'hover:bg-line/50'}`}>{v}</button>
         ))}
       </div>
 
-      {!player && !edition.practice && (
-        <p className="m-0 font-sans text-[12px] text-mute">
-          Saved in this browser only. <Link to="/account" className="text-inherit">Create a byline</Link> to keep it and get on Top Bylines.
-        </p>
-      )}
+      {/* Everything under the score and tabs scrolls (they stay put): the chart or every question, then the keys. */}
+      <div className="mt-2 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-1">
+        {!player && !edition.practice && (
+          <p className="m-0 shrink-0 font-sans text-[12px] text-mute">
+            <Link to="/account" className="text-inherit">Create a byline</Link> to keep your score and get on Top Bylines.
+          </p>
+        )}
 
-      <div className="relative min-h-[300px] flex-1 shrink-0">
         {view === 'chart' ? (
-          <div className="absolute inset-0 flex items-center justify-center">
-            {/* both charts a little under full size, centred in the box */}
-            <div className="flex h-[94%] w-full max-w-[880px] flex-col gap-2.5">
-              <RankChart className="h-[42%] min-h-[130px]" dist={dist} binSize={stats?.binSize ?? 20} points={points} />
-              <TrendChart className="min-h-0 flex-1" segments={[{ key: mode, cap, entries }]} avg={avg} />
+          <div className="relative min-h-[300px] flex-1 shrink-0">
+            <div className="absolute inset-0 flex items-center justify-center">
+              {/* both charts a little under full size, centred in the box */}
+              <div className="flex h-[94%] w-full max-w-[880px] flex-col gap-2.5">
+                <RankChart className="h-[42%] min-h-[130px]" dist={dist} binSize={stats?.binSize ?? 20} points={points} />
+                <TrendChart className="min-h-0 flex-1" segments={[{ key: mode, cap, entries }]} avg={avg} />
+              </div>
             </div>
           </div>
         ) : (
-          <div className="absolute inset-0 overflow-y-auto">
-            <div className="grid grid-cols-1 items-start gap-2">
-              {entries.map((e, i) => mode === 'hot'
-                ? <HotCard key={i} edition={edition} entry={e} n={i + 1} open={open.has(i)} onToggle={(on) => toggle(i, on)} />
+          <div className="grid shrink-0 grid-cols-1 items-start gap-2">
+            {entries.map((e, i) => mode === 'hot'
+              ? <HotCard key={i} edition={edition} entry={e} n={i + 1} open={open.has(i)} onToggle={(on) => toggle(i, on)} />
+              : mode === 'spike'
+                ? <SpikeCard key={i} edition={edition} entry={e} i={i} open={open.has(i)} onToggle={(on) => toggle(i, on)} />
                 : <QuestionCard key={i} entry={e} n={i + 1} opts={e.opts} open={open.has(i)} onToggle={(on) => toggle(i, on)} />)}
-            </div>
           </div>
         )}
-      </div>
 
-      {/* the levels (open) and the scoring legend (closed) under the charts; folding them up gives the charts the room */}
-      <LevelKey mode={mode} points={points} fold="open" className="mt-1 shrink-0" />
-      <ScoringKey mode={mode} fold="closed" className="shrink-0" />
+        {/* the levels (open) and the scoring legend (closed) under the charts; folding them up gives the charts the room */}
+        <LevelKey mode={mode} points={points} fold="open" className="mt-1 shrink-0" />
+        <ScoringKey mode={mode} fold="closed" className="shrink-0" />
+      </div>
     </div>
   );
 }

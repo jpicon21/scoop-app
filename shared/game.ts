@@ -7,8 +7,8 @@ import { makeRng } from './rng';
 /* ---------------------------------------------------------------- scoring
  * Every right answer is worth one of 5 / 10 / 25 / 35 / 50 / 75 (75 is The Scoop). What sets it depends on the section:
  *   What's Hot  share of the category: #1 in the category is The Scoop (75); the rest score by how far
- *               up the category's list they are as a percentage (top 0.1% = 50, 1% = 35, 5% = 25,
- *               20% = 10, anywhere else = 5), so tiers stay in proportion however long the list is.
+ *               up the category's list they are as a percentage (top 0.5% = 50, 3% = 35, 20% = 25,
+ *               30% = 10, anywhere else = 5), so tiers stay in proportion however long the list is.
  *   Spike       closeness: you type the story you think made the spike; it scores by how near your
  *               answer ranks to the real story on the same list. The exact story = 75, within 3 ranks = 50,
  *               within 10 = 35, within 25 = 25, within 50 = 10, within 100 = 5; further off counts as a miss.
@@ -28,10 +28,10 @@ import { makeRng } from './rng';
  */
 export const TIERS = [
   { min: 75, icon: '🔥', name: 'The Scoop', hot: 0, spike: -1, run: 10 },
-  { min: 50, icon: '🚨', name: 'Breaking', hot: 0.001, spike: 3, run: 8 },
-  { min: 35, icon: '📡', name: 'Exclusive', hot: 0.01, spike: 10, run: 5 },
-  { min: 25, icon: '📺', name: 'Headline', hot: 0.05, spike: 25, run: 4 },
-  { min: 10, icon: '📻', name: 'Bulletin', hot: 0.2, spike: 50, run: 3 },
+  { min: 50, icon: '🚨', name: 'Breaking', hot: 0.005, spike: 3, run: 8 },
+  { min: 35, icon: '📡', name: 'Exclusive', hot: 0.03, spike: 10, run: 5 },
+  { min: 25, icon: '📺', name: 'Headline', hot: 0.2, spike: 25, run: 4 },
+  { min: 10, icon: '📻', name: 'Bulletin', hot: 0.3, spike: 50, run: 3 },
   { min: 5, icon: '📰', name: 'Brief', hot: 1, spike: 100, run: 1 },
 ] as const;
 export type Tier = (typeof TIERS)[number];
@@ -502,9 +502,30 @@ export function spikeScore(edition: Edition, s: Spike, named: Topic): { value: n
   const real = rankOn(edition, spikeViews(s)), yours = rankOn(edition, named.v);
   if (named.n === s.n) return { value: SPIKE_EXACT, real, yours, clue: false };
   if (spikeClues(edition, s).list.some((c) => c.n === named.n)) return { value: 0, real, yours, clue: true };
-  const off = Math.abs(yours - real);
-  const t = TIERS.find((x) => x.spike != null && x.spike >= 0 && off <= x.spike);
-  return { value: t ? t.min : 0, real, yours, clue: false };
+  return { value: spikeOffValue(Math.abs(yours - real)), real, yours, clue: false };
+}
+
+/** Spike: what an answer `off` ranks from the real story is worth (0 past the last tier). */
+const spikeOffValue = (off: number) => TIERS.find((x) => x.spike != null && x.spike >= 0 && off <= x.spike)?.min ?? 0;
+/** Spike: the most ranks an answer can be off and still score (100). */
+export const SPIKE_REACH = Math.max(...TIERS.map((t) => t.spike ?? 0));
+
+/**
+ * For review: every story a spike's answer could have been, the day's list from SPIKE_REACH ranks above the real
+ * story to SPIKE_REACH below (the ones that score), most read first, each with its rank and what naming it was worth.
+ * Clues are on it at 0. `picked` is yours. `keys` (normalized names and aliases) make it searchable.
+ */
+export function spikeOptions(edition: Edition, s: SpikeItem, picked?: string): (RunOption & { keys: string[] })[] {
+  const real = rankOn(edition, spikeViews(s));
+  const clues = new Set(spikeClues(edition, s).list.map((c) => c.n));
+  const out: (RunOption & { keys: string[] })[] = [];
+  for (const t of dayTopics(edition)) {
+    const rank = rankOn(edition, t.v), off = Math.abs(rank - real);
+    if (t.n !== s.n && off > SPIKE_REACH) continue;
+    const pts = t.n === s.n ? SPIKE_EXACT : clues.has(t.n) ? 0 : spikeOffValue(off);
+    out.push({ n: t.n, note: clues.has(t.n) ? `clue · #${rank}` : `#${rank}`, pts, right: pts > 0, picked: t.n === picked, keys: t.keys });
+  }
+  return out;
 }
 
 /* ---------------------------------------------------------------- share wording */
