@@ -138,12 +138,13 @@ The pre-React single-file version is kept in `legacy/index.html` for reference. 
 
 ## Ads
 
-Ads are Google AdSense banners (320×100) on the results screen and the leaderboard; nothing shows while a question is live.
+Ads are Google AdSense banners (320×100) on the results screen and the leaderboard, plus on desktop one ad on each side of the paper
+(300×600 on wide screens, 160×600 on narrower ones). Nothing shows while a question is live.
 They're off until AdSense is set up:
 
 1. Put the site on its own domain (AdSense won't approve `*.workers.dev`) and apply at adsense.google.com.
-2. In AdSense, create two display ad units (fixed size 320×100), one per placement.
-3. Fill `ADSENSE_CLIENT` (`ca-pub-…`), `ADSENSE_SLOT_RESULTS` and `ADSENSE_SLOT_BOARD` in `wrangler.jsonc`, then deploy.
+2. In AdSense, create three display ad units: two fixed 320×100 (results, board) and one responsive for the side rails.
+3. Fill `ADSENSE_CLIENT` (`ca-pub-…`), `ADSENSE_SLOT_RESULTS`, `ADSENSE_SLOT_BOARD` and `ADSENSE_SLOT_RAIL` in `wrangler.jsonc`, then deploy.
    The Worker then serves `/ads.txt` from the publisher id.
 4. In AdSense, Privacy & messaging: turn on the consent message for the EEA, UK and Switzerland. Google's ad script shows it; no code needed.
 

@@ -390,3 +390,12 @@
 .ad-label { font-family: var(--font-sans); font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: var(--color-mute); }
 /* nothing to show (no ad sold, or blocked): drop the box and its label */
 .ad-slot:has(ins[data-ad-status="unfilled"]) { display: none; }
+/* Desktop side ads: centred in the desk on each side of the paper, like a flyer lying there. */
+.ad-rail { position: fixed; top: 50%; z-index: 1; translate: -50% -50%; padding: 6px 8px 8px; background: var(--color-paper);
+  border-radius: 2px; box-shadow: 0 2px 3px rgb(0 0 0 / .18), 0 10px 22px -4px rgb(0 0 0 / .45); }
+.ad-rail-l { left: calc((50% - 230px) / 2); }
+.ad-rail-r { left: calc(50% + 230px + (50% - 230px) / 2); }
+/* never during a live question */
+body:has(.scene) .ad-rail { display: none; }
+/* the badge, mug, notepad and pencil sit where the ads go */
+body.has-rails :is(.dd-lanyard, .dd-clips, .dd-mug, .dd-ring, .dd-pad, .dd-pencil) { display: none; }

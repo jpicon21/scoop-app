@@ -5,6 +5,7 @@ import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 import { Masthead } from '../components/Masthead';
 import { Onboarding } from '../components/Onboarding';
 import { DeskDecor } from '../components/DeskDecor';
+import { SideAds } from '../components/SideAds';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Root,
@@ -16,6 +17,7 @@ function Root() {
   return (
     <>
       <DeskDecor />
+      <SideAds />
       {/* The whole site is one thick newspaper folded in half, lying on the editor's desk: everything
           sits above the fold, sized to the screen (long pages like the leaderboard scroll inside it). */}
       <main className="site-main mx-auto flex h-dvh max-w-[440px] flex-col">
