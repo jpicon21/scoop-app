@@ -95,11 +95,14 @@ const t0 = Date.now();
 /**
  * The edition goes live at 3:15 AM Eastern (shared/day.ts). Before then, lookups stop starting new batches
  * LOOKUP_MARGIN ahead of it and the Claude batch is waited on until CLAUDE_MARGIN ahead, so the build and upload
- * always fit; what's left waits for the next night. A run for a day already past its release has no such limit.
+ * always fit; what's left waits for the next night. A run for a day already past its release, or one that doesn't publish
+ * (no --upload, or --force), has no such limit.
  */
 const LOOKUP_MARGIN = 40 * 60e3, CLAUDE_MARGIN = 12 * 60e3;
 const release = releaseAt(date);
-const beforeRelease = (margin: number) => (t0 < release ? release - margin : Infinity);
+// Only the nightly's own publish has the limit: a manual run (no upload, or --force) builds in full.
+const timeLimited = upload && !flag('force');
+const beforeRelease = (margin: number) => (timeLimited && t0 < release ? release - margin : Infinity);
 let outOfTime = false;
 /** Whether the night's lookups are out of time (logged once). */
 function late() {
