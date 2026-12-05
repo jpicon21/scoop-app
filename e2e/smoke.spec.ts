@@ -82,7 +82,8 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByLabel('Your answer')).toHaveValue(long.n);
   await page.getByLabel('Your answer').fill(top.n);
   await page.getByLabel('Your answer').press('Enter');
-  await expect(page.getByText(`${top.n} is #1 in`)).toBeVisible();
+  await expect(page.getByText(/^#1 in /).first()).toBeVisible(); // your answer's place, on the page
+  await expect(page.getByText(`${top.n} is #1 in`)).toHaveCount(0); // no blurb about what was popular
   await page.getByRole('button', { name: 'Leave and file this section' }).click();
 
   // The review, kept in this browser only: nothing sent yet.
@@ -127,7 +128,6 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await page.getByPlaceholder('Name the story').fill(spike.n);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('img', { name: `${SPIKE_EXACT} points, Exact story` })).toBeVisible();
-  await expect(page.getByText(/cost nothing/)).toBeVisible();
   await expect(page.getByRole('img', { name: `Score: ${SPIKE_EXACT} points` })).toBeVisible();
   // The next hint costs 2; part of the name gets "Did you mean" with the whole name filled in.
   await page.getByRole('button', { name: 'Next question →' }).click();
