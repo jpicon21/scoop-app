@@ -2,7 +2,8 @@
 # in migrations/ only), then a fresh build of the Worker and app. Can also be run by hand.
 #
 # Repository secrets: CLOUDFLARE_API_TOKEN (a token with Workers Scripts: Edit and D1: Edit on the account)
-# and CLOUDFLARE_ACCOUNT_ID. Without them the deploy is skipped with a warning.
+# and CLOUDFLARE_ACCOUNT_ID. Without them the deploy is skipped with a warning. TWITCH_CLIENT_ID and
+# TWITCH_CLIENT_SECRET (optional) are copied to the Worker's secrets.
 name: Deploy
 
 on:
@@ -55,3 +56,13 @@ jobs:
       - name: Build and deploy
         if: steps.cf.outputs.ok
         run: npm run deploy
+      # What's Hot's Twitch streamers: the Worker's hourly snapshot (worker/twitch.ts) needs the Twitch app's id and
+      # secret, kept in the repository's secrets. Without them it's skipped and the Worker takes no snapshots.
+      - name: Twitch secrets
+        if: steps.cf.outputs.ok
+        env:
+          TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
+          TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
+        run: |
+          if [ -z "$TWITCH_CLIENT_ID" ] || [ -z "$TWITCH_CLIENT_SECRET" ]; then echo "::warning::No Twitch snapshots: add the TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET repository secrets."; exit 0; fi
+          node -e 'process.stdout.write(JSON.stringify({ TWITCH_CLIENT_ID: process.env.TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET: process.env.TWITCH_CLIENT_SECRET }))' | npx wrangler secret bulk

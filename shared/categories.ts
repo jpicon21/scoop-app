@@ -55,9 +55,16 @@ export interface Category {
   /**
    * In the news: ranked by how many news articles named each answer yesterday (GDELT, scripts/news.ts), not by
    * Wikipedia reads. Answers are the day's items in the `of` categories (with their sub-categories) that the news
-   * named. A day doesn't also ask the categories in `blocks` (the same answers ranked another way).
+   * named.
    */
-  news?: { of: string[]; blocks?: string[] };
+  news?: { of: string[] };
+  /**
+   * Answers that don't come from Wikipedia: 'twitch', the channels live on Twitch through the day (worker/twitch.ts,
+   * scripts/twitch.ts), ranked by hours watched. Nothing is sorted into it.
+   */
+  source?: 'twitch';
+  /** A day that asks this doesn't also ask these: the same answers, ranked another way. */
+  blocks?: string[];
 }
 
 export const CATEGORIES: Record<string, Category> = {
@@ -348,17 +355,17 @@ export const CATEGORIES: Record<string, Category> = {
   news: {
     q: 'Name a person in the news', help: 'Anyone news stories named yesterday: politicians, celebrities, athletes, business leaders.',
     noun: 'people in the news', kind: 'person', tag: 'News', people: true,
-    news: { of: ['actor', 'comedian', 'director', 'host', 'creator', 'model', 'music', 'sport', 'pol', 'royal', 'exec', 'author'], blocks: ['newsPol', 'newsSport', 'newsStar'] },
+    news: { of: ['actor', 'comedian', 'director', 'host', 'creator', 'model', 'music', 'sport', 'pol', 'royal', 'exec', 'author'] }, blocks: ['newsPol', 'newsSport', 'newsStar'],
   },
   newsPol: {
     q: 'Name a politician in the news', help: 'Presidents, lawmakers, officials and royals, any country.',
     noun: 'politicians in the news', kind: 'political figure', tag: 'Politics', people: true,
-    news: { of: ['pol', 'royal'], blocks: ['pol', 'royal'] },
+    news: { of: ['pol', 'royal'] }, blocks: ['pol', 'royal'],
   },
   newsSport: {
     q: 'Name an athlete or coach in the news', help: 'Any sport, any league.',
     noun: 'athletes in the news', kind: 'athlete', tag: 'Sports', people: true,
-    news: { of: ['sport'], blocks: ['sport'] },
+    news: { of: ['sport'] }, blocks: ['sport'],
   },
   newsStar: {
     q: 'Name a celebrity in the news', help: 'Actors, musicians, comedians, TV hosts, directors, models, influencers.',
@@ -368,7 +375,13 @@ export const CATEGORIES: Record<string, Category> = {
   newsBiz: {
     q: 'Name a company or business leader in the news', help: 'Companies, brands, apps, CEOs, founders and investors.',
     noun: 'business in the news', kind: 'business', tag: 'Business',
-    news: { of: ['exec', 'company', 'app'], blocks: ['exec', 'company', 'app'] },
+    news: { of: ['exec', 'company', 'app'] }, blocks: ['exec', 'company', 'app'],
+  },
+
+  // ---------------------------------------------------------------- from elsewhere
+  twitch: {
+    q: 'Name a Twitch streamer', help: 'Anyone who streamed on Twitch yesterday, any language: their name or their channel name.',
+    noun: 'Twitch streamers', kind: 'online creator', tag: 'Internet', source: 'twitch', blocks: ['creator'],
   },
 
   // ---------------------------------------------------------------- retired (older editions)
@@ -376,8 +389,10 @@ export const CATEGORIES: Record<string, Category> = {
   biz: { q: 'Name a business leader or creator in the news', noun: 'business', kind: 'business leader or creator', tag: 'Business', people: true, retired: true },
 };
 
-/** Categories things are sorted into and asked from, in rotation. */
-export const ACTIVE_CATS = Object.keys(CATEGORIES).filter((k) => !CATEGORIES[k].retired && !CATEGORIES[k].season && !CATEGORIES[k].news);
+/** Categories things are sorted into (Wikidata, Claude) and asked from, in rotation. */
+export const ACTIVE_CATS = Object.keys(CATEGORIES).filter((k) => !CATEGORIES[k].retired && !CATEGORIES[k].season && !CATEGORIES[k].news && !CATEGORIES[k].source);
+/** Everything in rotation: ACTIVE_CATS and the ones with answers from elsewhere (Twitch). */
+export const ROTATION_CATS = Object.keys(CATEGORIES).filter((k) => !CATEGORIES[k].retired && !CATEGORIES[k].season && !CATEGORIES[k].news);
 /** Seasonal categories: asked in their season, ahead of the rotation. */
 export const SEASONAL = Object.keys(CATEGORIES).filter((k) => CATEGORIES[k].season);
 /** In-the-news categories: NEWS_PER_DAY of them every day. */
@@ -476,7 +491,7 @@ export interface PickOptions {
  * The day's What's Hot categories, HOT_PER_DAY of them, at most one per family:
  *   1. a seasonal category in season (with MIN_SEASONAL entries), unless asked within its `every` days;
  *   2. NEWS_PER_DAY in-the-news categories (MIN_LIST entries), the ones asked longest ago first; each also keeps
- *      the categories it `blocks` out of the day;
+ *      the categories it `blocks` out of the day (any category's `blocks` count, both ways);
  *   3. up to MAX_SURGING categories surging today (SURGE+, biggest first), unless asked yesterday;
  *   4. the rest by rotation: of those with MIN_LIST entries, the ones asked longest ago first (`lastAsked`: days since
  *      each was last asked; never = first of all), ties in a shuffled order.
@@ -485,7 +500,7 @@ export interface PickOptions {
 export function pickCategories(sizes: Record<string, number>, lastAsked: Record<string, number>, shuffle: <T>(a: T[]) => T[], opts: PickOptions = {}): string[] {
   const ago = (c: string) => lastAsked[c] ?? NEVER;
   const out: string[] = [], families = new Set<string>();
-  const blocks = (c: string) => (CATEGORIES[c].news?.blocks ?? []).map(familyOf);
+  const blocks = (c: string) => (CATEGORIES[c].blocks ?? []).map(familyOf);
   const add = (c: string) => {
     if (out.length >= HOT_PER_DAY || out.includes(c) || families.has(familyOf(c)) || blocks(c).some((f) => families.has(f))) return false;
     out.push(c);
@@ -501,7 +516,7 @@ export function pickCategories(sizes: Record<string, number>, lastAsked: Record<
   for (const c of shuffle(NEWS_CATS.filter((c) => (sizes[c] ?? 0) >= MIN_LIST)).sort((a, b) => ago(b) - ago(a))) {
     if (news < NEWS_PER_DAY && add(c)) news++;
   }
-  const ready = shuffle(ACTIVE_CATS.filter((c) => (sizes[c] ?? 0) >= MIN_LIST));
+  const ready = shuffle(ROTATION_CATS.filter((c) => (sizes[c] ?? 0) >= MIN_LIST));
   const surging = ready.filter((c) => (opts.surge?.[c] ?? 0) >= SURGE && ago(c) >= 2).sort((a, b) => opts.surge![b] - opts.surge![a]);
   let n = 0;
   for (const c of surging) if (n < MAX_SURGING && add(c)) n++;
