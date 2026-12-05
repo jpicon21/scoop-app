@@ -122,7 +122,7 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   // Spike Watch: a hint at 0 points is free (the score never goes below 0), and the exact story stamps 75.
   await page.getByRole('tab', { name: /Spike Watch/ }).click();
   await page.getByRole('button', { name: "Let's play →" }).click();
-  await page.getByRole('button', { name: /Give me a hint/ }).click();
+  await page.getByRole('button', { name: /Give Hint/ }).click();
   await expect(page.getByText(spikeHints(spike)[0])).toBeVisible();
   await expect(page.getByRole('img', { name: 'Score: 0 points' })).toBeVisible();
   await page.getByPlaceholder('Name the story').fill(spike.n);
@@ -131,7 +131,7 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByRole('img', { name: `Score: ${SPIKE_EXACT} points` })).toBeVisible();
   // The next hint costs 2; part of the name gets "Did you mean" with the whole name filled in.
   await page.getByRole('button', { name: 'Next question →' }).click();
-  await page.getByRole('button', { name: /Give me a hint/ }).click();
+  await page.getByRole('button', { name: /Give Hint/ }).click();
   await expect(page.getByRole('img', { name: `Score: ${SPIKE_EXACT - HINT_COST} points` })).toBeVisible();
   await page.getByPlaceholder('Name the story').fill(part);
   await page.keyboard.press('Enter');

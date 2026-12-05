@@ -13,7 +13,7 @@ import type { RunProps } from './types';
  * is wiped, a misspelled one is corrected for you when it's 80% right or part of a longer name ("Did you mean")
  * or else gets a nudge, and
  * when time's up whatever is in the box is the answer. Under the chart, other stories big that day give
- * a lead; they're never the answer, and naming one scores nothing. Stuck: "Give me a hint", up to two about
+ * a lead; they're never the answer, and naming one scores nothing. Stuck: "Give Hint", up to two about
  * the answer itself, each 2 points off the score so far (never below 0). No scribbled copy: the score is stamped straight over the page.
  */
 export function SpikeGame({ edition, answered, points, landed, answer, hint: payHint, next }: RunProps) {
@@ -163,7 +163,7 @@ export function Clues({ clues, compact }: { clues: SpikeClues; compact?: boolean
 }
 
 /**
- * The hints taken on a spike, then "Give me a hint" for the next one (gone once both are out, or the spike is
+ * The hints taken on a spike, then "Give Hint" for the next one (gone once both are out, or the spike is
  * answered). Tapping it keeps the answer box focused. `compact`: smaller, for the example pop-up.
  */
 export function Hints({ hints, onHint, compact }: { hints: string[]; onHint: (() => void) | null; compact?: boolean }) {
@@ -183,7 +183,7 @@ export function Hints({ hints, onHint, compact }: { hints: string[]; onHint: (()
       {onHint && (
         <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onHint}
           className="group mt-2 inline-flex cursor-pointer items-baseline gap-1.5 rounded-[2px] border-[1.5px] border-ink bg-paper px-2.5 py-1 font-sans text-[13px] font-semibold hover:bg-ink hover:text-paper">
-          <span aria-hidden>💡</span>{hints.length ? 'Give me another hint' : 'Give me a hint'}
+          <span aria-hidden>💡</span>Give Hint
           <span className="text-[12px] font-bold text-press group-hover:text-paper">(−{HINT_COST} pts)</span>
         </button>
       )}

@@ -71,7 +71,7 @@ function SpikeExample() {
         <SpikeChart spike={SPIKE} dayLabel={(i) => dayLabel('2026-01-08', i)} className="h-[80px]" />
         <Clues compact clues={{ topic: 'Music', list: [{ n: 'Bad Bunny', v: 412_000 }, { n: 'Billie Eilish', v: 268_000 }, { n: 'Sabrina Carpenter', v: 191_000 }] }} />
       </Step>
-      <Step n={2} title="You answer" text={<>Stuck? Tap <b>Give me a hint</b>: up to {HINT_MAX} per spike, {HINT_COST} points off each. Then it clicks: awards night.</>}>
+      <Step n={2} title="You answer" text={<>Stuck? Tap <b>Give Hint</b>: up to {HINT_MAX} per spike, {HINT_COST} points off each. Then it clicks: awards night.</>}>
         <div aria-hidden className="grid gap-2">
           <Hints compact hints={spikeHints(SPIKE).slice(0, 1)} onHint={null} />
           <Typed>{SPIKE.n}</Typed>
