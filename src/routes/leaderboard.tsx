@@ -174,7 +174,7 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
       <button type="button" aria-expanded={open} onClick={onToggle}
         className="grid w-full cursor-pointer grid-cols-[32px_minmax(0,1fr)_56px_52px] items-center px-2.5 py-2 text-left text-ink hover:bg-line/30">
         <span className={`font-display leading-none font-black tabular-nums ${podium ? 'text-xl text-press' : 'text-base text-mute'}`}>{r.rank}</span>
-        <span className="flex min-w-0 items-center gap-2 pr-3">
+        <span className="flex min-w-0 items-center gap-1.5 pr-2">
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-baseline gap-1.5">
               <span className={`truncate font-serif text-[15px] ${me ? 'font-bold text-press' : ''}`}>@{r.username}</span>
@@ -186,7 +186,7 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
               {perfectEdition && <span className="emoji-perfect shrink-0 text-[11px]" role="img" aria-label="Perfect edition">🗞️</span>}
             </span>
             {/* out of the top player's, in each section's color; a perfect edition all green */}
-            <span className="mt-1 flex h-[3px] w-full max-w-[184px] bg-line" aria-hidden>
+            <span className="mt-1 flex h-[3px] w-full bg-line" aria-hidden>
               {bar.map(({ id, color, share }) => <span key={id} className="block h-full" style={{ width: `${Math.min(1, share) * 100}%`, background: color }} />)}
             </span>
           </span>
