@@ -89,8 +89,12 @@ export type Board = Mode | 'edition';
 export type Sort = 'points' | 'streak';
 /** Whose scores a board lists: everyone who filed today, or just me and my friends. */
 export type Who = 'all' | 'friends';
-/** My friends' bylines, A to Z (`/api/friends`). */
-export interface FriendsResponse { friends: string[] }
+/** My friends' bylines, A to Z, and the code in my friend link, /friend/<code> (`/api/friends`). */
+export interface FriendsResponse { friends: string[]; code: string }
+/** Whose friend link a code is (`/api/friends/invite/:code`). */
+export interface FriendInvite { username: string }
+/** A friend link opened: `added` and I are now friends. */
+export interface FriendAddedResponse extends FriendsResponse { added: string }
 /**
  * Me among my friends today: `count` friends in all; `players` of us (me included) filed today; `rank`, mine among
  * those by the day's total (null until I file).

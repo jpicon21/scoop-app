@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { Board, Edition, FriendsResponse, GoogleAuthResponse, HistoryResponse, LeaderboardResponse, Me, MyRun, PinAuthResponse, RegisterResponse, RunBody, Sort, StatsResponse, Who } from '../../shared/types';
+import type { Board, Edition, FriendAddedResponse, FriendInvite, FriendsResponse, GoogleAuthResponse, HistoryResponse, LeaderboardResponse, Me, MyRun, PinAuthResponse, RegisterResponse, RunBody, Sort, StatsResponse, Who } from '../../shared/types';
 import { clearPlayer, getPlayer, savePlayer } from './player';
 import { clearAllLocalRuns } from './results';
 import { store } from './storage';
@@ -262,16 +262,26 @@ export const leaderboardQuery = (s: StandingsParams, playerId: string | undefine
 export const friendsQuery = (playerId: string) =>
   queryOptions({ queryKey: ['friends', playerId], queryFn: () => api<FriendsResponse>('/api/friends'), staleTime: 60_000 });
 
-/** Add (`{ add }`) or remove (`{ remove }`) a friend by byline; the answer is the new list. */
-export function useFriendChange(playerId: string) {
+/** Whose friend link this is (no sign-in needed). A bad link isn't tried again. */
+export const inviteQuery = (code: string) =>
+  queryOptions({ queryKey: ['friend-invite', code], queryFn: () => api<FriendInvite>(`/api/friends/invite/${encodeURIComponent(code)}`), staleTime: 5 * 60_000, retry: false });
+
+const friendsChanged = (qc: QueryClient) => { for (const k of ['friends', 'leaderboard']) qc.invalidateQueries({ queryKey: [k] }); };
+
+/** Opens a friend link as the signed-in player: its owner and they are friends, both ways. */
+export function useAcceptInvite() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (c: { add: string } | { remove: string }) => 'add' in c
-      ? api<FriendsResponse>('/api/friends', { method: 'POST', body: JSON.stringify({ username: c.add }) })
-      : api<FriendsResponse>(`/api/friends/${encodeURIComponent(c.remove)}`, { method: 'DELETE' }),
-    onSuccess: (list) => {
-      qc.setQueryData(friendsQuery(playerId).queryKey, list);
-      qc.invalidateQueries({ queryKey: ['leaderboard'] });
-    },
+    mutationFn: (code: string) => api<FriendAddedResponse>('/api/friends', { method: 'POST', body: JSON.stringify({ code }) }),
+    onSuccess: () => friendsChanged(qc),
+  });
+}
+
+/** Stops being friends with a byline, both ways. */
+export function useRemoveFriend() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (username: string) => api<FriendsResponse>(`/api/friends/${encodeURIComponent(username)}`, { method: 'DELETE' }),
+    onSuccess: () => friendsChanged(qc),
   });
 }

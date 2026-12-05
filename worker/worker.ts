@@ -4,7 +4,7 @@ import { memo } from './memo';
 import { available, config, getMe, googleAuth, logout, register, rename, setPin, signInWithPin } from './players';
 import { history, myRuns, submitAnonRun, submitRun } from './runs';
 import { leaderboard, stats } from './leaderboard';
-import { addFriend, getFriends, removeFriend } from './friends';
+import { addFriend, getFriends, getInvite, removeFriend } from './friends';
 import { checkHot, editionExists, hotList, putEdition, putHot } from './hot';
 import { snapTwitch, twitchDay } from './twitch';
 import { easternHour, ensureNightly, nightlyRunning } from './nightly';
@@ -77,6 +77,7 @@ export default {
     if (p === '/api/leaderboard') return leaderboard(req, url, env);
     if (p === '/api/friends' && req.method === 'GET') return getFriends(req, env);
     if (p === '/api/friends' && req.method === 'POST') return addFriend(req, env);
+    if (p.startsWith('/api/friends/invite/') && req.method === 'GET') return getInvite(env, p.split('/')[4]);
     if (p.startsWith('/api/friends/') && req.method === 'DELETE') return removeFriend(req, env, p.split('/')[3]);
 
     if (p.startsWith('/api/stats/')) return stats(p.split('/')[3], env);

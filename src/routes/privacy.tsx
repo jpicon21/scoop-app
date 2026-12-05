@@ -23,7 +23,7 @@ function Privacy() {
         <li><b>If you play without a byline:</b> each section's score is also sent, under a random id that changes every day, so today's averages and rankings include everyone who played. Nothing else about you is sent with it, and it never appears on the leaderboard. If you create a byline later, those scores move to it.</li>
         <li><b>On our server:</b> your username, the answers and scores you file each day (for the leaderboard, your history and streaks) and the date you joined.</li>
         <li><b>If you sign in with Google:</b> your Google account id and email address, so your account works on every device. We don't post anything to your Google account.</li>
-        <li><b>If you add friends:</b> who your friends are, so the Friends board can show how you rank among them. Adding someone makes you their friend too: you appear in their friends list and on their Friends board, and either of you can remove the other. It shows nothing that isn't already on the public leaderboard.</li>
+        <li><b>If you add friends:</b> who your friends are, so the Friends board can show how you rank among them. Friends are made by link only: you send someone your friend link, and when they open it you're on each other's friends list and Friends board. Nobody can add you without your link, and either of you can remove the other. It shows nothing that isn't already on the public leaderboard.</li>
         <li><b>If you set a PIN:</b> a scrambled, one-way form of it (a keyed hash), never the PIN itself, and a count of wrong tries so it can be locked against guessing.</li>
       </ul>
       <p>We don't sell your information. Your username and scores appear on the public leaderboard.</p>

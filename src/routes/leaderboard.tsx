@@ -90,8 +90,8 @@ function Leaderboard() {
           <p className="py-10 text-center italic text-mute">The board couldn't be loaded. Try again in a moment.</p>
         ) : data.rows.length === 0 && friendsOnly ? (
           <p className="py-10 text-center italic text-mute">
-            {!player ? <><Link to="/account" className="text-inherit">Create a byline</Link> to add friends and see how you rank among them.</>
-              : !data.friends?.count ? <>No friends yet. <Link to="/account" className="text-inherit">Add them by username</Link> on your Account page.</>
+            {!player ? <><Link to="/account" className="text-inherit">Create a byline</Link> to get a friend link and see how you rank among your friends.</>
+              : !data.friends?.count ? <>No friends yet. Send them <Link to="/account" className="text-inherit">your friend link</Link>, on your Account page.</>
               : <>None of your friends have filed today yet.</>}
           </p>
         ) : data.rows.length === 0 ? (
@@ -112,7 +112,7 @@ function Leaderboard() {
               <div className="-mx-2.5 border-t-2 border-ink bg-paper"><Row {...rowProps(me)} /></div>
             )}
             {!me && player && <p className="mt-3 mb-0 font-sans text-xs text-mute">File a section today to get on the board.</p>}
-            {friendsOnly && player && <p className="mt-3 mb-0 font-sans text-xs text-mute"><Link to="/account" className="text-inherit">Add friends</Link> by username on your Account page.</p>}
+            {friendsOnly && player && <p className="mt-3 mb-0 font-sans text-xs text-mute">Add friends with <Link to="/account" className="text-inherit">your friend link</Link>, on your Account page.</p>}
             {!player && <p className="mt-3 mb-0 font-sans text-xs text-mute"><Link to="/account" className="text-inherit">Create a byline</Link> to get on the board. Anything you've played today comes with you.</p>}
           </div>
         )}
