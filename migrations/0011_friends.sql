@@ -1,6 +1,6 @@
--- Friends (worker/friends.ts): a player's own list of other bylines, added by username on the Account page. One-way:
--- adding someone puts them on your friends board, not you on theirs, and needs no approval (every score on it is
--- already on the public leaderboard).
+-- Friends (worker/friends.ts): added by username on the Account page. Mutual, with no request to accept: adding
+-- someone makes you friends both ways (a row each way), and removing them removes both (every score on a friends
+-- board is already on the public leaderboard).
 CREATE TABLE IF NOT EXISTS friends (
   player_id TEXT NOT NULL REFERENCES players(id),
   friend_id TEXT NOT NULL REFERENCES players(id),
