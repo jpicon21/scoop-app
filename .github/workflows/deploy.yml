@@ -58,6 +58,15 @@ jobs:
         run: npm run deploy
       # What's Hot's Twitch streamers: the Worker's hourly snapshot (worker/twitch.ts) needs the Twitch app's id and
       # secret, kept in the repository's secrets. Without them it's skipped and the Worker takes no snapshots.
+      # Lets the Worker's cron start the nightly job when GitHub's schedule hasn't (worker/nightly.ts): a fine-grained
+      # token for this repository with Actions: read and write. Without it the Worker can't, and logs that it can't.
+      - name: Nightly dispatch token
+        if: steps.cf.outputs.ok
+        env:
+          NIGHTLY_DISPATCH_TOKEN: ${{ secrets.NIGHTLY_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$NIGHTLY_DISPATCH_TOKEN" ]; then echo "::warning::The Worker can't start the nightly job: add the NIGHTLY_DISPATCH_TOKEN repository secret."; exit 0; fi
+          node -e 'process.stdout.write(JSON.stringify({ NIGHTLY_DISPATCH_TOKEN: process.env.NIGHTLY_DISPATCH_TOKEN }))' | npx wrangler secret bulk
       - name: Twitch secrets
         if: steps.cf.outputs.ok
         env:

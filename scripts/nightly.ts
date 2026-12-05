@@ -644,6 +644,14 @@ async function main() {
   log(`edition ${(body.length / 1024).toFixed(0)} KB, keys ${(Object.values(buckets).reduce((s, x) => s + x.length, 0) / 1024 / 1024).toFixed(1)} MB`);
 
   if (upload) {
+    // Published meanwhile (the Worker's last-resort smaller edition)? The full one takes its place only if nobody
+    // has played it yet; a full one, or one being played, is never swapped.
+    if (!flag('force')) {
+      const r = await get(`${SCOOP_URL}/api/admin/edition/${date}/exists`, { headers: { authorization: `Bearer ${ADMIN_TOKEN}` } }, 3);
+      const now = (await r.json()) as { exists: boolean; deep: boolean; played?: boolean };
+      if (now.exists && (now.deep || now.played !== false)) { log('published meanwhile; keeping it', JSON.stringify(now)); return; }
+      if (now.exists) log('replacing the smaller edition nobody has played yet');
+    }
     // Lists first: the edition going up is what makes the day live.
     for (const [c, text] of Object.entries(buckets)) log('uploaded', JSON.stringify(await put(`/api/admin/hot/${date}/${c}`, text)));
     log('published', JSON.stringify(await put(`/api/admin/edition/${date}`, body)));

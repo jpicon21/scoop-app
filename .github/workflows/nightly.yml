@@ -1,6 +1,7 @@
 # Builds and publishes yesterday's edition from the full day of Wikipedia views (scripts/nightly.ts).
 # Wikimedia posts the day's file about 3 hours after midnight UTC; the job waits for it if it's early.
-# The Worker's own cron (06:15 and 09:15 UTC) is the fallback if this hasn't published by then.
+# Deadline: the day is out by 3 AM Eastern. The Worker's cron starts this job hourly while the day is missing, and at
+# 2:15 AM Eastern builds the smaller edition as a last resort (worker/nightly.ts, worker/worker.ts).
 #
 # Repository secrets: SCOOP_URL (the site, e.g. https://dailyscoop.app), ADMIN_TOKEN (same as the Worker's),
 # CONTACT (a contact for the Wikimedia User-Agent, e.g. an email or the repo URL).
@@ -10,8 +11,13 @@
 name: Nightly edition
 
 on:
+  # Several times, since GitHub's schedule can start late or skip one: each run after the day is out stops at once.
+  # The Worker's cron also starts this job every hour until 1:15 AM Eastern if the day is missing (worker/nightly.ts).
   schedule:
     - cron: '30 3 * * *'
+    - cron: '10 4 * * *'
+    - cron: '50 4 * * *'
+    - cron: '35 5 * * *'
   workflow_dispatch:
     inputs:
       date:

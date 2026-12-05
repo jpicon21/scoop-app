@@ -96,9 +96,13 @@ export async function putEdition(req: Request, env: Env, date: string) {
   return json({ date, bytes: body.length });
 }
 
-/** GET /api/admin/edition/:date/exists : lets the nightly job skip a day that's already out. */
+/**
+ * GET /api/admin/edition/:date/exists : lets the nightly job skip a day that's already out. `played`: whether anyone
+ * has filed a run on it (an edition being played is never swapped).
+ */
 export async function editionExists(req: Request, env: Env, date: string) {
   if (!(await isAdmin(req, env))) return error(401, 'unauthorized');
   const row = await env.DB.prepare('SELECT data FROM editions WHERE date = ?').bind(date).first<{ data: string }>();
-  return json({ exists: !!row, deep: !!row && row.data.includes('"deep":') });
+  const played = !!row && !!(await env.DB.prepare('SELECT 1 FROM runs WHERE date = ?1 UNION ALL SELECT 1 FROM anon_runs WHERE date = ?1 LIMIT 1').bind(date).first());
+  return json({ exists: !!row, deep: !!row && row.data.includes('"deep":'), played });
 }

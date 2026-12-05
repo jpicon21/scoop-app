@@ -29,7 +29,7 @@
   // GOOGLE_CLIENT_ID: OAuth "Web application" client ID from Google Cloud Console (public, not a secret).
   // Leave empty to hide Google sign-in.
   // ADSENSE_CLIENT ("ca-pub-…") and the ad unit ids from AdSense (RAIL: the desktop side ads). Leave empty for no ads (and no /ads.txt).
-  "vars": { "SITE_URL": "https://dailyscoop.app", "CONTACT": "imortle21@gmail.com", "GOOGLE_CLIENT_ID": "", "ADSENSE_CLIENT": "ca-pub-3484197262840045", "ADSENSE_SLOT_FRONT": "", "ADSENSE_SLOT_BOARD": "", "ADSENSE_SLOT_RAIL": "" },
+  "vars": { "SITE_URL": "https://dailyscoop.app", "GITHUB_REPO": "jpicon21/scoop-app", "CONTACT": "imortle21@gmail.com", "GOOGLE_CLIENT_ID": "", "ADSENSE_CLIENT": "ca-pub-3484197262840045", "ADSENSE_SLOT_FRONT": "", "ADSENSE_SLOT_BOARD": "", "ADSENSE_SLOT_RAIL": "" },
   // Per-IP API limits (worker/http.ts rateLimited): sign-ups and renames, other writes, reads. Approximate, per
   // Cloudflare location. namespace_id: any number unique in the Cloudflare account.
   "ratelimits": [

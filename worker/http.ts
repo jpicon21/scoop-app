@@ -11,6 +11,8 @@ export interface Env {
   GOOGLE_CLIENT_ID?: string; // OAuth web client ID; empty = Google sign-in off
   TWITCH_CLIENT_ID?: string;     // secrets (deploy.yml copies them from the repository): the hourly Twitch snapshot (worker/twitch.ts); unset = off
   TWITCH_CLIENT_SECRET?: string;
+  NIGHTLY_DISPATCH_TOKEN?: string; // secret (deploy.yml copies it from the repository): lets the cron start the nightly job (worker/nightly.ts)
+  GITHUB_REPO?: string;           // "owner/name" of this repository, for that
   PIN_PEPPER?: string;       // secret: the key PINs are hashed with (worker/pin.ts); unset = PIN sign-in off. Never change it.
   ADSENSE_CLIENT?: string;       // AdSense publisher id, "ca-pub-…"; empty = no ads, no ads.txt
   ADSENSE_SLOT_FRONT?: string;   // ad unit id for the front page (under the masthead)
