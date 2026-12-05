@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { Board, Edition, GoogleAuthResponse, HistoryResponse, LeaderboardResponse, Me, MyRun, PinAuthResponse, RegisterResponse, RunBody, Sort, StatsResponse } from '../../shared/types';
+import type { Board, Edition, FriendsResponse, GoogleAuthResponse, HistoryResponse, LeaderboardResponse, Me, MyRun, PinAuthResponse, RegisterResponse, RunBody, Sort, StatsResponse, Who } from '../../shared/types';
 import { clearPlayer, getPlayer, savePlayer } from './player';
 import { clearAllLocalRuns } from './results';
 import { store } from './storage';
@@ -250,10 +250,28 @@ export const statsQuery = (date: string) =>
     staleTime: 60_000,
   });
 
-export interface StandingsParams { board: Board; sort: Sort }
+export interface StandingsParams { board: Board; sort: Sort; who: Who }
 export const leaderboardQuery = (s: StandingsParams, playerId: string | undefined) =>
   queryOptions({
-    queryKey: ['leaderboard', s.board, s.sort, playerId ?? null],
-    queryFn: () => api<LeaderboardResponse>(`/api/leaderboard?board=${s.board}&sort=${s.sort}`),
+    queryKey: ['leaderboard', s.board, s.sort, s.who, playerId ?? null],
+    queryFn: () => api<LeaderboardResponse>(`/api/leaderboard?board=${s.board}&sort=${s.sort}&who=${s.who}`),
     staleTime: 30_000,
   });
+
+/* ---------- friends ---------- */
+export const friendsQuery = (playerId: string) =>
+  queryOptions({ queryKey: ['friends', playerId], queryFn: () => api<FriendsResponse>('/api/friends'), staleTime: 60_000 });
+
+/** Add (`{ add }`) or remove (`{ remove }`) a friend by byline; the answer is the new list. */
+export function useFriendChange(playerId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (c: { add: string } | { remove: string }) => 'add' in c
+      ? api<FriendsResponse>('/api/friends', { method: 'POST', body: JSON.stringify({ username: c.add }) })
+      : api<FriendsResponse>(`/api/friends/${encodeURIComponent(c.remove)}`, { method: 'DELETE' }),
+    onSuccess: (list) => {
+      qc.setQueryData(friendsQuery(playerId).queryKey, list);
+      qc.invalidateQueries({ queryKey: ['leaderboard'] });
+    },
+  });
+}
