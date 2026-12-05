@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import sample from '../src/lib/sample-edition.json';
 import type { Edition, HotMatch } from '../shared/types';
 import {
-  CAPS, HOT_MAX, InvalidRun, PERFECT_BONUS, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
+  CAPS, EDITION_PAR, RANKS, HOT_MAX, InvalidRun, PERFECT_BONUS, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
   hotStart, hotValue, ladderMax, SPIKE_EXACT, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
   rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, SPIKE_REACH, spikeClues, spikeOptions, spikeScore, spikeStart, spikeViews, matchHot, tierRule, dayTopics, likeness, suggests, typoOf, SUGGEST_AT,
   HINT_COST, HINT_MAX, hintLeaks, SPIKE_QUESTION, spikeHints, editsWithin, partOf, listFromBuckets, prepHot,
@@ -66,6 +66,13 @@ describe('Pulse ladder', () => {
     expect(Array.from({ length: 10 }, (_, i) => ladderValue(i + 1))).toEqual([10, 25, 25, 35, 35, 50, 50, 75, 75, 75]);
   });
   it('10 for 10 is 455', () => expect(ladderMax(10)).toBe(455));
+});
+
+describe('newsroom titles', () => {
+  it('are shares of a perfect day', () => {
+    expect(EDITION_PAR).toBe(600 + 455 + 450 + 150);
+    expect(RANKS.map((r) => r.min)).toEqual([1400, 1150, 900, 650, 400, 150, 0]);
+  });
 });
 
 describe('levels', () => {

@@ -115,11 +115,10 @@ export const editionBonus = (ends: Partial<Record<Mode, RunEnd | null | undefine
   (['hot', 'pulse', 'spike'] as const).every((m) => ends[m] === 'clear') ? PERFECT_BONUS : 0;
 
 /**
- * A best-case day, used to size the newsroom titles: What's Hot with the top answer in each category
- * (HOT_MAX = 600 is the ceiling), every spike named exactly (6 x 75 = 450),
- * 10 for 10 in Pulse (455), plus the Front Page bonus. A fixed yardstick, not an exact max: values depend on the day's topics.
+ * A perfect day, used to size the newsroom titles: The Scoop on every What's Hot question (600), every spike named
+ * exactly (450), 10 for 10 in Pulse (455), plus the Front Page bonus (150): 1,655.
  */
-export const EDITION_PAR = 1250;
+export const EDITION_PAR = HOT_MAX + CAPS.spike * SPIKE_EXACT + ladderMax(CAPS.pulse) + PERFECT_BONUS;
 
 /** Newsroom titles for a day's edition total: fixed shares of EDITION_PAR, rounded to 50. */
 const r50 = (f: number) => Math.round((EDITION_PAR * f) / 50) * 50;
