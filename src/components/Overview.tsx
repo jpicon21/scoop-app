@@ -310,16 +310,15 @@ function AnswerSearch({ opts, total, loading }: { opts: SearchOption[]; total: n
 export const hintCostText = (cost: number) => (cost ? `−${cost}` : 'free');
 
 /**
- * One question as a collapsible card: what you said, with what was asked beneath it; open it for every possible
- * answer. `question` replaces the entry's own wording (Spike: its headline, under the answer); `aside` goes next to the
- * answer (Spike: the peak, "12K Peak, Dec 2").
+ * One question as a collapsible card: what you said, with what was asked, the points and any hints (a 💡 each) on one
+ * line beneath it; open it for every possible answer. `question` replaces the entry's own wording (Spike: the spike's
+ * peak, "12K Peak, Dec 2", since every spike asks the same question).
  */
-export function QuestionCard({ entry, n, opts, open, onToggle, search, question, aside }: {
+export function QuestionCard({ entry, n, opts, open, onToggle, search, question }: {
   entry: RunEntry; n: number; opts: SearchOption[] | undefined; open: boolean; onToggle: (open: boolean) => void;
   /** A long list (What's Hot, Spike): searchable, with `total` answers in all (`loading` while the rest arrive). */
   search?: { total: number; loading: boolean };
   question?: string;
-  aside?: string;
 }) {
   const t = tierFor(entry.pts);
   const head = (
@@ -329,16 +328,15 @@ export function QuestionCard({ entry, n, opts, open, onToggle, search, question,
           <span className={`min-w-0 truncate font-serif text-[14px]/[1.2] font-bold ${entry.ok ? '' : 'text-press'}`}>
             {entry.ok ? <>{t.icon} {entry.a}</> : <>✕ {entry.a}</>}
           </span>
-          {aside && <span className="shrink-0 font-sans text-[11px] text-mute tabular-nums">{aside}</span>}
-          {/* hints taken, top right, so the question line stays one line: a 💡 each */}
-          {!!entry.hints && (() => {
-            const label = `${plural(entry.hints, 'hint')} (${hintCostText(entry.hintCost ?? entry.hints * HINT_COST)})`;
-            return <span role="img" aria-label={label} title={label} className="emoji-shadow ml-auto shrink-0 text-[12px]">{'💡'.repeat(entry.hints)}</span>;
-          })()}
         </span>
-        <span className="mt-0.5 flex min-w-0 font-sans text-[11.5px]/[1.3] whitespace-nowrap text-mute">
+        <span className="mt-0.5 flex min-w-0 items-baseline font-sans text-[11.5px]/[1.3] whitespace-nowrap text-mute">
           <span className="min-w-0 truncate"><b className="font-semibold">Q{n}</b> · {question ?? entry.q}</span>
           {entry.ok && <span className="shrink-0">&nbsp;· <b className="text-ink">{entry.pts} pts</b></span>}
+          {/* hints taken: a 💡 each */}
+          {!!entry.hints && (() => {
+            const label = `${plural(entry.hints, 'hint')} (${hintCostText(entry.hintCost ?? entry.hints * HINT_COST)})`;
+            return <span className="shrink-0">&nbsp;· <span role="img" aria-label={label} title={label} className="emoji-shadow">{'💡'.repeat(entry.hints)}</span></span>;
+          })()}
         </span>
       </span>
       <span aria-hidden className="shrink-0 font-sans text-xs leading-5 text-mute transition-transform group-open:rotate-180">▾</span>

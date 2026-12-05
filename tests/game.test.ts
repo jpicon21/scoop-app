@@ -7,7 +7,7 @@ import {
   CAPS, HOT_MAX, InvalidRun, PERFECT_BONUS, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
   hotStart, hotValue, ladderMax, SPIKE_EXACT, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
   rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, SPIKE_REACH, spikeClues, spikeOptions, spikeScore, spikeStart, spikeViews, matchHot, tierRule, dayTopics, likeness, suggests, typoOf, SUGGEST_AT,
-  HINT_COST, HINT_MAX, hintLeaks, spikeHeadline, spikeHints, editsWithin, partOf, listFromBuckets, prepHot,
+  HINT_COST, HINT_MAX, hintLeaks, SPIKE_QUESTION, spikeHints, editsWithin, partOf, listFromBuckets, prepHot,
   deskLadder, rankFor, rankRange,
 } from '../shared/game';
 import { norm } from '../shared/format';
@@ -277,15 +277,15 @@ describe('replay', () => {
     }
     expect(spikeOptions(edition, order[0], order[0].n).find((o) => o.picked)?.n).toBe(order[0].n);
   });
-  it('Spike review: most points first, the real story on top, and within a tier the nearest first', () => {
+  it('Spike review: most points first, the real story on top, and within a tier by rank', () => {
     for (const s of spikeStart(edition).slice(0, CAPS.spike)) {
-      const real = rankOn(edition, spikeViews(s)), opts = spikeOptions(edition, s);
+      const opts = spikeOptions(edition, s);
       expect(opts[0]).toMatchObject({ n: s.n, pts: SPIKE_EXACT });
-      const off = (o: { note?: string }) => Math.abs(Number(o.note!.replace(/\D+/g, '')) - real);
+      const rank = (o: { note?: string }) => Number(o.note!.replace(/\D+/g, ''));
       for (let k = 1; k < opts.length; k++) {
         const a = opts[k - 1], b = opts[k];
         expect(a.pts! >= b.pts!).toBe(true);
-        if (a.pts === b.pts && k > 1) expect(off(a) <= off(b)).toBe(true);
+        if (a.pts === b.pts && k > 1) expect(rank(a) <= rank(b)).toBe(true);
       }
     }
   });
@@ -314,16 +314,8 @@ describe('Spike hints and questions', () => {
     expect([HINT_MAX, HINT_COST]).toEqual([2, 2]);
   });
 
-  it('asks what kind of story caused the spike', () => {
-    expect(spikeHeadline(edition, spike('Zzz Nobody', { k: 'athlete' }))).toBe('What athlete caused this spike?');
-    expect(spikeHeadline(edition, spike('Zzz Nobody', { k: 'political figure' }))).toBe('What political figure caused this spike?');
-    expect(spikeHeadline(edition, spike('Zzz Nobody', { k: 'person' }))).toBe('Who caused this spike?');
-    // A kind not on the list, and no What's Hot category: the plain question.
-    expect(spikeHeadline(edition, spike('Zzz Nobody', { k: 'sandwich' }))).toBe('Whose spike is this?');
-    // No kind from Claude: the story's What's Hot category, if it has one.
-    const [cat, list] = Object.entries(edition.hot).find(([c]) => c === 'sport')!;
-    expect(cat).toBe('sport');
-    expect(spikeHeadline(edition, spike(list[0].n))).toBe('What athlete caused this spike?');
+  it("asks the same question of every spike, never the story's kind", () => {
+    expect(SPIKE_QUESTION).toBe('What or who caused this spike?');
   });
 
   it("catches a hint that gives the name away", () => {
