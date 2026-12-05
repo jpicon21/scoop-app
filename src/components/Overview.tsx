@@ -330,10 +330,10 @@ export function QuestionCard({ entry, n, opts, open, onToggle, search, question,
             {entry.ok ? <>{t.icon} {entry.a}</> : <>✕ {entry.a}</>}
           </span>
           {aside && <span className="shrink-0 font-sans text-[11px] text-mute tabular-nums">{aside}</span>}
-          {/* hints taken, top right, so the question line stays one line; what they cost only when they cost something */}
+          {/* hints taken, top right, so the question line stays one line: a 💡 each */}
           {!!entry.hints && (() => {
-            const cost = entry.hintCost ?? entry.hints * HINT_COST;
-            return <span className="ml-auto shrink-0 font-sans text-[11px] text-mute tabular-nums">💡 {plural(entry.hints, 'hint')}{cost ? ` −${cost}` : ''}</span>;
+            const label = `${plural(entry.hints, 'hint')} (${hintCostText(entry.hintCost ?? entry.hints * HINT_COST)})`;
+            return <span role="img" aria-label={label} title={label} className="emoji-shadow ml-auto shrink-0 text-[12px]">{'💡'.repeat(entry.hints)}</span>;
           })()}
         </span>
         <span className="mt-0.5 flex min-w-0 font-sans text-[11.5px]/[1.3] whitespace-nowrap text-mute">
