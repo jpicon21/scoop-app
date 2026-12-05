@@ -330,10 +330,15 @@ export function QuestionCard({ entry, n, opts, open, onToggle, search, question,
             {entry.ok ? <>{t.icon} {entry.a}</> : <>✕ {entry.a}</>}
           </span>
           {aside && <span className="shrink-0 font-sans text-[11px] text-mute tabular-nums">{aside}</span>}
+          {/* hints taken, top right, so the question line stays one line; what they cost only when they cost something */}
+          {!!entry.hints && (() => {
+            const cost = entry.hintCost ?? entry.hints * HINT_COST;
+            return <span className="ml-auto shrink-0 font-sans text-[11px] text-mute tabular-nums">💡 {plural(entry.hints, 'hint')}{cost ? ` −${cost}` : ''}</span>;
+          })()}
         </span>
-        <span className="mt-0.5 block font-sans text-[11.5px]/[1.3] text-mute">
-          <b className="font-semibold">Q{n}</b> · {question ?? entry.q}{entry.ok && <> · <b className="text-ink">{entry.pts} pts</b></>}
-          {!!entry.hints && <> · 💡 {plural(entry.hints, 'hint')} ({hintCostText(entry.hintCost ?? entry.hints * HINT_COST)})</>}
+        <span className="mt-0.5 flex min-w-0 font-sans text-[11.5px]/[1.3] whitespace-nowrap text-mute">
+          <span className="min-w-0 truncate"><b className="font-semibold">Q{n}</b> · {question ?? entry.q}</span>
+          {entry.ok && <span className="shrink-0">&nbsp;· <b className="text-ink">{entry.pts} pts</b></span>}
         </span>
       </span>
       <span aria-hidden className="shrink-0 font-sans text-xs leading-5 text-mute transition-transform group-open:rotate-180">▾</span>
