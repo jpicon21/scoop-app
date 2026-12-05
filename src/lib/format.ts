@@ -4,10 +4,9 @@ export const localDate = (ymd: string, addDays = 0) => {
   return new Date(y, m - 1, d + addDays);
 };
 
-/** The first edition: December 4, 2026 is Vol. I, No. 1. */
-const LAUNCH = new Date(2026, 11, 4);
-/** Today's issue number (local day), counted from the first edition. */
-export function issueNo(now = new Date()) {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  return Math.max(1, Math.round((+today - +LAUNCH) / 864e5) + 1);
+/** The first edition (Dec 3's views, out Dec 4) is Vol. I, No. 1. */
+const FIRST_EDITION = '2026-12-03';
+/** An edition's issue number, counted from the first: it changes when the edition does (3:15 AM Eastern), not at midnight. */
+export function issueNo(editionDate: string) {
+  return Math.max(1, Math.round((Date.parse(`${editionDate}T00:00:00Z`) - Date.parse(`${FIRST_EDITION}T00:00:00Z`)) / 864e5) + 1);
 }

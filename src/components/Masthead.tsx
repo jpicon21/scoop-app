@@ -1,10 +1,15 @@
 import { Link } from '@tanstack/react-router';
 import { TopBar } from './TopBar';
+import { useQuery } from '@tanstack/react-query';
 import { issueNo } from '../lib/format';
+import { editionQuery } from '../lib/api';
+import { releasedDate } from '../../shared/day';
 
 /** The nameplate: menu note top-left, "The Daily Scoop." centred, the edition number top-right, one rule beneath. */
 export function Masthead() {
-  const no = issueNo();
+  const { data } = useQuery(editionQuery);
+  // The edition being served (until it loads, the one that's out by the clock).
+  const no = issueNo(data && !data.practice ? data.date : releasedDate());
   return (
     <header className="relative border-b-2 border-ink px-[var(--gutter)]">
       <TopBar />
