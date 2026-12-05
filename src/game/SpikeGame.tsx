@@ -20,10 +20,9 @@ export function SpikeGame({ edition, answered, points, landed, answer, hint: pay
   const [order] = useState(() => spikeStart(edition));
   const cap = capFor(edition, 'spike');
   const [round, setRound] = useState(0);
-  const [used, setUsed] = useState<string[]>([]);
   const [stories, setStories] = useState<Story[]>([]);
   const [left, setLeft] = useState(SPIKE_SECONDS);
-  /** A nudge above the box: misspelled, not on the list, too far off, already used. */
+  /** A nudge above the box: misspelled, not on the list, or too far off. */
   const [hint, setHint] = useState<string | null>(null);
   /** The answered spike's result, shown until the player taps Next. */
   const [verdict, setVerdict] = useState<{ pts: number; text: string } | null>(null);
@@ -59,7 +58,6 @@ export function SpikeGame({ edition, answered, points, landed, answer, hint: pay
   };
   /** Files a named story: scored by how close it ranks to the real one. */
   const file = (raw: string, named: Topic) => {
-    setUsed((u) => [...u, named.n]);
     const { value: pts, yours, clue } = spikeScore(edition, s, named);
     const off = Math.abs(yours - real);
     settle(raw, pts, named.n === s.n
@@ -73,7 +71,7 @@ export function SpikeGame({ edition, answered, points, landed, answer, hint: pay
     const v = valueRef.current.trim();
     if (!v) return settle(TIMEOUT, 0, `Time's up. It was ${s.n} (#${real} on yesterday's list).`);
     const named = matchHot(dayTopics(edition), v);
-    if (named && !used.includes(named.n)) return file(v, named);
+    if (named) return file(v, named);
     settle(v, 0, `Time's up. It was ${s.n} (#${real} on yesterday's list).`);
   };
   const onNext = () => next(() => { setRound((r) => r + 1); setValue(''); setVerdict(null); setHint(null); setShown(0); paid.current = 0; });
@@ -101,7 +99,6 @@ export function SpikeGame({ edition, answered, points, landed, answer, hint: pay
     const v = value.trim();
     if (!v || verdict) return;
     const topics = dayTopics(edition), named = exactHot(topics, v);
-    if (named && used.includes(named.n)) { setHint(`Already used ${named.n}. Try another.`); setValue(''); return; }
     const sc = named && spikeScore(edition, s, named);
     if (named && sc?.value) return file(v, named);
     if (named && sc?.clue) { setHint(`${named.n} is a clue, not the answer. Keep guessing.`); setValue(''); return; }
@@ -110,10 +107,7 @@ export function SpikeGame({ edition, answered, points, landed, answer, hint: pay
     // filled in for them to file. Any other typo: a nudge to fix it.
     const typo = typoOf(topics, v);
     const sug = typo && suggests(v, typo.k) ? typo.it : partOf(topics, v)?.it;
-    if (sug) {
-      if (used.includes(sug.n)) { setHint(`Already used ${sug.n}. Try another.`); setValue(''); return; }
-      setValue(sug.n); setHint(`Did you mean "${sug.n}"?`); return;
-    }
+    if (sug) { setValue(sug.n); setHint(`Did you mean "${sug.n}"?`); return; }
     if (typo) { setHint(`"${v}" looks misspelled. Fix it and try again.`); return; }
     setHint(`"${v}" isn't on the list. Keep guessing.`);
     setValue('');

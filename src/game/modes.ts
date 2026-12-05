@@ -18,7 +18,7 @@ export const modeInfo = (m: Mode) => MODES.find((x) => x.id === m)!;
  */
 export const RULES: Record<Mode, { h: string; points: string[] }> = {
   hot: {
-    h: "Name what everyone's reading",
+    h: 'Hottest read',
     points: [
       'You get a category, like movies or athletes, with what counts under it.',
       "Name anything in it that people read about on Wikipedia yesterday. 25 seconds, as many guesses as you like.",

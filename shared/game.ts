@@ -579,16 +579,15 @@ export function replay(edition: Edition, mode: Mode, answers: string[], resolve?
     if (!order.length) throw new InvalidRun('no categories today');
     if (edition.deep && !resolve) throw new InvalidRun('needs the server lists');
     const find: HotResolve = resolve ?? ((cat, input) => localMatch(hot[cat], input));
-    const used = new Set<string>();
+    // The same answer can be used again in another question (it counts each time).
     answers.forEach((input, i) => {
       const cat = order[i % order.length], list = hot[cat], q = HOT_QUESTIONS[cat], size = sizes[cat];
       if (input === TIMEOUT) return push({ q, a: 'Time ran out', ok: false, opts: hotOptions(edition, list, { size }) }, 0, '');
       const it = find(cat, input);
-      if (it && !used.has(it.n)) {
-        used.add(it.n);
+      if (it) {
         push({ q, a: it.n, ok: true, opts: hotOptions(edition, list, { picked: it.n, size, mine: it }) }, hotValue(it.rank, size), `#${it.rank} in the category`);
       } else {
-        push({ q, a: input, ok: false, note: it ? 'Already used' : 'Not on the list', opts: hotOptions(edition, list, { size }) }, 0, '');
+        push({ q, a: input, ok: false, note: 'Not on the list', opts: hotOptions(edition, list, { size }) }, 0, '');
       }
     });
   }
@@ -613,15 +612,14 @@ export function replay(edition: Edition, mode: Mode, answers: string[], resolve?
 
   if (mode === 'spike') {
     if (!hasSpikes(edition.spike)) throw new InvalidRun('no spikes today');
-    const order = spikeStart(edition), used = new Set<string>();
+    const order = spikeStart(edition);
     answers.forEach((input, i) => {
       const s = order[i], q = spikeQuestion(edition, s), real = rankOn(edition, spikeViews(s));
       const truth: RunOption = { n: s.n, note: `#${real} today`, pts: SPIKE_EXACT, right: true };
       const h = hints?.[i] ? { hints: hints[i] } : {};
       if (input === TIMEOUT) return push({ q, a: 'Time ran out', ok: false, opts: [truth], ...h }, 0);
       const named = matchHot(dayTopics(edition), input);
-      if (!named || used.has(named.n)) return push({ q, a: input, ok: false, note: named ? 'Already used' : 'Not on the list', opts: [truth], ...h }, 0);
-      used.add(named.n);
+      if (!named) return push({ q, a: input, ok: false, note: 'Not on the list', opts: [truth], ...h }, 0);
       const { value, yours, clue } = spikeScore(edition, s, named);
       const exact = named.n === s.n;
       push({

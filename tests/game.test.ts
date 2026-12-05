@@ -6,7 +6,7 @@ import type { Edition, HotMatch } from '../shared/types';
 import {
   CAPS, HOT_MAX, InvalidRun, PERFECT_BONUS, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
   hotStart, hotValue, ladderMax, SPIKE_EXACT, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
-  rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, SPIKE_REACH, spikeClues, spikeOptions, spikeStart, spikeViews, tierRule, dayTopics, likeness, suggests, typoOf, SUGGEST_AT,
+  rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, SPIKE_REACH, spikeClues, spikeOptions, spikeScore, spikeStart, spikeViews, matchHot, tierRule, dayTopics, likeness, suggests, typoOf, SUGGEST_AT,
   HINT_COST, HINT_MAX, hintLeaks, spikeHeadline, spikeHints, editsWithin, partOf, listFromBuckets, prepHot,
   deskLadder, rankFor, rankRange,
 } from '../shared/game';
@@ -187,7 +187,15 @@ describe('replay', () => {
     expect(log.points).toBe(expected);
   });
 
-  it('What\'s Hot: misses, timeouts and repeats score 0', () => {
+  it('the same answer can be used again, and counts each time (Spike: one story named for two spikes)', () => {
+    const [s0, s1] = spikeStart(edition), named = s0.n;
+    const spikeLog = replay(edition, 'spike', [named, named]);
+    expect(spikeLog.entries[0].pts).toBe(75);
+    expect(spikeLog.entries[1].pts).toBe(spikeScore(edition, s1, matchHot(dayTopics(edition), named)!).value);
+    expect(spikeLog.entries[1].note).not.toBe('Already used');
+  });
+
+  it('What\'s Hot: misses and timeouts score 0', () => {
     const { hot, order } = hotStart(edition);
     const top = hot[order[0]][0].n;
     const log = replay(edition, 'hot', [top, 'zzzz nope', TIMEOUT]);
