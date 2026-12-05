@@ -4,8 +4,8 @@
 //    then creates a byline in Account: the runs they played are filed to it and they're on the leaderboard.
 //  - When the edition can't be loaded, a practice paper that says so.
 //  - A byline with a PIN, signed into again from a browser that has nothing saved.
-//  - A new byline adds the first one as a friend on Account (mutual: the first has them as a friend too), and sees
-//    them on Top Bylines' Friends board.
+//  - A new byline's friend link, opened by the first byline and by a newcomer, makes them friends both ways, and
+//    they show on Top Bylines' Friends board.
 // Any uncaught error on the page fails a test.
 import { expect, test, type Page } from '@playwright/test';
 import sample from '../src/lib/sample-edition.json' with { type: 'json' };
@@ -175,48 +175,64 @@ test('a byline with a PIN can be signed into from another device', async ({ page
   expect(errors).toEqual([]);
 });
 
-test('a byline adds a friend by username and sees them on the Friends board', async ({ page }) => {
+test('a friend link makes two bylines friends, and they share a Friends board', async ({ page }) => {
   const errors = watch(page);
   const friend = played[test.info().project.name];
+  const store = () => page.evaluate(() => ({ ...localStorage }));
+  const signInAs = async (s: Record<string, string>, to: string) => {
+    await page.evaluate((x) => { localStorage.clear(); for (const [k, v] of Object.entries(x)) localStorage.setItem(k, v); }, s);
+    await page.goto(to);
+  };
+  const friendsList = page.getByRole('list', { name: 'Your friends' });
+
   await page.goto('/account');
-  await expect(page.getByRole('heading', { name: 'Friends' })).toHaveCount(0); // nothing to add friends to yet
+  await expect(page.getByRole('heading', { name: 'Friends' })).toHaveCount(0); // no friend link without a byline
   const name = await createByline(page);
-  await expect(page.getByText('No friends added yet.')).toBeVisible();
+  await expect(page.getByText('No friends yet.')).toBeVisible();
+  const link = new URL(await page.getByLabel('Your friend link').inputValue()).pathname;
+  expect(link).toMatch(/^\/friend\/[0-9a-f]{16}$/);
+  const mine = await store();
 
-  // Nobody by that name, then yourself, then the byline that played today (any case, with or without the @).
-  const box = page.getByLabel("Friend's username"), add = page.getByRole('button', { name: 'Add friend' });
-  await box.fill('nobody_by_this_name');
-  await add.click();
-  await expect(page.getByText('No byline by that name.')).toBeVisible();
-  await box.fill(name);
-  await add.click();
-  await expect(page.getByText("That's you.")).toBeVisible();
-  await box.fill(`@${friend.toUpperCase()}`);
-  await add.click();
-  await expect(page.getByRole('list', { name: 'Your friends' }).getByText(`@${friend}`)).toBeVisible();
+  // Your own link, and one that isn't anyone's.
+  await page.goto(link);
+  await expect(page.getByRole('heading', { name: 'This is your own friend link' })).toBeVisible();
+  await page.goto('/friend/0000000000000000');
+  await expect(page.getByText("This friend link isn't valid.")).toBeVisible();
 
-  // Top Bylines: the Friends square opens the board of just you and your friends.
+  // The byline that played today opens it: friends at once, both ways, nothing to accept.
+  await signInAs(playedStore[test.info().project.name], link);
+  await expect(page.getByRole('heading', { name: `You and @${name} are now friends` })).toBeVisible();
+  await page.goto('/account');
+  await expect(friendsList.getByText(`@${name}`)).toBeVisible();
+
+  // Someone new opens it: they create a byline there, and are friends.
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(link);
+  await expect(page.getByRole('heading', { name: `@${name} wants to be friends` })).toBeVisible();
+  const newcomer = byline() + 'n';
+  await page.getByPlaceholder('e.g. front_page_fan').fill(newcomer);
+  await expect(page.getByText('Available.')).toBeVisible();
+  await page.getByRole('button', { name: 'Create byline' }).click();
+  await expect(page.getByRole('heading', { name: `You and @${name} are now friends` })).toBeVisible();
+
+  // Back as the link's owner: both are on the list, and Top Bylines' Friends square opens the board of just you
+  // and your friends (only the one who filed today is on it).
+  await signInAs(mine, '/account');
+  await expect(friendsList.getByRole('listitem')).toHaveCount(2);
+  await expect(friendsList.getByText(`@${friend}`)).toBeVisible();
   await page.goto('/leaderboard');
   const tab = page.getByRole('tab', { name: /Friends/ });
-  await expect(tab).toContainText('1 friend · not filed'); // you haven't played today
+  await expect(tab).toContainText('2 friends · not filed'); // you haven't played today
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('listitem')).toHaveCount(1);
   await expect(page.getByRole('listitem').filter({ hasText: friend })).toHaveCount(1);
-  await expect(page.getByRole('listitem')).toHaveCount(1); // nobody else, whoever else filed today
 
-  // It's mutual, with no request: the friend's own Account lists you already. Removing you there ends it both ways.
-  const mine = await page.evaluate(() => ({ ...localStorage }));
-  const signInAs = async (store: Record<string, string>) => {
-    await page.evaluate((s) => { localStorage.clear(); for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); }, store);
-    await page.goto('/account');
-  };
-  await signInAs(playedStore[test.info().project.name]);
-  await expect(page.getByRole('list', { name: 'Your friends' }).getByText(`@${name}`)).toBeVisible();
-  await page.getByRole('button', { name: `Remove ${name}` }).click();
-  await expect(page.getByText('No friends added yet.')).toBeVisible();
-  await signInAs(mine);
-  await expect(page.getByText('No friends added yet.')).toBeVisible();
-  await page.goto('/leaderboard?who=friends');
+  // Removing a friend ends it both ways.
+  await page.goto('/account');
+  await page.getByRole('button', { name: `Remove ${friend}` }).click();
+  await expect(friendsList.getByRole('listitem')).toHaveCount(1);
+  await signInAs(playedStore[test.info().project.name], '/account');
   await expect(page.getByText('No friends yet.')).toBeVisible();
   expect(errors).toEqual([]);
 });
