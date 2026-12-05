@@ -86,7 +86,7 @@ function scribble(seed: number) {
   return d;
 }
 
-export function Paper({ edition, mode, answered, points, stories, headline, art, controls, verdict, copy = true, tally, mug }: {
+export function Paper({ edition, mode, answered, points, stories, headline, deck, art, controls, verdict, copy = true, tally, mug }: {
   edition: Edition;
   mode: Mode;
   /** Questions answered so far (counts the one under a verdict). */
@@ -96,6 +96,8 @@ export function Paper({ edition, mode, answered, points, stories, headline, art,
   stories: Story[];
   /** The current question. */
   headline: ReactNode;
+  /** Under the question while it's open: what counts as an answer. */
+  deck?: ReactNode;
   art?: ReactNode;
   /** The answer controls, floating at the bottom while the question is open. */
   controls: ReactNode;
@@ -268,7 +270,10 @@ export function Paper({ edition, mode, answered, points, stories, headline, art,
                       </h2>
                     </div>
                   ) : (
-                    <h2 key={`${q}:${scene.phase === 'enter'}`} className="paper-type mt-2.5 mb-2.5 font-serif text-[clamp(24px,6.4vw,34px)]/[1.06] font-extrabold">{headline}</h2>
+                    <div key={`${q}:${scene.phase === 'enter'}`} className="paper-type mt-2.5 mb-2.5">
+                      <h2 className="m-0 font-serif text-[clamp(24px,6.4vw,34px)]/[1.06] font-extrabold">{headline}</h2>
+                      {deck && <p className="m-0 mt-1.5 font-serif text-[15px]/[1.3] text-mute italic">{deck}</p>}
+                    </div>
                   )}
 
                   {art}

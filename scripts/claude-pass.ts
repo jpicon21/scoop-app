@@ -33,7 +33,7 @@ const CATS = ACTIVE_CATS;
  * A cached item (see nightly.ts). `c`: Wikidata's category ('' none, '!' grim); `x`: Claude's, for items
  * Wikidata left without one; `m`: day Claude sorted it; `k`: Claude's nicknames.
  */
-export interface Ent { c: string; x?: string; l?: string; a?: string[]; d: number; m?: number; k?: string[] }
+export interface Ent { c: string; x?: string; l?: string; a?: string[]; d: number; m?: number; k?: string[]; /** seasonal categories it's also in */ s?: string[] }
 /** An item's category: Wikidata's, else Claude's ('' none, '!' grim). */
 export const catOf = (e: Ent | undefined) => (e ? e.c || e.x || '' : '');
 export interface PassCache { ents: Record<string, Ent>; pending?: Pending }
@@ -98,7 +98,6 @@ const nickSchema = {
     properties: { i: { type: 'integer' }, names: { type: 'array', items: { type: 'string' } } } } } },
 };
 
-const CAT_NAME: Record<string, string> = { film: 'movie', tv: 'TV show', actor: 'actor', music: 'music', sport: 'sports', tech: 'tech', pol: 'politics', biz: 'business' };
 
 /**
  * GitHub Actions: identity federation reads a GitHub token from a file, and GitHub's tokens last about
@@ -223,7 +222,7 @@ export async function claudePass(cache: PassCache, input: PassInput, opts: { tod
           model: CLAUDE_MODEL, max_tokens: 16000,
           output_config: { effort: 'low', format: { type: 'json_schema', schema: nickSchema } },
           system: NICK_SYSTEM,
-          messages: [{ role: 'user', content: batch.map((x, i) => `${i}. ${x.n} (${CAT_NAME[x.c] ?? x.c})`).join('\n') }],
+          messages: [{ role: 'user', content: batch.map((x, i) => `${i}. ${x.n} (${CATEGORIES[x.c]?.kind ?? x.c})`).join('\n') }],
         },
       });
     });

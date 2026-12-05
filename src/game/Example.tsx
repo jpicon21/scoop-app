@@ -3,7 +3,7 @@
 // it gives nothing away; the points come from the real rules.
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Mode, PulseItem } from '../../shared/types';
-import { HINT_COST, HINT_MAX, SPIKE_EXACT, HOT_QUESTIONS, HOT_NOUNS, hotValue, ladderValue, spikeHints, tierFor, tierRule, type Spike } from '../../shared/game';
+import { HINT_COST, HINT_MAX, SPIKE_EXACT, HOT_HELP, HOT_QUESTIONS, HOT_NOUNS, hotValue, ladderValue, spikeHints, tierFor, tierRule, type Spike } from '../../shared/game';
 import { dayLabel, fmt, short } from '../../shared/format';
 import { Button, Kicker } from '../components/ui';
 import { modeInfo } from './modes';
@@ -40,10 +40,13 @@ function HotExample() {
   const pts = hotValue(rank, size), rule = tierRule('hot', tierFor(pts));
   return (
     <>
-      <Step n={1} title="The question" text="A category to name something from.">
-        <p className="m-0 border-y border-line py-2 font-serif text-[20px]/[1.15] font-extrabold">{HOT_QUESTIONS.film}</p>
+      <Step n={1} title="The question" text="A category, with what counts under it.">
+        <div className="border-y border-line py-2">
+          <p className="m-0 font-serif text-[20px]/[1.15] font-extrabold">{HOT_QUESTIONS.film}</p>
+          <p className="m-0 mt-1 font-serif text-[14px]/[1.3] text-mute italic">{HOT_HELP.film}</p>
+        </div>
       </Step>
-      <Step n={2} title="You answer" text="Type anything you think people read about yesterday, and file it.">
+      <Step n={2} title="You answer" text="Type the one in it you think the most people read about on Wikipedia yesterday, and file it.">
         <Typed>{answer}</Typed>
       </Step>
       <Step n={3} title="You score" text={<>{answer} is #{rank} in {HOT_NOUNS.film} on yesterday’s list ({rule[0].toLowerCase() + rule.slice(1)}): <b>{pts} points</b>. The #1 movie would have been The Scoop, worth 75.</>}>

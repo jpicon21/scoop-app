@@ -6,9 +6,9 @@
 //   2. map titles to Wikidata items (Wikipedia API) and sort items into categories (Wikidata SPARQL: types,
 //      occupations and, to choose between a person's occupations, their description), the same way the Worker's builder does. Both are cached between runs, so after the first night
 //      only new titles are looked up;
-//   3. per category (34 of them, shared/categories.ts), rank items by views (a redirect's views count for its
-//      article) and keep up to the category's cap; pick the day's 8 (pickCategories: the ones asked longest ago, one
-//      per family) and upload only those;
+//   3. per category (shared/categories.ts), rank items by views (a redirect's views count for its article) and keep
+//      up to the category's cap; pick the day's 8 (pickCategories: a seasonal one in season, up to 2 surging today,
+//      then the ones asked longest ago, one per family) and upload only those;
 //   4. build the rest of the edition (Pulse, Spike, the day list) with the Worker's builder, attach the
 //      category sizes and top answers, and upload: each category's match keys, then the edition.
 //
@@ -29,7 +29,7 @@ import { createInterface } from 'node:readline';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { addDays, buildEdition, classify, eligibleTitle, ymd, type Cat } from '../worker/build';
 import { HOT_QUESTIONS, hotKeyBuckets, prepHot } from '../shared/game';
-import { CATEGORIES, NOT_LISTED, parentOf, pickCategories } from '../shared/categories';
+import { CATEGORIES, NOT_LISTED, SEASON_TAGS, SURGE, parentOf, pickCategories, seasonsOf, surgeOf } from '../shared/categories';
 import { makeRng } from '../shared/rng';
 import type { DeepList, Edition, HotItem } from '../shared/types';
 import { CLAUDE_MODEL, catOf, claudePass, type Ent, type PassCache } from './claude-pass';
@@ -37,6 +37,10 @@ import { headlinesFor, parseTrendsRss, sameTopic, type SearchTrend } from './soc
 
 /** Entries kept per category: broad categories have far more articles read on a given day than narrow ones. */
 const capOf = (c: Cat) => CATEGORIES[c]?.cap ?? 4500;
+/** A category's heat: its top this-many answers' views. */
+const HEAT_TOP = 10;
+/** Days of heat kept. */
+const HEAT_DAYS = 28;
 /** How far back the job looks for when each category was last asked. */
 const ASKED_DAYS = 7;
 /** Most-viewed eligible titles considered each night. */
@@ -132,7 +136,13 @@ const chunks = <T>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length
  * title -> [QID or '' for none, day checked, day last among the candidates];
  * QID -> category ('' none, '!' grim), label, aliases, day checked (see Ent).
  */
-interface Cache extends PassCache { pages: Record<string, [string, number, number?]>; ents: Record<string, Ent>; rules?: number }
+interface Cache extends PassCache {
+  pages: Record<string, [string, number, number?]>;
+  ents: Record<string, Ent>;
+  rules?: number;
+  /** Each day's heat per category (its top HEAT_TOP answers' views), for spotting a surge. */
+  heat?: Record<string, Record<string, number>>;
+}
 function loadCache(): Cache {
   if (!existsSync(cacheFile)) return { pages: {}, ents: {} };
   try { return JSON.parse(gunzipSync(readFileSync(cacheFile)).toString()); } catch { return { pages: {}, ents: {} }; }
@@ -226,7 +236,13 @@ async function lookupPages(titles: string[], cache: Cache) {
   });
 }
 
-/** Categories for QIDs not cached (or stale), from their P31 (instance of), P106 (occupation) and English description. */
+/** Every Wikidata id a seasonal category is tagged by, for the query. */
+const SEASON_IDS = Object.keys(SEASON_TAGS).map((t) => `wd:${t}`).join(', ');
+
+/**
+ * Categories for QIDs not cached (or stale), from their P31 (instance of), P106 (occupation) and English description;
+ * and seasonal categories from their types, genres and main subjects.
+ */
 async function lookupEntities(ids: string[], cache: Cache) {
   // Each item's re-check day is spread by its id, so a night only re-checks a slice of them.
   const ttl = (q: string) => ENT_TTL + (Number(q.slice(1)) % ENT_SPREAD);
@@ -234,9 +250,11 @@ async function lookupEntities(ids: string[], cache: Cache) {
   log(`items to classify: ${todo.length} of ${ids.length}`);
   let done = 0;
   await pool(chunks(todo, 400), 1, async (batch) => {
-    const query = `SELECT ?i (GROUP_CONCAT(DISTINCT ?t) AS ?ts) (GROUP_CONCAT(DISTINCT ?o) AS ?os) (SAMPLE(?d) AS ?desc) WHERE {
+    // Genres and main subjects only as far as a seasonal category needs them (Christmas film, horror film, ...).
+    const query = `SELECT ?i (GROUP_CONCAT(DISTINCT ?t) AS ?ts) (GROUP_CONCAT(DISTINCT ?o) AS ?os) (GROUP_CONCAT(DISTINCT ?g) AS ?gs) (SAMPLE(?d) AS ?desc) WHERE {
       VALUES ?i { ${batch.map((q) => `wd:${q}`).join(' ')} }
       OPTIONAL { ?i wdt:P31 ?t } OPTIONAL { ?i wdt:P106 ?o }
+      OPTIONAL { ?i wdt:P136|wdt:P921 ?g FILTER(?g IN (${SEASON_IDS})) }
       OPTIONAL { ?i schema:description ?d FILTER(lang(?d) = 'en') } } GROUP BY ?i`;
     const j = await sparql(query);
     const qid = (u: string) => u.slice(u.lastIndexOf('/') + 1);
@@ -244,10 +262,12 @@ async function lookupEntities(ids: string[], cache: Cache) {
     for (const b of j.results.bindings) {
       const id = qid(b.i.value);
       const split = (s?: { value: string }) => (s?.value ? s.value.split(' ').map(qid) : []);
-      const { cat, grim } = classify({ aliases: [], p31: split(b.ts), p106: split(b.os), desc: b.desc?.value });
+      const p31 = split(b.ts);
+      const { cat, grim } = classify({ aliases: [], p31, p106: split(b.os), desc: b.desc?.value });
+      const seasons = grim || p31.includes('Q5') ? [] : seasonsOf([...p31, ...split(b.gs)]);
       const prev = cache.ents[id];
       // Keep what Claude added (its category, nicknames) and the label if the category didn't change.
-      cache.ents[id] = { c: grim ? '!' : cat ?? '', d: today, ...(prev?.c === (cat ?? '') && prev.l != null ? { l: prev.l, a: prev.a } : {}), ...(prev?.x ? { x: prev.x, m: prev.m } : prev?.m != null ? { m: prev.m } : {}), ...(prev?.k ? { k: prev.k } : {}) };
+      cache.ents[id] = { c: grim ? '!' : cat ?? '', d: today, ...(prev?.c === (cat ?? '') && prev.l != null ? { l: prev.l, a: prev.a } : {}), ...(prev?.x ? { x: prev.x, m: prev.m } : prev?.m != null ? { m: prev.m } : {}), ...(prev?.k ? { k: prev.k } : {}), ...(seasons.length ? { s: seasons } : {}) };
       got.add(id);
     }
     for (const id of batch) if (!got.has(id)) cache.ents[id] = { ...cache.ents[id], c: '', d: today };
@@ -283,7 +303,7 @@ function buildLists(views: Map<string, number>, titles: string[], cache: Cache) 
   const items = new Map<string, { v: number; titles: string[] }>();
   for (const t of titles) {
     const q = cache.pages[t]?.[0], e = q && cache.ents[q], c = catOf(e || undefined);
-    if (!e || !c || c === '!' || NOT_LISTED.has(q)) continue;
+    if (!e || c === '!' || (!c && !e.s?.length) || NOT_LISTED.has(q)) continue;
     const it = items.get(q) ?? { v: 0, titles: [] };
     it.v += views.get(t)!;
     it.titles.push(t);
@@ -295,8 +315,9 @@ function buildLists(views: Map<string, number>, titles: string[], cache: Cache) 
   const byCat = new Map<Cat, [string, { v: number; titles: string[] }][]>();
   for (const [q, it] of items) {
     const c = catOf(cache.ents[q]) as Cat;
-    // Its own category, and the broader one it's part of (a soccer player is also an athlete).
-    for (const k of [c, parentOf(c)]) if (k) (byCat.get(k) ?? byCat.set(k, []).get(k)!).push([q, it]);
+    // Its own category, the broader one it's part of (a soccer player is also an athlete), and any seasonal ones (a
+    // Christmas movie is also a movie).
+    for (const k of [c, parentOf(c), ...(cache.ents[q].s ?? [])]) if (k) (byCat.get(k) ?? byCat.set(k, []).get(k)!).push([q, it]);
   }
   for (const [c, arr] of byCat) {
     if (!HOT_QUESTIONS[c] || CATEGORIES[c]?.retired) continue;
@@ -423,7 +444,7 @@ async function main() {
     for (const t of titles) if (cache.pages[t]) cache.pages[t][2] = today;
     const qids = [...new Set(titles.map((t) => cache.pages[t][0]).filter(Boolean))];
     await lookupEntities(qids, cache);
-    await lookupLabels(qids.filter((q) => catOf(cache.ents[q]) && catOf(cache.ents[q]) !== '!'), cache);
+    await lookupLabels(qids.filter((q) => (catOf(cache.ents[q]) || cache.ents[q].s?.length) && catOf(cache.ents[q]) !== '!'), cache);
   } finally {
     pruneCache(cache);
     saveCache(cache); // keep what we learned even if a lookup failed
@@ -431,10 +452,22 @@ async function main() {
 
   let { lists, ids } = buildLists(views, titles, cache);
 
-  // Today's 8 What's Hot categories: the ones asked longest ago, one per family.
+  // How hot each category is today (its top answers' views), against its usual: a final, an awards night or a death
+  // makes one surge, and it's asked that day.
+  const heat = Object.fromEntries(Object.entries(lists).map(([c, l]) => [c, l!.slice(0, HEAT_TOP).reduce((s, x) => s + x.v, 0)]));
+  cache.heat = Object.fromEntries(Object.entries({ ...cache.heat, [date]: heat }).filter(([d]) => d <= date && d > ymd(addDays(day, -HEAT_DAYS))));
+  const surge: Record<string, number> = {};
+  for (const c of Object.keys(heat)) {
+    const x = surgeOf(heat[c], Object.entries(cache.heat).filter(([d]) => d < date).map(([, h]) => h[c]).filter((v) => v != null));
+    if (x != null) surge[c] = x;
+  }
+  saveCache(cache);
+
+  // Today's 8 What's Hot categories: a seasonal one in season, what's surging, then the ones asked longest ago.
   const recent = await lastAsked();
-  const asked = pickCategories(Object.fromEntries(Object.entries(lists).map(([c, l]) => [c, l!.length])), recent, makeRng(date + 'cats').shuffle);
-  log(`What's Hot today: ${asked.join(', ')} (${Object.keys(lists).length} categories, ${Object.keys(recent).length} asked in the last ${ASKED_DAYS} days)`);
+  const asked = pickCategories(Object.fromEntries(Object.entries(lists).map(([c, l]) => [c, l!.length])), recent, makeRng(date + 'cats').shuffle, { date, surge });
+  const surging = asked.filter((c) => (surge[c] ?? 0) >= SURGE);
+  log(`What's Hot today: ${asked.join(', ')} (${Object.keys(lists).length} categories, ${Object.keys(recent).length} asked in the last ${ASKED_DAYS} days${surging.length ? `; surging: ${surging.map((c) => `${c} ×${surge[c].toFixed(1)}`).join(', ')}` : ''})`);
 
   // What people are searching for and posting about: Spike tries Google's trending stories first, and the
   // headlines go to Claude for the hints.
@@ -476,8 +509,8 @@ async function main() {
   edition.deep = deep;
 
   // Report: sizes and the top of each list, to eyeball before (or after) it goes out.
-  const report = [`## Edition ${date}`, '', `What's Hot asks: ${asked.join(', ')}`, '', '| Category | Today | Last asked | Entries | Top 5 | Last |', '|---|---|---|---|---|---|',
-    ...Object.entries(lists).sort((a, b) => b[1]!.length - a[1]!.length).map(([c, l]) => `| ${c} | ${asked.includes(c) ? '✓' : ''} | ${recent[c] ? `${recent[c]}d ago` : ''} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} views |`),
+  const report = [`## Edition ${date}`, '', `What's Hot asks: ${asked.join(', ')}`, '', '| Category | Today | Last asked | Heat | Entries | Top 5 | Last |', '|---|---|---|---|---|---|---|',
+    ...Object.entries(lists).sort((a, b) => b[1]!.length - a[1]!.length).map(([c, l]) => `| ${c}${CATEGORIES[c]?.season ? ' (seasonal)' : ''} | ${asked.includes(c) ? '✓' : ''} | ${recent[c] ? `${recent[c]}d ago` : ''} | ${surge[c] != null ? `×${surge[c].toFixed(2)}` : ''} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} views |`),
     '', `Claude: ${useClaude ? CLAUDE_MODEL : 'off'}${cache.pending ? ` (batch ${cache.pending.id} pending)` : ''}`, `Pulse ${edition.pulse.length} · Spike ${edition.spike.length} (${edition.spike.filter((x) => x.h).length} with Claude's hints: ${edition.spike.map((x) => x.k ?? '?').join(', ')}) · day list ${Object.values(edition.hot).flat().length}`,
     `Trending on Google: ${google.size} matched to articles; in Spike: ${edition.spike.filter((x) => google.has(x.s)).map((x) => `${x.n} (${google.get(x.s)!.q}, ${google.get(x.s)!.traffic}+)`).join(', ') || 'none'} · Bluesky: ${bluesky.length} topics`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
   console.log('\n' + report + '\n');

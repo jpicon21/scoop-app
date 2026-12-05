@@ -1,6 +1,9 @@
 // What's Hot categories (shared/categories.ts): the table is consistent, and each day's 8 rotate.
 import { describe, expect, it } from 'vitest';
-import { ACTIVE_CATS, CATEGORIES, HOT_PER_DAY, MIN_LIST, byDescription, familyOf, pickCategories } from '../shared/categories';
+import {
+  ACTIVE_CATS, CATEGORIES, HOT_PER_DAY, MAX_SURGING, MIN_LIST, MIN_SEASONAL, SEASONAL, SURGE, byDescription, categoryOfQuestion,
+  familyOf, inSeason, pickCategories, seasonsOf, surgeOf,
+} from '../shared/categories';
 import { makeRng } from '../shared/rng';
 
 describe('the category table', () => {
@@ -32,6 +35,27 @@ describe('the category table', () => {
       seen.set(id, c);
     }
   });
+  it('says under every question what counts, and still knows questions by their old wording', () => {
+    for (const c of [...ACTIVE_CATS, ...SEASONAL]) expect([c, !!CATEGORIES[c].help]).toEqual([c, true]);
+    expect(categoryOfQuestion('Name an actor or actress')).toBe('actor');
+    expect(categoryOfQuestion('Name an actor or actress in the news')).toBe('actor'); // the wording before
+    expect(categoryOfQuestion('Name a company, app or game in the news')).toBe('tech'); // retired
+    expect(categoryOfQuestion('Name a planet')).toBeUndefined();
+  });
+  it('has seasons with a window and Wikidata tags, outside the rotation', () => {
+    expect(SEASONAL).toEqual(expect.arrayContaining(['xmas', 'horror', 'romance']));
+    for (const c of SEASONAL) {
+      const { from, to, tags } = CATEGORIES[c].season!;
+      expect([c, /^\d\d-\d\d$/.test(from) && /^\d\d-\d\d$/.test(to), tags.length > 0, ACTIVE_CATS.includes(c)]).toEqual([c, true, true, false]);
+    }
+    expect(inSeason('xmas', '2026-12-04')).toBe(true);
+    expect(inSeason('xmas', '2026-11-24')).toBe(false);
+    expect(inSeason('xmas', '2026-12-27')).toBe(false);
+    expect(inSeason('horror', '2026-10-31')).toBe(true);
+    expect(seasonsOf(['Q11424', 'Q28026639'])).toEqual(['xmas']); // a film whose genre is Christmas film
+    expect(seasonsOf(['Q11424', 'Q200092', 'Q860626']).sort()).toEqual(['horror', 'romance']);
+    expect(seasonsOf(['Q11424'])).toEqual([]);
+  });
   it('has a different question for every category (old editions included)', () => {
     const qs = Object.values(CATEGORIES).map((d) => d.q);
     expect(new Set(qs).size).toBe(qs.length);
@@ -45,6 +69,32 @@ describe('the category table', () => {
 });
 
 describe('the day\'s categories', () => {
+  it('asks a seasonal category in season, every other day', () => {
+    const sizes = { ...Object.fromEntries(ACTIVE_CATS.map((c) => [c, 5000])), xmas: MIN_SEASONAL, horror: 5000 };
+    const pick = (date: string, lastAsked: Record<string, number> = {}) => pickCategories(sizes, lastAsked, makeRng(date).shuffle, { date });
+    expect(pick('2026-12-04')[0]).toBe('xmas');
+    expect(pick('2026-12-04', { xmas: 1 })).not.toContain('xmas'); // asked yesterday
+    expect(pick('2026-12-04', { xmas: 2 })[0]).toBe('xmas');
+    expect(pick('2026-12-30')).not.toContain('xmas'); // out of season
+    expect(pick('2026-12-04')).not.toContain('horror');
+    expect(pickCategories({ ...sizes, xmas: MIN_SEASONAL - 1 }, {}, makeRng('x').shuffle, { date: '2026-12-04' })).not.toContain('xmas');
+  });
+  it(`asks up to ${MAX_SURGING} categories surging today ahead of the rotation, unless asked yesterday`, () => {
+    const big = Object.fromEntries(ACTIVE_CATS.map((c) => [c, 5000]));
+    const lastAsked = Object.fromEntries(ACTIVE_CATS.map((c) => [c, 3]));
+    lastAsked.football = 2; lastAsked.film = 2; lastAsked.music = 2; lastAsked.pol = 1;
+    const surge = { football: SURGE * 2, film: SURGE + 0.5, music: SURGE, pol: SURGE * 3, actor: SURGE - 0.1 };
+    const day = pickCategories(big, lastAsked, makeRng('s').shuffle, { surge });
+    expect(day.slice(0, 2)).toEqual(['football', 'film']); // biggest surge first; pol was asked yesterday
+    expect(day).not.toContain('music'); // a third surge waits its turn (asked 2 days ago, behind the 3-day-olds)
+    expect(day).not.toContain('pol');
+  });
+  it('measures a surge against the median of the days before', () => {
+    expect(surgeOf(300, [100, 90, 110, 100, 1000])).toBe(3);
+    expect(surgeOf(300, [100, 100, 100, 100])).toBeUndefined(); // too little history
+    expect(surgeOf(100, [0, 0, 0, 0, 0])).toBeUndefined();
+  });
+
   const big = Object.fromEntries(ACTIVE_CATS.map((c) => [c, 5000]));
   const shuffle = makeRng('2026-12-05cats').shuffle;
 
