@@ -122,6 +122,7 @@ function Leaderboard() {
  */
 function DaySquares({ row, board, players, onPick, className = '' }: { row: LeaderRow | null; board: Board; players: number; onPick?: (b: Board) => void; className?: string }) {
   const total = board === 'edition' && row ? row.points : MODE_IDS.reduce((s, m) => s + (row?.games[m]?.points ?? 0), 0);
+  const right = MODE_IDS.reduce((s, m) => s + (row?.games[m]?.right ?? 0), 0);
   const cell = (b: Board, i: number) =>
     `@container min-w-0 px-2.5 py-1.5 text-left text-ink ${i % 2 ? 'border-l border-line' : ''} ${i >= 2 ? 'border-t border-line' : ''} ${onPick ? `cursor-pointer hover:bg-line/30 ${board === b ? 'bg-field shadow-[inset_0_-3px_0_var(--color-press)]' : ''}` : ''}`;
   const Square = ({ b, i, children }: { b: Board; i: number; children: React.ReactNode }) => onPick
@@ -132,8 +133,11 @@ function DaySquares({ row, board, players, onPick, className = '' }: { row: Lead
       {MODE_IDS.map((m, i) => <Square key={m} b={m} i={i}><GameCell m={m} g={row?.games[m]} /></Square>)}
       <Square b="edition" i={3}>
         <div className="truncate font-sans text-[10px] font-semibold tracking-[.1em] text-mute uppercase">Total</div>
-        <div className="font-display text-[18px] leading-tight font-black tabular-nums">{row ? fmt(total) : '—'}</div>
-        <div className="truncate font-sans text-[11px] text-mute">{row && board === 'edition' ? <>#{row.rank} of {fmt(players)}</> : row ? 'points today' : 'Not on the board yet'}</div>
+        <div className="font-display text-[18px] leading-tight font-black tabular-nums">
+          {row ? fmt(total) : '—'}{row && board === 'edition' && <span className="ml-1 font-sans text-[11px] font-semibold text-mute"><span className="font-normal">– </span>#{row.rank}<span className="font-normal">/{fmt(players)}</span></span>}
+        </div>
+        {/* like the sections' squares: the day's newsroom title for the total (RANKS) and how many right */}
+        <div className="font-sans text-[length:min(10.5px,6.2cqi)]/[1.3] tracking-[-.01em] whitespace-nowrap text-mute">{row ? <>{rankFor(total).name} · {right} right</> : 'Not on the board yet'}</div>
       </Square>
     </div>
   );
