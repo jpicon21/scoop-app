@@ -76,6 +76,8 @@ jobs:
         if: ${{ !inputs.claude_check }}
         run: npm run nightly -- --upload --wait 120 ${{ inputs.date && format('--date {0}', inputs.date) || '' }} ${{ inputs.force && '--force' || '' }}
         env:
+          # The day's dump is counted in memory: past Node's default heap (about 2 GB) on a busy day. The runner has more.
+          NODE_OPTIONS: --max-old-space-size=6144
           SCOOP_URL: ${{ secrets.SCOOP_URL }}
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           CONTACT: ${{ secrets.CONTACT }}
