@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { usePlayer } from '../lib/player';
 import type { Edition, Mode, RunEntry, RunLog } from '../../shared/types';
-import { HINT_COST, SPIKE_QUESTION, capFor, hotStart, hotValue, spikeOptions, spikePeak, spikeStart } from '../../shared/game';
+import { HINT_COST, capFor, hotStart, hotValue, spikeOptions, spikePeak, spikeStart } from '../../shared/game';
 import { useHotList } from '../lib/hotCheck';
 import { plural } from '../../shared/format';
 import { statsQuery } from '../lib/api';
@@ -39,8 +39,8 @@ function HotCard({ edition, entry: e, n, open, onToggle }: { edition: Edition; e
 
 /**
  * A Spike question's card: every story within reach of the real one on the day's list (100 ranks either side), with
- * what naming each was worth, most points first (the real story at the top); searchable. The question goes under the
- * answer, like What's Hot's, and the spike's peak next to it.
+ * what naming each was worth, most points first (the real story at the top); searchable. Under your answer, the
+ * spike's peak in place of the question, which is the same for every spike.
  */
 function SpikeCard({ edition, entry: e, i, open, onToggle }: { edition: Edition; entry: RunEntry; i: number; open: boolean; onToggle: (open: boolean) => void }) {
   const s = useMemo(() => spikeStart(edition)[i], [edition, i]);
@@ -50,7 +50,7 @@ function SpikeCard({ edition, entry: e, i, open, onToggle }: { edition: Edition;
   );
   return (
     <QuestionCard entry={e} n={i + 1} opts={opts} open={open} onToggle={onToggle} search={s && opts ? { total: opts.length, loading: false } : undefined}
-      question={SPIKE_QUESTION} aside={s && spikePeak(edition, s)} />
+      question={s && spikePeak(edition, s)} />
   );
 }
 
