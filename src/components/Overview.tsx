@@ -233,12 +233,12 @@ export function KeyTable({ title, rows, wide, big, fold, className = '' }: { tit
   );
 }
 
-/** The section's desk titles and the points each takes, yours marked. */
-export function LevelKey({ mode, points, fold, className = '' }: { mode: Mode; points: number; fold?: Fold; className?: string }) {
-  const ladder = deskLadder(mode), mine = rankFor(points, ladder);
+/** The section's desk titles and the points each takes (`best`: that day's perfect score, the top title), yours marked. */
+export function LevelKey({ mode, points, best, fold, className = '' }: { mode: Mode; points: number; best: number; fold?: Fold; className?: string }) {
+  const ladder = deskLadder(mode, best), mine = rankFor(points, ladder);
   return (
     <KeyTable title="Levels" wide fold={fold} className={className}
-      rows={ladder.slice().reverse().map((r) => ({ icon: r.icon, value: rankRange(r, ladder), text: r.name, on: r === mine }))} />
+      rows={ladder.slice().reverse().map((r) => ({ icon: r.icon, value: rankRange(r, ladder), text: r === ladder[0] ? `${r.name}: a perfect score` : r.name, on: r === mine }))} />
   );
 }
 

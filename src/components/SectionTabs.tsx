@@ -1,17 +1,18 @@
 import type { Mode } from '../../shared/types';
-import { deskLadder, rankFor } from '../../shared/game';
+import { deskLadder, rankFor, sectionBest } from '../../shared/game';
+import type { Edition } from '../../shared/types';
 import { MODES } from '../game/modes';
 import type { Results } from '../lib/results';
 
 /** The three sections, each with today's desk title and a bar toward running that desk. */
-export function SectionTabs({ current, results, points, onOpen }: {
-  current: Mode; results: Results; points: Record<Mode, number | null>; onOpen: (m: Mode) => void;
+export function SectionTabs({ edition, current, results, points, onOpen }: {
+  edition: Edition; current: Mode; results: Results; points: Record<Mode, number | null>; onOpen: (m: Mode) => void;
 }) {
   return (
     <nav role="tablist" className="grid grid-cols-3 border-b border-ink [&>button:first-child]:pl-1.5 [&>button:last-child]:pr-1.5">
       {MODES.map((m) => {
         const r = results[m.id], done = r != null, sel = m.id === current;
-        const pts = points[m.id] ?? 0, ladder = deskLadder(m.id), title = rankFor(pts, ladder);
+        const pts = points[m.id] ?? 0, ladder = deskLadder(m.id, sectionBest(edition, m.id)), title = rankFor(pts, ladder);
         const top = ladder[0].min, i = ladder.indexOf(title);
         return (
           <button

@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { usePlayer } from '../lib/player';
 import type { Edition, Mode, RunEntry, RunLog } from '../../shared/types';
-import { HINT_COST, capFor, hotStart, hotValue, spikeOptions, spikeStart } from '../../shared/game';
+import { HINT_COST, capFor, hotStart, hotValue, sectionBest, spikeOptions, spikeStart } from '../../shared/game';
 import { useHotList } from '../lib/hotCheck';
 import { plural } from '../../shared/format';
 import { statsQuery } from '../lib/api';
@@ -109,7 +109,7 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
         )}
 
         {/* the levels (open) and the scoring legend (closed) under the charts; folding them up gives the charts the room */}
-        <LevelKey mode={mode} points={points} fold="open" className="mt-1 shrink-0" />
+        <LevelKey mode={mode} points={points} best={sectionBest(edition, mode)} fold="open" className="mt-1 shrink-0" />
         <ScoringKey mode={mode} fold="closed" className="shrink-0" />
       </div>
     </div>

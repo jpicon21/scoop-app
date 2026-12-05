@@ -2,9 +2,9 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { MODE_IDS, type Board, type GameScore, type LeaderRow, type Mode, type Sort } from '../../shared/types';
-import { PERFECT_BONUS, deskLadder, rankFor } from '../../shared/game';
+import { FULL_BEST, PERFECT_BONUS, deskLadder, rankFor, sectionBest } from '../../shared/game';
 import { fmt } from '../../shared/format';
-import { leaderboardQuery, type StandingsParams } from '../lib/api';
+import { editionQuery, leaderboardQuery, type StandingsParams } from '../lib/api';
 import { usePlayer } from '../lib/player';
 import { BOARD_NAME, modeInfo } from '../game/modes';
 import { AdSlot } from '../components/AdSlot';
@@ -21,8 +21,11 @@ export const Route = createFileRoute('/leaderboard')({
   component: Leaderboard,
 });
 
-/** A section's desk title for that many points. */
-const level = (m: Mode, pts: number) => rankFor(pts, deskLadder(m));
+/** A section's desk title for that many points, on today's edition (a full day's until it's loaded). */
+function useLevel() {
+  const { data: edition } = useQuery(editionQuery);
+  return (m: Mode, pts: number) => rankFor(pts, deskLadder(m, edition && !edition.practice ? sectionBest(edition, m) : FULL_BEST[m]));
+}
 
 function Leaderboard() {
   const raw = Route.useSearch();
@@ -118,6 +121,7 @@ function DaySquares({ row, board, players, onPick, className = '' }: { row: Lead
 }
 
 function GameCell({ m, g }: { m: Mode; g: GameScore | undefined }) {
+  const level = useLevel();
   const t = g ? level(m, g.points) : null;
   return (
     <>

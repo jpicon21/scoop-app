@@ -141,25 +141,39 @@ export type Ladder = readonly Rank[];
 export const rankFor = (points: number, ladder: Ladder = RANKS): Rank => ladder.find((r) => points >= r.min) ?? ladder[ladder.length - 1];
 export const rankRange = (r: Rank, ladder: Ladder = RANKS) => {
   const i = ladder.indexOf(r);
-  return i === 0 ? `${r.min}+` : `${r.min}–${ladder[i - 1].min - 1}`;
+  if (i === 0) return ladder === RANKS ? `${r.min}+` : `${r.min}`; // a desk's top title is one score: a perfect one
+  return r.min === ladder[i - 1].min - 1 ? `${r.min}` : `${r.min}–${ladder[i - 1].min - 1}`;
 };
 
 /** Each section is a desk in the newsroom, with its own ladder up to running it. */
 export const DESKS: Record<Mode, string> = { hot: 'Trends', spike: 'Investigations', pulse: 'Data' };
-/** Desk titles for one section's points on a day (the bests are What's Hot 602, Spike 452 and Pulse 327; What's Hot typically tops out near 300). */
-const deskTitles = (m: Mode): Ladder => [
-  { min: 300, name: `${DESKS[m]} Editor`, icon: '👑' },
-  { min: 220, name: 'Deputy Editor', icon: '🖋️' },
-  { min: 140, name: 'Senior Reporter', icon: '📝' },
-  { min: 60, name: 'Reporter', icon: '🎙️' },
-  { min: 0, name: 'Intern', icon: '☕' },
-];
-const DESK_LADDERS: Record<Mode, Ladder> = { hot: deskTitles('hot'), spike: deskTitles('spike'), pulse: deskTitles('pulse') };
-export const deskLadder = (m: Mode): Ladder => DESK_LADDERS[m];
-
 /** The most a section's answers can score that day (no bonus): reaching it is a perfect score. */
 export const sectionMax = (edition: Edition, m: Mode) =>
   m === 'pulse' ? ladderMax(capFor(edition, m)) - PERFECT_SECTION : capFor(edition, m) * maxPoints(m);
+/** A perfect score in a section that day, the perfect-section bonus included: 602, 452 and 327 on a full day. */
+export const sectionBest = (edition: Edition, m: Mode) => sectionMax(edition, m) + PERFECT_SECTION;
+/** A full day's perfect scores, for when the day's edition isn't at hand. */
+export const FULL_BEST: Record<Mode, number> = {
+  hot: CAPS.hot * maxPoints('hot') + PERFECT_SECTION, spike: CAPS.spike * maxPoints('spike') + PERFECT_SECTION, pulse: ladderMax(CAPS.pulse),
+};
+
+/**
+ * Desk titles for one section's points on a day, highest first. The top one is a perfect score and nothing else
+ * (`best`, the day's: `sectionBest`); below it, each title takes half the points of the one above, rounded to 5.
+ * On a full day: What's Hot 602 / 300 / 150 / 75, Spike 452 / 225 / 115 / 55, Pulse 327 / 165 / 80 / 40, then Intern.
+ */
+export const deskLadder = (m: Mode, best: number = FULL_BEST[m]): Ladder => {
+  const at = (f: number) => Math.round((best * f) / 5) * 5;
+  const ladder: Rank[] = [
+    { min: best, name: `${DESKS[m]} Editor`, icon: '👑' },
+    { min: at(1 / 2), name: 'Deputy Editor', icon: '🖋️' },
+    { min: at(1 / 4), name: 'Senior Reporter', icon: '📝' },
+    { min: at(1 / 8), name: 'Reporter', icon: '🎙️' },
+    { min: 0, name: 'Intern', icon: '☕' },
+  ];
+  // A very short day can round two titles together: keep the higher one.
+  return ladder.filter((r, i) => i === ladder.length - 1 || r.min > ladder[i + 1].min);
+};
 
 /* ---------------------------------------------------------------- What's Hot */
 export const HOT_SECONDS = 25;

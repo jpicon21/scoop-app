@@ -8,6 +8,7 @@ import {
   hotStart, hotValue, ladderMax, SPIKE_EXACT, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
   rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, SPIKE_REACH, spikeClues, spikeOptions, spikeStart, spikeViews, tierRule, dayTopics, likeness, suggests, typoOf, SUGGEST_AT,
   HINT_COST, HINT_MAX, hintLeaks, spikeHeadline, spikeHints, editsWithin, partOf, listFromBuckets, prepHot,
+  FULL_BEST, deskLadder, rankFor, rankRange, sectionBest,
 } from '../shared/game';
 import { norm } from '../shared/format';
 
@@ -63,6 +64,27 @@ describe('Pulse ladder', () => {
     expect(Array.from({ length: 10 }, (_, i) => ladderValue(i + 1))).toEqual([5, 5, 10, 25, 35, 35, 35, 50, 50, 75]);
   });
   it('10 for 10 is 327', () => expect(ladderMax(10)).toBe(327));
+});
+
+describe('desk levels', () => {
+  it('tops out at a perfect score and nothing less, then halves', () => {
+    expect(FULL_BEST).toEqual({ hot: HOT_MAX, spike: 452, pulse: 327 });
+    for (const m of ['hot', 'spike', 'pulse'] as const) {
+      const best = sectionBest(edition, m), l = deskLadder(m, best);
+      expect(l[0].min).toBe(best);
+      expect(rankFor(best, l)).toBe(l[0]);
+      expect(rankFor(best - 1, l)).toBe(l[1]); // one point short of perfect is the next title down
+      for (let i = 1; i < l.length - 1; i++) expect(Math.abs(l[i].min - l[i - 1].min / 2)).toBeLessThanOrEqual(3); // half the one above (rounded to 5)
+      expect(l[l.length - 1].min).toBe(0);
+    }
+    const hot = deskLadder('hot');
+    expect(hot.map((r) => rankRange(r, hot))).toEqual(['602', '300–601', '150–299', '75–149', '0–74']);
+  });
+  it("uses the day's perfect score on a short day", () => {
+    const l = deskLadder('spike', 2 * 75 + PERFECT_SECTION); // only 2 spikes that day
+    expect(l.map((r) => r.min)).toEqual([152, 75, 40, 20, 0]);
+    expect(rankFor(152, l).name).toBe('Investigations Editor');
+  });
 });
 
 describe('edition bonus', () => {
