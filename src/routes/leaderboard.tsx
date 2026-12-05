@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { MODE_IDS, type Board, type GameScore, type LeaderRow, type Mode, type Sort } from '../../shared/types';
-import { PERFECT_BONUS, deskLadder, rankFor } from '../../shared/game';
+import { CAPS, PERFECT_BONUS, capFor, deskLadder, rankFor } from '../../shared/game';
 import { fmt } from '../../shared/format';
 import { editionQuery, leaderboardQuery, type StandingsParams } from '../lib/api';
 import { usePlayer } from '../lib/player';
@@ -27,14 +27,23 @@ function useLevel() {
   return (m: Mode, pts: number) => rankFor(pts, deskLadder(m, edition && !edition.practice ? edition : undefined));
 }
 
+/** Whether a player got every question right in a section on today's edition. */
+function usePerfect() {
+  const { data } = useQuery(editionQuery);
+  const edition = data && !data.practice ? data : undefined;
+  return (r: LeaderRow, m: Mode) => { const g = r.games[m]; return !!g && g.right >= (edition ? capFor(edition, m) : CAPS[m]); };
+}
+
 /**
- * A row's bar: full length is the top player's score (or streak), filled in each section's color. All sections:
- * What's Hot, Pulse and Spike side by side; one section: just that one; by streak: Pulse's.
+ * A row's bar: full length is the top player's score (or streak), filled in each section's color, green for a
+ * section they got perfect. All sections: What's Hot, Pulse and Spike side by side; one section: just that one; by
+ * streak: Pulse's.
  */
-function barOf(r: LeaderRow, board: Board, sort: Sort, lead: number): { m: (typeof MODES)[number]; share: number }[] {
+function barOf(r: LeaderRow, board: Board, sort: Sort, lead: number, perfect: (m: Mode) => boolean): { id: Mode; color: string; share: number }[] {
   const of = (n: number) => n / (lead || 1);
-  if (sort === 'streak') return [{ m: modeInfo('pulse'), share: of(r.streak) }];
-  return (board === 'edition' ? MODES : [modeInfo(board)]).map((m) => ({ m, share: of(r.games[m.id]?.points ?? 0) }));
+  const part = (m: (typeof MODES)[number], share: number) => ({ id: m.id, color: perfect(m.id) ? 'var(--color-ok)' : m.color, share });
+  if (sort === 'streak') return [part(modeInfo('pulse'), of(r.streak))];
+  return (board === 'edition' ? MODES : [modeInfo(board)]).map((m) => part(m, of(r.games[m.id]?.points ?? 0)));
 }
 
 function Leaderboard() {
@@ -158,7 +167,9 @@ function SortHead({ active, onClick, children }: { active: boolean; onClick: () 
 }
 
 function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderRow; me: boolean; sort: Sort; lead: number; open: boolean; onToggle: () => void; board: Board; players: number }) {
-  const bar = barOf(r, board, sort, lead);
+  const isPerfect = usePerfect(), perfect = (m: Mode) => isPerfect(r, m);
+  const bar = barOf(r, board, sort, lead, perfect);
+  const perfectEdition = MODE_IDS.every(perfect);
   const podium = r.rank <= 3;
   const played = MODES.filter((m) => r.games[m.id]);
   return (
@@ -173,11 +184,13 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
             <span className="shrink-0 text-[11px]" aria-label={`Played ${played.map((m) => m.nm).join(', ')}`}>
               {played.map((m, k) => <span key={m.id}>{k > 0 && <span className="mx-0.5 font-sans text-mute">·</span>}<span className="emoji-shadow">{m.icon}</span></span>)}
             </span>
+            {/* every question right in all three: the perfect edition's 🗞️, glowing green */}
+            {perfectEdition && <span className="emoji-perfect shrink-0 text-[11px]" role="img" aria-label="Perfect edition">🗞️</span>}
             {me && <span className="shrink-0 font-sans text-[10px] font-semibold tracking-wider text-press uppercase">you</span>}
           </span>
-          {/* out of the top player's, in each section's color */}
-          <span className="mt-1 flex h-[3px] w-full max-w-[140px] bg-line" aria-hidden>
-            {bar.map(({ m, share }) => <span key={m.id} className="block h-full" style={{ width: `${Math.min(1, share) * 100}%`, background: m.color }} />)}
+          {/* out of the top player's, in each section's color (green where they were perfect) */}
+          <span className="mt-1 flex h-[3px] w-full max-w-[140px] gap-px bg-line" aria-hidden>
+            {bar.map(({ id, color, share }) => <span key={id} className="block h-full" style={{ width: `${Math.min(1, share) * 100}%`, background: color }} />)}
           </span>
         </span>
         <span className={`text-right font-sans text-[15px] tabular-nums ${sort === 'points' ? 'font-bold' : 'text-mute'}`}>{fmt(r.points)}</span>
