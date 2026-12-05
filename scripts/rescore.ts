@@ -1,13 +1,14 @@
 // Rescore stored runs after a scoring change: replays every run in D1 with today's rules (the same replay the Worker
-// does when a run comes in, with its stored What's Hot matches and Spike hints) and lists the ones whose stored
-// score differs. Nothing is written without --apply. Run it after the new rules are deployed, so no run comes in
-// under the old ones afterwards; running it again changes nothing.
+// does when a run comes in, with its stored What's Hot matches) and lists the ones whose stored score differs. Runs
+// of a retired game (Spike Watch) are left as they are: they count nowhere. Nothing is written without --apply. Run
+// it after the new rules are deployed, so no run comes in under the old ones afterwards; running it again changes
+// nothing.
 //   npx tsx scripts/rescore.ts                    local D1, dry run
 //   npx tsx scripts/rescore.ts --remote           production, dry run
 //   npx tsx scripts/rescore.ts --remote --apply   production, writes the new scores
 import { execFileSync } from 'node:child_process';
 import { replay, resolverFromHits } from '../shared/game';
-import type { Edition, HotMatch, Mode } from '../shared/types';
+import { MODE_IDS, type Edition, type HotMatch, type Mode } from '../shared/types';
 
 const remote = process.argv.includes('--remote'), apply = process.argv.includes('--apply');
 const where = remote ? '--remote' : '--local';
@@ -17,8 +18,8 @@ function d1<T>(sql: string): T[] {
   return (JSON.parse(out) as { results: T[] }[]).flatMap((r) => r.results);
 }
 
-interface Row { id: number; date: string; mode: Mode; streak: number; correct: number; points: number; ended: string; answers: string; hits: string | null; hints: string | null }
-const runs = d1<Row>('SELECT id, date, mode, streak, correct, points, ended, answers, hits, hints FROM runs ORDER BY date, id');
+interface Row { id: number; date: string; mode: Mode; streak: number; correct: number; points: number; ended: string; answers: string; hits: string | null }
+const runs = d1<Row>(`SELECT id, date, mode, streak, correct, points, ended, answers, hits FROM runs WHERE mode IN (${MODE_IDS.map((m) => `'${m}'`).join(', ')}) ORDER BY date, id`);
 const editions = new Map<string, Edition>();
 for (const date of new Set(runs.map((r) => r.date))) {
   const [row] = d1<{ data: string }>(`SELECT data FROM editions WHERE date = '${date.replace(/[^\d-]/g, '')}'`);
@@ -32,9 +33,8 @@ for (const r of runs) {
   if (!edition) { console.log(`run ${r.id} (${r.date} ${r.mode}): no edition, skipped`); continue; }
   const answers = JSON.parse(r.answers) as string[];
   const hits = r.hits ? (JSON.parse(r.hits) as (HotMatch | null)[]) : null;
-  const hints = r.hints ? (JSON.parse(r.hints) as number[]) : undefined;
   let log;
-  try { log = replay(edition, r.mode, answers, hits ? resolverFromHits(edition, answers, hits) : undefined, hints); } catch (e) {
+  try { log = replay(edition, r.mode, answers, hits ? resolverFromHits(edition, answers, hits) : undefined); } catch (e) {
     console.log(`run ${r.id} (${r.date} ${r.mode}): doesn't replay (${(e as Error).message}), skipped`);
     continue;
   }

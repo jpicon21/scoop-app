@@ -2,19 +2,13 @@
 
 export interface HotItem { n: string; v: number; a?: string[] }
 export interface PulseItem { n: string; s: string; v: number; t: string }
-/**
- * A spike story: `d` is a month of daily views; `v` its views on the edition's day (older editions: the last of `d`).
- * Written by the nightly job's Claude pass (missing on editions built without it): `k`, what kind of story it is
- * ("athlete", "song", "event", ...: for the job's report; the question doesn't name it), and `h`, two hints about it.
- */
-export interface SpikeItem { n: string; s: string; d: number[]; v?: number; k?: string; h?: string[] }
 export interface Edition {
   date: string;            // the day the views are from (UTC), YYYY-MM-DD
-  spikeStart: string;      // first day of each spike series
   top: { n: string; v: number };
   hot: Record<string, HotItem[]>;
   pulse: PulseItem[];
-  spike: SpikeItem[];
+  /** Spike Watch, retired Dec 5, 2026: always empty, so an app left open from before it went can still load an edition. */
+  spike?: [];
   /**
    * What's Hot from the full day of Wikipedia views (the nightly job): per category, how many entries the
    * list has and its top few. The full lists stay on the server, which judges every guess. Without it,
@@ -31,7 +25,8 @@ export interface HotMatch { n: string; v: number; rank: number; exact: boolean; 
 /** One bucket of a category's match keys, as stored: [key, rank, name, views], best rank first. */
 export type HotKey = [string, number, string, number];
 
-export const MODE_IDS = ['hot', 'pulse', 'spike'] as const;
+/** The games, in play order. (Spike Watch was a third until Dec 5, 2026; its runs stay in the database but count nowhere.) */
+export const MODE_IDS = ['hot', 'pulse'] as const;
 export type Mode = (typeof MODE_IDS)[number];
 
 /** How a run ended. "quit" = the player left mid-run. */
@@ -44,25 +39,17 @@ export interface RunOption { n: string; note?: string; pts?: number; right?: boo
  * list", "#8 vs #1 today", "7 in a row"); `run` is how many right in a row it made (0 on a miss).
  * `pts` = value when right, 0 when wrong.
  */
-/**
- * `hints`: Spike hints taken on this question, and `hintCost` what they took off the score so far (less than 2 each
- * when the score was under that: it never goes below 0). Their cost isn't in `pts`, the question's own points.
- */
-export interface RunEntry { q: string; a: string; ok: boolean; pts: number; value?: number; why?: string; run?: number; note?: string; opts?: RunOption[]; hints?: number; hintCost?: number }
-/**
- * `streak` is Pulse's longest run of right guesses in a row (0 in What's Hot and Spike, which have no streaks);
- * `right` is how many were right in all. `points` is every question's points less `hintCost`, what the Spike `hints` taken cost (never taking the score below 0).
- */
-export interface RunLog { mode: Mode; streak: number; right: number; points: number; hints?: number; hintCost?: number; end: RunEnd; entries: RunEntry[] }
+export interface RunEntry { q: string; a: string; ok: boolean; pts: number; value?: number; why?: string; run?: number; note?: string; opts?: RunOption[] }
+/** `streak` is Pulse's longest run of right guesses in a row (0 in What's Hot, which has no streaks); `right` is how many were right in all. */
+export interface RunLog { mode: Mode; streak: number; right: number; points: number; end: RunEnd; entries: RunEntry[] }
 
 /**
  * What the app submits: the raw answers, in order. The Worker replays them against the
  * stored edition to get the streak and points, so a client can't just claim a score.
- * One answer per question. hot: typed answers ("" when time ran out). pulse: "up" | "down". spike: typed answers.
- * `hints` (Spike, only when any were taken): how many hints each question used, in the same order as `answers`.
+ * One answer per question. hot: typed answers ("" when time ran out). pulse: "up" | "down".
  */
 /** A run as the app sends it. `aid`: the day's anonymous id it was first sent under, before a byline (see anon_runs). */
-export interface RunBody { date: string; mode: Mode; answers: string[]; hints?: number[]; aid?: string }
+export interface RunBody { date: string; mode: Mode; answers: string[]; aid?: string }
 /** The random per-day id a browser sends its anonymous runs under. */
 export const AID_RE = /^[A-Za-z0-9-]{8,40}$/;
 
@@ -88,7 +75,7 @@ export type GoogleAuthResponse =
   | { status: 'needs-username' };                                      // new Google account: pick a username to finish
 
 /** One of my runs, with raw answers so the app can rebuild its share log on another device. */
-export interface MyRun { date: string; mode: Mode; streak: number; correct: number; points: number; ended: RunEnd; answers: string[]; /** What's Hot on a deep edition: the server's match for each answer. */ hits?: (HotMatch | null)[] | null; /** Spike: hints per question. */ hints?: number[] | null }
+export interface MyRun { date: string; mode: Mode; streak: number; correct: number; points: number; ended: RunEnd; answers: string[]; /** What's Hot on a deep edition: the server's match for each answer. */ hits?: (HotMatch | null)[] | null }
 export interface HistoryDay { date: string; runs: Partial<Record<Mode, { streak: number; correct?: number; points: number; ended: RunEnd }>>; points: number; pages: number; bonus: number }
 export interface HistoryResponse {
   days: HistoryDay[];
@@ -105,7 +92,7 @@ export interface GameScore { points: number; right: number; streak: number; rank
 /** A player on the day's board: totals for the board, plus each section they played. */
 export interface LeaderRow {
   rank: number; username: string; points: number; streak: number; right: number; games: Partial<Record<Mode, GameScore>>;
-  /** All three sections together (with any +150), and its rank by points among everyone who filed today, on every board. */
+  /** Both games together (with any +150), and its rank by points among everyone who filed today, on every board. */
   total: { points: number; rank: number; players: number };
 }
 export interface LeaderboardResponse {

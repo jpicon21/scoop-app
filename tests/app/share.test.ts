@@ -13,12 +13,12 @@ describe('share text', () => {
   afterAll(() => { vi.unstubAllGlobals(); });
 
   it('the edition share is the masthead, the total, then each section played, as its own share shows it', () => {
-    const spike = log('spike', 85, 0, [50, 0, 35]), pulse = log('pulse', 35, 2, [10, 25, 0]);
-    expect(editionShareText('2026-12-05', [{ mode: 'spike', log: spike }, { mode: 'pulse', log: pulse }], 120, 0)).toBe([
+    const hot = log('hot', 85, 0, [50, 0, 35]), pulse = log('pulse', 35, 2, [10, 25, 0]);
+    expect(editionShareText('2026-12-05', [{ mode: 'hot', log: hot }, { mode: 'pulse', log: pulse }], 120, 0)).toBe([
       'The Daily Scoop. Vol. I, No. 3',
       '120 pts',
       '',
-      'Spike Watch · 85 pts',
+      "What's Hot · 85 pts",
       '🚨  ❌  📡',
       '',
       'Pulse · 35 pts · 🔥 2',
@@ -27,11 +27,7 @@ describe('share text', () => {
       'https://dailyscoop.app',
     ].join('\n'));
     // the same lines a single section's share has
-    expect(sectionShareText('2026-12-05', 'spike', spike)).toBe('The Daily Scoop. Vol. I, No. 3\nSpike Watch · 85 pts\n\n🚨  ❌  📡\n\nhttps://dailyscoop.app');
-  });
-
-  it('a Spike run with hints says how many were taken', () => {
-    expect(sectionShareText('2026-12-05', 'spike', { ...log('spike', 81, 0, [50, 35]), hints: 2 })).toContain('Spike Watch · 81 pts · 💡 2\n\n🚨  📡');
+    expect(sectionShareText('2026-12-05', 'pulse', pulse)).toBe('The Daily Scoop. Vol. I, No. 3\nPulse · 35 pts · 🔥 2\n\n📻  📺  ❌\n\nhttps://dailyscoop.app');
   });
 
   it('shows the Front Page bonus when every question was right', () => {

@@ -30,8 +30,8 @@ body { background: #e9e4d8; display: grid; place-items: center; color: #1c1a16; 
   <div class="the">The</div>
   <div class="name">Daily Scoop<b>.</b></div>
   <div class="bar"><span>Vol. I</span><span>The daily news game</span><span>dailyscoop.app</span></div>
-  <p class="blurb">Three games a day from what the world read yesterday.</p>
-  <div class="games"><span>What's Hot</span><span>Pulse</span><span>Spike Watch</span></div>
+  <p class="blurb">Two games a day from what the world read yesterday.</p>
+  <div class="games"><span>What's Hot</span><span>Pulse</span></div>
 </div></body></html>`;
 
 const browser = await chromium.launch({ channel: 'chrome' }); // the installed Chrome, as the e2e tests use

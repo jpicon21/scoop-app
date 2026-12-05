@@ -2,11 +2,11 @@
 //   - a ticker strip (points, streak, ▲/▼ against today's average, rank), like a ratings or market quote;
 //   - a trend chart: points per question drawn left to right like an episode-ratings graph, each answer
 //     a tier-shaded marker, a dashed trend line through the run, and today's average as a dotted reference.
-//     For the whole edition the three sections sit side by side as shaded "seasons".
+//     For the whole edition the two games sit side by side as shaded "seasons".
 import { useMemo, useRef, useState } from 'react';
 import { MODE_IDS, type Distribution, type Edition, type Mode, type RunEntry, type RunOption } from '../../shared/types';
-import { HINT_COST, PERFECT_BONUS, TIERS, deskLadder, maxPoints, partOf, rankFor, rankRange, tierFor, tierRule, tiersFor, typoOf, type Tier } from '../../shared/game';
-import { fmt, norm, plural } from '../../shared/format';
+import { PERFECT_BONUS, TIERS, deskLadder, maxPoints, partOf, rankFor, rankRange, tierFor, tierRule, tiersFor, typoOf, type Tier } from '../../shared/game';
+import { fmt, norm } from '../../shared/format';
 import { useSize } from './useSize';
 
 const FONT = 'Libre Franklin,system-ui,sans-serif';
@@ -228,19 +228,18 @@ export function LevelKey({ mode, points, edition, className = '' }: { mode: Mode
   );
 }
 
-/** What each answer is worth in a section. `brief`: just the values, big (a section's intro); else small, with hints and the bonus (the review). */
+/** What each answer is worth in a game. `brief`: just the values, big (a game's intro); else small, with the bonus (the review). */
 export function ScoringKey({ mode, brief, className = '' }: { mode: Mode; brief?: boolean; className?: string }) {
   const tiers = tiersFor(mode).map((t) => { const r = tierRule(mode, t); return { icon: t.icon, value: t.min, text: r[0].toUpperCase() + r.slice(1) }; });
   return (
     <KeyTable title="Scoring" big={brief} className={className} rows={brief ? tiers : [
       ...tiers,
-      ...(mode === 'spike' ? [{ icon: '💡', value: `−${HINT_COST}`, text: 'Each hint (never below 0)' }] : []),
       { icon: '🗞️', value: `+${PERFECT_BONUS}`, text: 'Every question right today' },
     ]} />
   );
 }
 
-/** An answer in a question card's list; `keys` (its normalized names) make it searchable; `mark` labels it (Spike: "answer"). */
+/** An answer in a question card's list; `keys` (its normalized names) make it searchable; `mark` labels it. */
 export type SearchOption = RunOption & { keys?: string[]; mark?: string };
 
 /** One answer in a question card's list: its tier, name ("you" on yours), and rank and points. */
@@ -306,17 +305,13 @@ function AnswerSearch({ opts, total, loading }: { opts: SearchOption[]; total: n
   );
 }
 
-/** What hints cost, for the review: "−4", or "free" when taken at 0 points. */
-export const hintCostText = (cost: number) => (cost ? `−${cost}` : 'free');
-
 /**
- * One question as a collapsible card: what you said, with what was asked, the points and any hints (a 💡 each) on one
- * line beneath it; open it for every possible answer. `question` replaces the entry's own wording (Spike: the spike's
- * peak, "12K Peak, Dec 2", since every spike asks the same question).
+ * One question as a collapsible card: what you said, with what was asked and the points on one line beneath it; open
+ * it for every possible answer. `question` replaces the entry's own wording.
  */
 export function QuestionCard({ entry, n, opts, open, onToggle, search, question }: {
   entry: RunEntry; n: number; opts: SearchOption[] | undefined; open: boolean; onToggle: (open: boolean) => void;
-  /** A long list (What's Hot, Spike): searchable, with `total` answers in all (`loading` while the rest arrive). */
+  /** A long list (What's Hot): searchable, with `total` answers in all (`loading` while the rest arrive). */
   search?: { total: number; loading: boolean };
   question?: string;
 }) {
@@ -332,11 +327,6 @@ export function QuestionCard({ entry, n, opts, open, onToggle, search, question 
         <span className="mt-0.5 flex min-w-0 items-baseline font-sans text-[11.5px]/[1.3] whitespace-nowrap text-mute">
           <span className="min-w-0 truncate"><b className="font-semibold">Q{n}</b> · {question ?? entry.q}</span>
           {entry.ok && <span className="shrink-0">&nbsp;· <b className="text-ink">{entry.pts} pts</b></span>}
-          {/* hints taken: a 💡 each */}
-          {!!entry.hints && (() => {
-            const label = `${plural(entry.hints, 'hint')} (${hintCostText(entry.hintCost ?? entry.hints * HINT_COST)})`;
-            return <span className="shrink-0">&nbsp;· <span role="img" aria-label={label} title={label} className="emoji-shadow">{'💡'.repeat(entry.hints)}</span></span>;
-          })()}
         </span>
       </span>
       <span aria-hidden className="shrink-0 font-sans text-xs leading-5 text-mute transition-transform group-open:rotate-180">▾</span>

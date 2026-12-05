@@ -3,7 +3,7 @@
 // Each question is a fresh page with the question as its headline. Answer it and your answer becomes
 // the headline, and a stamp slams down with the score and its icon (a miss stamps a 0). In What's Hot
 // the pencil first scribbles copy under it, as much as the answer was worth, and a miss snaps its point;
-// in Pulse and Spike (`copy={false}`) the stamp lands straight over the page. Next turns the page.
+// in Pulse (`copy={false}`) the stamp lands straight over the page. Next turns the page.
 // Getting every question to its top value (a perfect score) brings on the celebration.
 //
 // Layout (fits the screen, phone first): a HUD (leave, progress, score), the desk with the

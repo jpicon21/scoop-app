@@ -27,7 +27,7 @@ function useLevel() {
   return (m: Mode, pts: number) => rankFor(pts, deskLadder(m, edition && !edition.practice ? edition : undefined));
 }
 
-/** Whether a player got every question right in all three sections today (the +150 edition). */
+/** Whether a player got every question right in both games today (the +150 edition). */
 function usePerfectEdition() {
   const { data } = useQuery(editionQuery);
   const edition = data && !data.practice ? data : undefined;
@@ -35,9 +35,8 @@ function usePerfectEdition() {
 }
 
 /**
- * A row's bar: full length is the top player's score (or streak), in each section's color: What's Hot, Pulse and
- * Spike side by side. A perfect edition is all green, its +150 included. One section's board: just that one; by
- * streak: Pulse's.
+ * A row's bar: full length is the top player's score (or streak), in each game's color: What's Hot and Pulse side by
+ * side. A perfect edition is all green, its +150 included. One game's board: just that one; by streak: Pulse's.
  */
 function barOf(r: LeaderRow, board: Board, sort: Sort, lead: number, perfect: boolean): { id: string; color: string; share: number }[] {
   const of = (n: number) => n / (lead || 1);
@@ -116,7 +115,7 @@ function Leaderboard() {
 }
 
 /**
- * A player's day as four squares: each section's points, rank and level, then the total.
+ * A player's day as three squares: each game's points, rank and level side by side, then the total across under them.
  * Under the title it's your day and doubles as the board picker (tap a square; the one showing is
  * highlighted like a tab). In an opened row it's that player's day, read-only.
  */
@@ -124,19 +123,19 @@ function DaySquares({ row, board, onPick, className = '' }: { row: LeaderRow | n
   const total = row?.total.points ?? 0;
   const right = MODE_IDS.reduce((s, m) => s + (row?.games[m]?.right ?? 0), 0);
   const cell = (b: Board, i: number) =>
-    `@container min-w-0 px-2.5 py-1.5 text-left text-ink ${i % 2 ? 'border-l border-line' : ''} ${i >= 2 ? 'border-t border-line' : ''} ${onPick ? `cursor-pointer hover:bg-line/30 ${board === b ? 'bg-field shadow-[inset_0_-3px_0_var(--color-press)]' : ''}` : ''}`;
+    `@container min-w-0 px-2.5 py-1.5 text-left text-ink ${i === 1 ? 'border-l border-line' : ''} ${i === 2 ? 'col-span-2 border-t border-line' : ''} ${onPick ? `cursor-pointer hover:bg-line/30 ${board === b ? 'bg-field shadow-[inset_0_-3px_0_var(--color-press)]' : ''}` : ''}`;
   const Square = ({ b, i, children }: { b: Board; i: number; children: React.ReactNode }) => onPick
     ? <button type="button" role="tab" aria-selected={board === b} onClick={() => onPick(b)} className={cell(b, i)}>{children}</button>
     : <div className={cell(b, i)}>{children}</div>;
   return (
     <div role={onPick ? 'tablist' : undefined} aria-label={onPick ? 'Board' : undefined} className={`grid grid-cols-2 ${className}`}>
       {MODE_IDS.map((m, i) => <Square key={m} b={m} i={i}><GameCell m={m} g={row?.games[m]} /></Square>)}
-      <Square b="edition" i={3}>
+      <Square b="edition" i={2}>
         <div className="truncate font-sans text-[10px] font-semibold tracking-[.1em] text-mute uppercase">Total</div>
         <div className="font-display text-[18px] leading-tight font-black tabular-nums">
           {row ? fmt(total) : '—'}{row && <span className="ml-1 font-sans text-[11px] font-semibold text-mute"><span className="font-normal">– </span>#{row.total.rank}<span className="font-normal">/{fmt(row.total.players)}</span></span>}
         </div>
-        {/* like the sections' squares: the day's newsroom title for the total (RANKS) and how many right */}
+        {/* like the games' squares: the day's newsroom title for the total (RANKS) and how many right */}
         <div className="font-sans text-[length:min(10.5px,6.2cqi)]/[1.3] tracking-[-.01em] whitespace-nowrap text-mute">{row ? <>{rankFor(total).name} · {right} right</> : 'Not on the board yet'}</div>
       </Square>
     </div>
@@ -186,7 +185,7 @@ function Row({ r, me, sort, lead, open, onToggle, board }: { r: LeaderRow; me: b
               <span className="shrink-0 text-[11px]" aria-label={`Played ${played.map((m) => m.nm).join(', ')}`}>
                 {played.map((m, k) => <span key={m.id}>{k > 0 && <span className="mx-0.5 font-sans text-mute">·</span>}<span className="emoji-shadow">{m.icon}</span></span>)}
               </span>
-              {/* every question right in all three: the perfect edition's 🗞️, glowing green */}
+              {/* every question right in both: the perfect edition's 🗞️, glowing green */}
               {perfectEdition && <span className="emoji-perfect shrink-0 text-[11px]" role="img" aria-label="Perfect edition">🗞️</span>}
             </span>
             {/* out of the top player's, in each section's color; a perfect edition all green */}

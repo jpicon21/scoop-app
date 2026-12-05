@@ -1,11 +1,10 @@
 import type { Mode } from '../../shared/types';
-import { CAPS, HINT_COST, HINT_MAX } from '../../shared/game';
+import { CAPS } from '../../shared/game';
 
-/** Each section's name, letter, icon (beside its name, and on the leaderboard for the sections a player filed) and color (its part of a leaderboard bar). */
+/** Each game's name, letter, icon (beside its name, and on the leaderboard for the games a player filed) and color (its part of a leaderboard bar). */
 export const MODES: { id: Mode; sec: string; nm: string; letter: string; icon: string; color: string }[] = [
   { id: 'hot', sec: 'Section A', nm: "What's Hot", letter: 'A', icon: '🔥', color: '#ef7d1a' },
   { id: 'pulse', sec: 'Section B', nm: 'Pulse', letter: 'B', icon: '💓', color: '#e0458f' },
-  { id: 'spike', sec: 'Section C', nm: 'Spike Watch', letter: 'C', icon: '🔎', color: 'var(--color-ink)' },
 ];
 /** The day's leaderboard's name on its page (the menu just says Leaderboard). */
 export const BOARD_NAME = 'Top Bylines';
@@ -23,15 +22,6 @@ export const RULES: Record<Mode, { h: string; points: string[] }> = {
       'You get a category, like movies or athletes, with what counts under it.',
       "Name anything in it that people read about on Wikipedia yesterday. 25 seconds, as many guesses as you like.",
       `${CAPS.hot} questions. The higher your answer ranks, the more it’s worth:`,
-    ],
-  },
-  spike: {
-    h: 'What or who caused this spike?',
-    points: [
-      'You see a month of views for a mystery story from yesterday’s most-read list.',
-      'Name it. 30 seconds, as many guesses as you like. The stories under the chart are clues, never the answer.',
-      `Stuck? Tap Give Hint for one about the answer: up to ${HINT_MAX} per spike, ${HINT_COST} points off each. Your score never goes below 0.`,
-      `${CAPS.spike} spikes. The closer your answer ranks to the real story, the more it’s worth:`,
     ],
   },
   pulse: {

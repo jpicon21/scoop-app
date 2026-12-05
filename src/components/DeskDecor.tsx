@@ -133,7 +133,7 @@ export function DeskDecor() {
 
       <div className="dd-pad">
         <i className="dd-spiral" />
-        <p>Call source re: spike — 3pm</p>
+        <p>Call source re: ratings — 3pm</p>
         <p>Check #2 on the list??</p>
         <p className="dd-strike">Pulse streak: 8</p>
         <p>Deadline: <u>midnight</u></p>

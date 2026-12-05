@@ -162,7 +162,7 @@ const same = (x: Queued, run: RunBody, pid: string) => x.pid === pid && x.date =
 const unqueue = (run: RunBody, pid?: string) => pid && setQueued(queued().filter((x) => !same(x, run, pid)));
 /** This player's runs that haven't reached the server yet. */
 export const unsentRuns = (pid: string): RunBody[] =>
-  queued().filter((x) => x.pid === pid).map((x) => ({ date: x.date, mode: x.mode, answers: x.answers, ...(x.hints ? { hints: x.hints } : {}), ...(x.aid ? { aid: x.aid } : {}) }));
+  queued().filter((x) => x.pid === pid).map((x) => ({ date: x.date, mode: x.mode, answers: x.answers, ...(x.aid ? { aid: x.aid } : {}) }));
 /**
  * The random id this browser sends a day's anonymous runs under: a new one each edition day, so days can't be
  * linked. The server counts them in the day's averages; a byline made later takes them over (`aid` in the run).

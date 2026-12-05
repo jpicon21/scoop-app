@@ -5,9 +5,8 @@ import sample from '../src/lib/sample-edition.json';
 import type { Edition, HotMatch } from '../shared/types';
 import {
   CAPS, EDITION_PAR, RANKS, HOT_MAX, InvalidRun, PERFECT_BONUS, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
-  hotStart, hotValue, ladderMax, SPIKE_EXACT, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
-  rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, SPIKE_REACH, spikeClues, spikeOptions, spikeScore, spikeStart, spikeViews, matchHot, tierRule, dayTopics, likeness, suggests, typoOf, SUGGEST_AT,
-  HINT_COST, HINT_MAX, hintLeaks, SPIKE_QUESTION, spikeHints, editsWithin, partOf, listFromBuckets, prepHot,
+  hotStart, hotValue, ladderMax, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
+  resolverFromHits, sectionMax, tierRule, likeness, suggests, SUGGEST_AT, editsWithin, partOf, listFromBuckets, prepHot,
   deskLadder, rankFor, rankRange,
 } from '../shared/game';
 import { norm } from '../shared/format';
@@ -18,8 +17,6 @@ describe('tiers', () => {
   it('every section tops out at The Scoop (75)', () => {
     expect(maxPoints('hot')).toBe(75);
     expect(maxPoints('pulse')).toBe(75);
-    expect(maxPoints('spike')).toBe(75);
-    expect(SPIKE_EXACT).toBe(75);
     expect(HOT_MAX).toBe(8 * 75);
   });
 
@@ -29,18 +26,13 @@ describe('tiers', () => {
     expect(tierRule('hot', TIERS[2])).toBe('Top 1% of the category');
     expect(tierRule('hot', TIERS[4])).toBe('Anywhere else on the list');
     expect(tiersFor('hot').map((t) => t.min)).toEqual([75, 50, 35, 25, 10]);
-    expect(tierRule('spike', TIERS[0])).toBe('the exact story');
     expect(tierRule('pulse', TIERS[0])).toBe('8th+ in a row');
     expect(tierRule('pulse', TIERS[1])).toBe('6th–7th in a row');
     expect(tierRule('pulse', TIERS[3])).toBe('2nd–3rd in a row');
     expect(tierRule('pulse', TIERS[4])).toBe('1st in a row');
   });
 
-  it('Spike: the exact story (75), then within 5, 25, 75 and 150 ranks', () => {
-    expect(tiersFor('spike').map((t) => [t.min, t.spike])).toEqual([[75, -1], [50, 5], [35, 25], [25, 75], [10, 150]]);
-    expect(tierRule('spike', TIERS[1])).toBe('within 5 ranks');
-    expect(tierRule('spike', TIERS[4])).toBe('within 150 ranks');
-    expect(SPIKE_REACH).toBe(150);
+  it('Pulse climbs the same five tiers', () => {
     expect(tiersFor('pulse').map((t) => t.min)).toEqual([75, 50, 35, 25, 10]);
   });
 });
@@ -70,13 +62,13 @@ describe('Pulse ladder', () => {
 
 describe('newsroom titles', () => {
   it('are shares of a perfect day', () => {
-    expect(EDITION_PAR).toBe(600 + 455 + 450 + 150);
-    expect(RANKS.map((r) => r.min)).toEqual([1400, 1150, 900, 650, 400, 150, 0]);
+    expect(EDITION_PAR).toBe(600 + 455 + 150);
+    expect(RANKS.map((r) => r.min)).toEqual([1000, 850, 650, 500, 300, 100, 0]);
   });
 });
 
 describe('levels', () => {
-  const modes = ['hot', 'spike', 'pulse'] as const;
+  const modes = ['hot', 'pulse'] as const;
   it('are newsroom characters, with set points for each section on a full day', () => {
     const hot = deskLadder('hot');
     expect(hot.map((r) => [r.icon, r.name, r.note])).toEqual([
@@ -84,8 +76,7 @@ describe('levels', () => {
       ['👠', 'Bradshaw', 'Columnist'], ['📸', 'Olsen', 'Intern'],
     ]);
     expect(hot.map((r) => rankRange(r, hot))).toEqual(['500–600', '351–499', '251–350', '151–250', '0–150']);
-    const spike = deskLadder('spike'), pulse = deskLadder('pulse');
-    expect(spike.map((r) => rankRange(r, spike))).toEqual(['350–450', '251–349', '151–250', '51–150', '0–50']);
+    const pulse = deskLadder('pulse');
     expect(pulse.map((r) => rankRange(r, pulse))).toEqual(['350–455', '251–349', '151–250', '51–150', '0–50']);
     for (const m of modes) expect(deskLadder(m, edition)[0].max).toBe(sectionMax(edition, m));
     expect(rankFor(150, hot).name).toBe('Olsen');
@@ -97,18 +88,18 @@ describe('levels', () => {
     expect(rankFor(350, pulse).name).toBe('Jameson');
   });
   it("scales to the day's own questions on a short day", () => {
-    const l = deskLadder('spike', { ...edition, spike: edition.spike.slice(0, 2) }); // only 2 spikes that day: perfect is 150
-    expect(l.map((r) => r.min)).toEqual([117, 84, 50, 17, 0]);
     // one Pulse question (perfect is 10): each level at the same share of it
     expect(deskLadder('pulse', { ...edition, pulse: edition.pulse.slice(0, 2) }).map((r) => r.min)).toEqual([8, 6, 3, 1, 0]);
   });
 });
 
 describe('edition bonus', () => {
-  it('needs every section cleared', () => {
-    expect(editionBonus({ hot: 'clear', pulse: 'clear', spike: 'clear' })).toBe(PERFECT_BONUS);
-    expect(editionBonus({ hot: 'clear', pulse: 'miss', spike: 'clear' })).toBe(0);
-    expect(editionBonus({ hot: 'clear', pulse: 'clear' })).toBe(0);
+  it('needs both games cleared', () => {
+    expect(editionBonus({ hot: 'clear', pulse: 'clear' })).toBe(PERFECT_BONUS);
+    expect(editionBonus({ hot: 'clear', pulse: 'miss' })).toBe(0);
+    expect(editionBonus({ hot: 'clear' })).toBe(0);
+    // an old Spike run neither helps nor blocks it
+    expect(editionBonus({ hot: 'clear', pulse: 'clear', spike: 'miss' })).toBe(PERFECT_BONUS);
   });
 });
 
@@ -175,10 +166,6 @@ describe('"Did you mean": autocorrect at 80% alike', () => {
     expect(localMatch(list, long.n)).toMatchObject({ n: long.n, exact: true });
   });
 
-  it('Spike: a typo of a story on the day\'s list, with its key', () => {
-    const topics = dayTopics(edition), story = topics.find((t) => norm(t.n).length >= 10)!;
-    expect(typoOf(topics, story.n.slice(0, -1))).toMatchObject({ it: { n: story.n }, k: norm(story.n) });
-  });
 });
 
 describe('replay', () => {
@@ -191,14 +178,6 @@ describe('replay', () => {
     // Rounds past the number of categories repeat one, so they take its #2.
     const expected = answers.reduce((s, _, i) => s + (i < order.length ? 75 : hotValue(2, hot[order[i % order.length]].length)), 0);
     expect(log.points).toBe(expected);
-  });
-
-  it('the same answer can be used again, and counts each time (Spike: one story named for two spikes)', () => {
-    const [s0, s1] = spikeStart(edition), named = s0.n;
-    const spikeLog = replay(edition, 'spike', [named, named]);
-    expect(spikeLog.entries[0].pts).toBe(75);
-    expect(spikeLog.entries[1].pts).toBe(spikeScore(edition, s1, matchHot(dayTopics(edition), named)!).value);
-    expect(spikeLog.entries[1].note).not.toBe('Already used');
   });
 
   it('What\'s Hot: misses and timeouts score 0', () => {
@@ -238,69 +217,12 @@ describe('replay', () => {
     if (!log.entries[2].ok) expect(log.entries.map((e) => e.pts)).toEqual([10, 25, 0, 10]);
   });
 
-  it('Spike: 6 questions; naming every story exactly is 450', () => {
-    const answers = spikeStart(edition).slice(0, capFor(edition, 'spike')).map((s) => s.n);
-    const log = replay(edition, 'spike', answers);
-    expect(answers.length).toBe(CAPS.spike);
-    expect(log).toMatchObject({ end: 'clear', right: 6, points: 6 * 75 });
-  });
-
-  it('Spike clues are other stories from the day, never a spike story', () => {
-    const spikes = new Set(edition.spike.map((x) => norm(x.n)));
-    for (const s of spikeStart(edition)) {
-      const { list } = spikeClues(edition, s);
-      expect(list.length).toBeGreaterThanOrEqual(3);
-      expect(list.length).toBeLessThanOrEqual(SPIKE_CLUES);
-      for (const c of list) expect(spikes.has(norm(c.n))).toBe(false);
-      expect(new Set(list.map((c) => c.v)).size).toBe(list.length); // one article listed under two names shows once
-      expect(list.map((c) => c.v)).toEqual([...list.map((c) => c.v)].sort((x, y) => y - x));
-    }
-  });
-
-  it('Spike: naming a clue scores nothing, even one ranked close enough to count as a near miss', () => {
-    const order = spikeStart(edition);
-    // The first question with a clue within 5 ranks of the answer (worth 50 if it weren't a clue).
-    const i = order.slice(0, CAPS.spike).findIndex((s) => spikeClues(edition, s).list.some((c) => Math.abs(rankOn(edition, c.v) - rankOn(edition, spikeViews(s))) <= 5));
-    expect(i).toBeGreaterThanOrEqual(0);
-    const s = order[i], clue = spikeClues(edition, s).list.find((c) => Math.abs(rankOn(edition, c.v) - rankOn(edition, spikeViews(s))) <= 5)!;
-    const log = replay(edition, 'spike', [...order.slice(0, i).map((x) => x.n), clue.n]);
-    expect(log.entries[i]).toMatchObject({ ok: false, pts: 0, note: 'A clue, not the answer' });
-  });
-
-  it('Spike review: every story within 150 ranks of the real one, each worth what the run would score', () => {
-    const order = spikeStart(edition);
-    for (const [i, s] of order.slice(0, CAPS.spike).entries()) {
-      const real = rankOn(edition, spikeViews(s)), opts = spikeOptions(edition, s);
-      expect(opts.filter((o) => o.n === s.n)).toMatchObject([{ pts: SPIKE_EXACT, note: `#${real}` }]);
-      for (const o of opts) expect(Math.abs(Number(o.note!.replace(/\D+/g, '')) - real)).toBeLessThanOrEqual(SPIKE_REACH);
-      expect(opts.length).toBe(dayTopics(edition).filter((t) => t.n === s.n || Math.abs(rankOn(edition, t.v) - real) <= SPIKE_REACH).length);
-      // Same points as naming it in a run (after the earlier questions, answered exactly).
-      for (const o of opts.filter((_, k) => k % 15 === 0)) {
-        if (order.slice(0, i).some((x) => x.n === o.n)) continue;
-        const log = replay(edition, 'spike', [...order.slice(0, i).map((x) => x.n), o.n]);
-        expect([o.n, log.entries[i].pts]).toEqual([o.n, o.pts]);
-      }
-    }
-    expect(spikeOptions(edition, order[0], order[0].n).find((o) => o.picked)?.n).toBe(order[0].n);
-  });
-  it('Spike review: most points first, the real story on top, and within a tier by rank', () => {
-    for (const s of spikeStart(edition).slice(0, CAPS.spike)) {
-      const opts = spikeOptions(edition, s);
-      expect(opts[0]).toMatchObject({ n: s.n, pts: SPIKE_EXACT });
-      const rank = (o: { note?: string }) => Number(o.note!.replace(/\D+/g, ''));
-      for (let k = 1; k < opts.length; k++) {
-        const a = opts[k - 1], b = opts[k];
-        expect(a.pts! >= b.pts!).toBe(true);
-        if (a.pts === b.pts && k > 1) expect(rank(a) <= rank(b)).toBe(true);
-      }
-    }
-  });
-
   it('refuses bad runs', () => {
     expect(() => replay(edition, 'pulse', ['sideways'])).toThrow(InvalidRun);
     expect(() => replay(edition, 'hot', Array(CAPS.hot + 1).fill('x'))).toThrow(InvalidRun);
     const deep = { ...edition, deep: {} } as Edition;
     expect(() => replay(deep, 'hot', ['x'])).toThrow(InvalidRun);
+    expect(() => replay(edition, 'spike' as never, [])).toThrow(InvalidRun); // retired
   });
 
   it('a deep edition replays from the server\'s stored matches', () => {
@@ -309,76 +231,6 @@ describe('replay', () => {
     const hits: (HotMatch | null)[] = [{ n: hot[order[0]][0].n, v: 1, rank: 1, exact: true }, null];
     const log = replay(edition, 'hot', answers, resolverFromHits(edition, answers, hits));
     expect(log.entries.map((e) => e.pts)).toEqual([75, 0]);
-  });
-});
-
-describe('Spike hints and questions', () => {
-  const spike = (n: string, more: Partial<Edition['spike'][number]> = {}) => ({ n, s: n.replace(/ /g, '_'), d: [1, 2, 3], ...more });
-
-  it('shows 3 clues, and 2 hints at 2 points each', () => {
-    expect(SPIKE_CLUES).toBe(3);
-    expect([HINT_MAX, HINT_COST]).toEqual([2, 2]);
-  });
-
-  it("asks the same question of every spike, never the story's kind", () => {
-    expect(SPIKE_QUESTION).toBe('What or who caused this spike?');
-  });
-
-  it("catches a hint that gives the name away", () => {
-    expect(hintLeaks('Taylor Swift', 'Fans call themselves Swifties.')).toBe(true);
-    expect(hintLeaks('Taylor Swift', 'She sang about TAYLOR-made love.')).toBe(true);
-    expect(hintLeaks('Grammy Awards', 'A yearly awards night.')).toBe(true);
-    expect(hintLeaks('Beyoncé', 'Beyonce headlined Coachella.')).toBe(true);
-    expect(hintLeaks('Taylor Swift', 'A pop star whose Eras Tour broke records.')).toBe(false);
-    expect(hintLeaks('The Bear (TV series)', 'A drama set in a Chicago sandwich shop, about a TV chef.')).toBe(false);
-  });
-
-  it("gives Claude's hints, falling back to the name's shape and initials", () => {
-    expect(spikeHints(spike('Sabrina Carpenter'))).toEqual(['2 words: 7 and 9 letters.', 'Its words start with S, C.']);
-    expect(spikeHints(spike('Oppenheimer (film)'))).toEqual(['One word, 11 letters.', 'It starts with “OP”.']);
-    expect(spikeHints(spike('Super Bowl LX'))).toEqual(['3 words: 5, 4 and 2 letters.', 'Its words start with S, B, L.']);
-    expect(spikeHints(spike('Taylor Swift', { h: ['An American pop star.', 'Her Eras Tour broke records.'] }))).toEqual(['An American pop star.', 'Her Eras Tour broke records.']);
-    // One that names her (or is blank) is swapped for the name's own hint; the other stays.
-    expect(spikeHints(spike('Taylor Swift', { h: ['Taylor is a pop star.', 'Her Eras Tour broke records.'] }))).toEqual(['2 words: 6 and 5 letters.', 'Her Eras Tour broke records.']);
-    expect(spikeHints(spike('Taylor Swift', { h: ['An American pop star.', ''] }))).toEqual(['An American pop star.', 'Its words start with T, S.']);
-  });
-
-  it('each hint takes 2 points off the score so far, which never goes below 0; the questions keep their own points', () => {
-    const order = spikeStart(edition), cap = capFor(edition, 'spike');
-    const answers = order.slice(0, cap).map((s) => s.n);
-    const hints = [2, 1, 0, 0, 0, 1];
-    const log = replay(edition, 'spike', answers, undefined, hints);
-    expect(log.entries.map((e) => e.pts)).toEqual(Array(cap).fill(75));
-    expect(log.entries.map((e) => e.hints ?? 0)).toEqual(hints);
-    // Q1's hints are taken at 0 points, so they're free; Q2's and Q6's cost 2 each.
-    expect(log.entries.map((e) => e.hintCost)).toEqual([0, 2, undefined, undefined, undefined, 2]);
-    expect(log).toMatchObject({ end: 'clear', hints: 4, hintCost: 4, points: 6 * 75 - 2 * HINT_COST });
-    // Hints on a miss still cost what there is to take, and never more.
-    expect(replay(edition, 'spike', [TIMEOUT, TIMEOUT], undefined, [2, 2])).toMatchObject({ points: 0, hints: 4, hintCost: 0 });
-    expect(replay(edition, 'spike', [answers[0], TIMEOUT], undefined, [0, 2]).points).toBe(75 - 2 * HINT_COST);
-    expect(replay(edition, 'spike', [answers[0], TIMEOUT, TIMEOUT], undefined, [0, 2, 2]).points).toBe(75 - 4 * HINT_COST);
-    // No hints: no `hints` on the log.
-    expect(replay(edition, 'spike', answers).hints).toBeUndefined();
-  });
-
-  it('a score is never below 0, at any point of a run', () => {
-    const order = spikeStart(edition), cap = capFor(edition, 'spike');
-    for (let mask = 0; mask < 64; mask++) {
-      const answers = order.slice(0, cap).map((s, i) => (mask >> i) & 1 ? s.n : TIMEOUT);
-      const log = replay(edition, 'spike', answers, undefined, Array(cap).fill(HINT_MAX));
-      let run = 0;
-      for (const e of log.entries) { run -= e.hintCost ?? 0; expect(run).toBeGreaterThanOrEqual(0); run += e.pts; }
-      expect(log.points).toBeGreaterThanOrEqual(0);
-    }
-  });
-
-  it('refuses hints that could not have been taken', () => {
-    const answers = spikeStart(edition).slice(0, 2).map((s) => s.n);
-    expect(() => replay(edition, 'spike', answers, undefined, [HINT_MAX + 1, 0])).toThrow(InvalidRun);
-    expect(() => replay(edition, 'spike', answers, undefined, [-1, 0])).toThrow(InvalidRun);
-    expect(() => replay(edition, 'spike', answers, undefined, [0.5, 0])).toThrow(InvalidRun);
-    expect(() => replay(edition, 'spike', answers, undefined, [0, 0, 1])).toThrow(InvalidRun); // more than the answers
-    expect(() => replay(edition, 'pulse', ['up'], undefined, [1])).toThrow(InvalidRun);
   });
 });
 
@@ -422,11 +274,5 @@ describe('"Did you mean" for part of a longer name', () => {
     t = performance.now();
     expect(partOf(list, 'zzqqx wwvvy uutts')).toBeNull(); // nothing close: the slow path, mostly skipped by the letter-pair check
     expect(performance.now() - t).toBeLessThan(250);
-  });
-
-  it('is fast enough to run on every guess against the whole day', () => {
-    const topics = dayTopics(edition), t = performance.now();
-    partOf(topics, 'zzzqqq zzzqqq xx'); // no match: every key is checked with typos allowed
-    expect(performance.now() - t).toBeLessThan(150);
   });
 });

@@ -493,13 +493,13 @@ export interface PickOptions {
   repeats?: Set<string>;
 }
 
-/** A category repeats when one of its top this-many answers was a top answer (or a Spike answer) recently. */
+/** A category repeats when one of its top this-many answers was a top answer recently. */
 export const REPEAT_TOP = 3;
 /** Days back a top answer counts as recent. */
 export const REPEAT_DAYS = 2;
 /**
  * The categories whose top REPEAT_TOP answers include one of `recent` (normalized names of the last REPEAT_DAYS days'
- * top answers and Spike answers): Jensen Huang the #2 business leader on Dec 3 and #2 in the news on Dec 4.
+ * top answers): Jensen Huang the #2 business leader on Dec 3 and #2 in the news on Dec 4.
  */
 export function repeatsOf(tops: Record<string, string[]>, recent: Set<string>, key: (s: string) => string): Set<string> {
   return new Set(Object.entries(tops).filter(([, names]) => names.slice(0, REPEAT_TOP).some((n) => recent.has(key(n)))).map(([c]) => c));

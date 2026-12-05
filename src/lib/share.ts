@@ -12,9 +12,9 @@ import { issueNo } from './format';
 const masthead = (date: string) => `The Daily Scoop. Vol. I, No. ${issueNo(date)}`;
 const link = () => location.origin;
 
-/** "What's Hot · 105 pts", "Pulse · 125 pts · 🔥 4" (longest streak) or "Spike Watch · 96 pts · 💡 2" (hints taken). */
+/** "What's Hot · 105 pts" or "Pulse · 125 pts · 🔥 4" (longest streak). */
 const sectionLine = (mode: Mode, log: RunLog | null) =>
-  [modeInfo(mode).nm, plural(log?.points ?? 0, 'pt'), hasStreak(mode) ? `🔥 ${log?.streak ?? 0}` : null, log?.hints ? `💡 ${log.hints}` : null].filter(Boolean).join(' · ');
+  [modeInfo(mode).nm, plural(log?.points ?? 0, 'pt'), hasStreak(mode) ? `🔥 ${log?.streak ?? 0}` : null].filter(Boolean).join(' · ');
 
 /** One icon per question, ❌ for a miss: "📡  ❌  📡" (Pulse's by what each guess was worth in its streak). */
 const answerRow = (log: RunLog | null) =>
