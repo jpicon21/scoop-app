@@ -125,11 +125,11 @@ function GameCell({ m, g }: { m: Mode; g: GameScore | undefined }) {
   const t = g ? level(m, g.points) : null;
   return (
     <>
-      <div className="truncate font-sans text-[10px] font-semibold tracking-[.1em] text-mute uppercase">{modeInfo(m).icon} {modeInfo(m).nm}</div>
+      <div className="truncate font-sans text-[10px] font-semibold tracking-[.1em] text-mute uppercase"><span className="emoji-trace">{modeInfo(m).icon}</span> {modeInfo(m).nm}</div>
       <div className="font-display text-[18px] leading-tight font-black tabular-nums">
         {g ? fmt(g.points) : '—'}{g && <span className="ml-1 font-sans text-[11px] font-semibold text-mute">#{g.rank}<span className="font-normal">/{fmt(g.players)}</span></span>}
       </div>
-      <div className="truncate font-sans text-[11px] text-mute">{t ? <>{t.icon} {t.name} · {g!.right} right</> : 'Not filed'}</div>
+      <div className="font-sans text-[11px]/[1.3] text-mute">{t ? <>{t.name}{t.note && <> – <i className="whitespace-nowrap">{t.note}</i></>} · <span className="whitespace-nowrap">{g!.right} right</span></> : 'Not filed'}</div>
     </>
   );
 }
@@ -157,7 +157,7 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
             <span className={`truncate font-serif text-[15px] ${me ? 'font-bold' : ''}`}>@{r.username}</span>
             {/* the sections they filed today, at a glance */}
             <span className="shrink-0 text-[11px]" aria-label={`Played ${played.map((m) => m.nm).join(', ')}`}>
-              {played.map((m, k) => <span key={m.id}>{k > 0 && <span className="mx-0.5 font-sans text-mute">·</span>}{m.icon}</span>)}
+              {played.map((m, k) => <span key={m.id}>{k > 0 && <span className="mx-0.5 font-sans text-mute">·</span>}<span className="emoji-trace">{m.icon}</span></span>)}
             </span>
             {me && <span className="shrink-0 font-sans text-[10px] font-semibold tracking-wider text-press uppercase">you</span>}
           </span>

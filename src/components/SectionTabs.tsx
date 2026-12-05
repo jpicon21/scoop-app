@@ -36,8 +36,9 @@ export function SectionTabs({ edition, current, results, points, onOpen }: {
                 );
               })}
             </span>
-            <span className={`truncate font-sans text-[11px] md:text-xs ${done ? 'font-semibold text-ink' : 'text-mute'}`}>
-              {r == null ? 'Unread' : <>{title.icon} {title.name}</>}
+            {/* today's level and its job title (wraps on a narrow tab rather than cut off) */}
+            <span className={`font-sans text-[11px]/[1.25] md:text-xs ${done ? 'font-semibold text-ink' : 'text-mute'}`}>
+              {r == null ? 'Unread' : <>{title.name}{title.note && <> – <i className="whitespace-nowrap">{title.note}</i></>}</>}
             </span>
             {done && <span className="font-sans text-[11px] text-mute md:text-xs">{r} right · {pts} pts</span>}
           </button>

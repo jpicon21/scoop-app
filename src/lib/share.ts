@@ -10,7 +10,7 @@ import { modeInfo } from '../game/modes';
 const today = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const link = () => location.origin;
 
-/** "🔥 What's Hot · 105 pts", "💓 Pulse · 🔥 2 in a row · 10 pts" or "🔭 Spike Watch · 96 pts · 💡 2" (hints taken). */
+/** "🔥 What's Hot · 105 pts", "💓 Pulse · 🔥 2 in a row · 10 pts" or "🔎 Spike Watch · 96 pts · 💡 2" (hints taken). */
 const sectionLine = (mode: Mode, log: RunLog | null) =>
   [`${modeInfo(mode).icon} ${modeInfo(mode).nm}`, hasStreak(mode) ? `🔥 ${log?.streak ?? 0} in a row` : null, plural(log?.points ?? 0, 'pt'), log?.hints ? `💡 ${log.hints}` : null].filter(Boolean).join(' · ');
 
