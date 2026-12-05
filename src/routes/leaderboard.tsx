@@ -70,18 +70,18 @@ function Leaderboard() {
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
             {/* column headers double as the sort control */}
-            <div className="grid grid-cols-[34px_minmax(0,1fr)_64px_52px_18px] items-end border-b-2 border-ink pb-1 font-sans text-[10px] font-semibold tracking-[.12em] text-mute uppercase">
+            <div className="-mx-2.5 grid grid-cols-[34px_minmax(0,1fr)_64px_52px_18px] items-end border-b-2 border-ink px-2.5 pb-1 font-sans text-[9px] font-semibold tracking-[.12em] text-mute uppercase">
               <span>#</span>
               <span>Player</span>
               <SortHead active={search.sort === 'points'} onClick={() => set({ sort: 'points' })}>Points</SortHead>
               <SortHead active={search.sort === 'streak'} onClick={() => set({ sort: 'streak' })}>Streak</SortHead>
               <span />
             </div>
-            <ol className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0">
+            <ol className="-mx-2.5 mb-0 mt-0 min-h-0 flex-1 list-none overflow-y-auto p-0">
               {data.rows.map((r) => <Row key={r.username} {...rowProps(r)} />)}
             </ol>
             {me && !meVisible && (
-              <div className="border-t-2 border-ink bg-paper"><Row {...rowProps(me)} /></div>
+              <div className="-mx-2.5 border-t-2 border-ink bg-paper"><Row {...rowProps(me)} /></div>
             )}
             {!me && player && <p className="mt-3 mb-0 font-sans text-xs text-mute">File a section today to get on the board.</p>}
             {!player && <p className="mt-3 mb-0 font-sans text-xs text-mute"><Link to="/account" className="text-inherit">Create a byline</Link> to get on the board. Anything you've played today comes with you.</p>}
@@ -137,7 +137,7 @@ function GameCell({ m, g }: { m: Mode; g: GameScore | undefined }) {
 function SortHead({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button onClick={onClick} aria-pressed={active}
-      className={`cursor-pointer text-right font-sans text-[10px] font-semibold tracking-[.12em] uppercase ${active ? 'text-ink' : 'text-mute hover:text-ink'}`}>
+      className={`cursor-pointer text-right font-sans text-[9px] font-semibold tracking-[.12em] uppercase ${active ? 'text-ink' : 'text-mute hover:text-ink'}`}>
       {children}{active ? ' ▾' : ''}
     </button>
   );
@@ -149,7 +149,7 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
   return (
     <li className={`border-b border-line ${me ? 'bg-field' : ''}`}>
       <button type="button" aria-expanded={open} onClick={onToggle}
-        className="grid w-full cursor-pointer grid-cols-[34px_minmax(0,1fr)_64px_52px_18px] items-center py-2 text-left text-ink hover:bg-line/30">
+        className="grid w-full cursor-pointer grid-cols-[34px_minmax(0,1fr)_64px_52px_18px] items-center px-2.5 py-2 text-left text-ink hover:bg-line/30">
         <span className={`font-display leading-none font-black tabular-nums ${podium ? 'text-xl text-press' : 'text-base text-mute'}`}>{r.rank}</span>
         <span className="min-w-0 pr-3">
           <span className={`block truncate font-serif text-[15px] ${me ? 'font-bold' : ''}`}>
@@ -164,7 +164,7 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
         <span className={`text-right font-sans text-[15px] tabular-nums ${sort === 'streak' ? 'font-bold' : 'text-mute'}`}>{r.streak}</span>
         <span aria-hidden className={`text-right font-sans text-xs text-mute transition-transform ${open ? 'rotate-180' : ''}`}>▾</span>
       </button>
-      {open && <DaySquares row={r} board={board} players={players} className="-mx-2.5 border-t border-line bg-field/60" />}
+      {open && <DaySquares row={r} board={board} players={players} className="border-t border-line bg-field/60" />}
     </li>
   );
 }
