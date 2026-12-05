@@ -55,10 +55,11 @@ const ASKED_DAYS = 7;
 /** Most-viewed eligible titles considered each night (down to about 17 views a day). */
 const CANDIDATES = 1_000_000;
 /**
- * New lookups a night of each kind (titles, items, labels), most-read first: a bigger pool or a rules change fills
- * over a few nights instead of one run longer than the job's time limit. What's left waits for the next night.
+ * New lookups a night of each kind (titles through the API, items, labels), most-read first: at about 8 seconds per
+ * 10,000 items, a rules change re-sorts the whole cache in a night. The time limit before the release (late()) is the
+ * real guard on a slow night. What's left waits for the next night.
  */
-const LOOKUPS_PER_NIGHT = 150_000;
+const LOOKUPS_PER_NIGHT = 400_000;
 /** Articles with fewer views than this aren't kept while reading the dump (saves memory). */
 const MIN_VIEWS = 5;
 /** Top answers per category sent to the app (for review and "top answers were ..."). */
