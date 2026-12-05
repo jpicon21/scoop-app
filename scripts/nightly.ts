@@ -542,7 +542,7 @@ async function main() {
   try {
     await lookupPages(titles, cache);
     for (const t of titles) if (cache.pages[t]) cache.pages[t][2] = today;
-    const qids = [...new Set(titles.map((t) => cache.pages[t][0]).filter(Boolean))];
+    const qids = [...new Set(titles.map((t) => cache.pages[t]?.[0]).filter(Boolean))]; // titles over the night's lookup limit wait for a later night
     await lookupEntities(qids, cache);
     await lookupLabels(qids.filter((q) => (catOf(cache.ents[q]) || cache.ents[q].s?.length) && catOf(cache.ents[q]) !== '!'), cache);
   } finally {
