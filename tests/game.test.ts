@@ -24,36 +24,37 @@ describe('tiers', () => {
 
   it('describes each tier for the scoring key', () => {
     expect(tierRule('hot', TIERS[0])).toBe('The Scoop: #1 in the category');
-    expect(tierRule('hot', TIERS[1])).toBe('Top 0.5% of the category');
-    expect(tierRule('hot', TIERS[2])).toBe('Top 3% of the category');
-    expect(tierRule('hot', TIERS[5])).toBe('Anywhere else on the list');
+    expect(tierRule('hot', TIERS[1])).toBe('Top 0.1% of the category');
+    expect(tierRule('hot', TIERS[2])).toBe('Top 1% of the category');
+    expect(tierRule('hot', TIERS[4])).toBe('Anywhere else on the list');
+    expect(tiersFor('hot').map((t) => t.min)).toEqual([75, 50, 35, 25, 10]); // no 5: any right answer is worth 10+
     expect(tierRule('spike', TIERS[0])).toBe('the exact story');
     expect(tierRule('pulse', TIERS[0])).toBe('10th in a row');
     expect(tierRule('pulse', TIERS[1])).toBe('8th–9th in a row');
     expect(tierRule('pulse', TIERS[5])).toBe('1st–2nd in a row');
   });
 
-  it('Spike: the exact story (75), then within 3, 10, 25, 50 and 100 ranks', () => {
-    expect(tiersFor('spike').map((t) => [t.min, t.spike])).toEqual([[75, -1], [50, 3], [35, 10], [25, 25], [10, 50], [5, 100]]);
+  it('Spike: the exact story (75), then within 3, 10, 25 and 100 ranks', () => {
+    expect(tiersFor('spike').map((t) => [t.min, t.spike])).toEqual([[75, -1], [50, 3], [35, 10], [25, 25], [10, 100]]);
     expect(tierRule('spike', TIERS[1])).toBe('within 3 ranks');
-    expect(tierRule('spike', TIERS[5])).toBe('within 100 ranks');
+    expect(tierRule('spike', TIERS[4])).toBe('within 100 ranks');
     expect(tiersFor('pulse').map((t) => t.min)).toEqual([75, 50, 35, 25, 10, 5]);
   });
 });
 
 describe('What\'s Hot values', () => {
   it('scales with the list: an 8,000-entry category', () => {
-    expect(hotCuts(8000)).toEqual([1, 40, 240, 1600, 2400, Infinity]);
+    expect(hotCuts(8000)).toEqual([1, 8, 80, 1600, Infinity]);
     const at = (r: number) => hotValue(r, 8000);
-    expect([at(1), at(2), at(40), at(41), at(240), at(241), at(1600), at(1601), at(2400), at(2401), at(8000)])
-      .toEqual([75, 50, 50, 35, 35, 25, 25, 10, 10, 5, 5]);
+    expect([at(1), at(2), at(8), at(9), at(80), at(81), at(1600), at(1601), at(8000)])
+      .toEqual([75, 50, 50, 35, 35, 25, 25, 10, 10]);
   });
 
   it('scales with the list: a 4,500-entry category', () => {
-    expect(hotCuts(4500)).toEqual([1, 23, 135, 900, 1350, Infinity]);
+    expect(hotCuts(4500)).toEqual([1, 5, 45, 900, Infinity]);
   });
   it('keeps every tier on a short list, one rank each', () => {
-    expect([1, 2, 3, 4, 5, 6].map((r) => hotValue(r, 6))).toEqual([75, 50, 35, 25, 10, 5]);
+    expect([1, 2, 3, 4, 5, 6].map((r) => hotValue(r, 6))).toEqual([75, 50, 35, 25, 10, 10]);
   });
 });
 

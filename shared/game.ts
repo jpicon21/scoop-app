@@ -7,11 +7,11 @@ import { makeRng } from './rng';
 /* ---------------------------------------------------------------- scoring
  * Every right answer is worth one of 5 / 10 / 25 / 35 / 50 / 75 (75 is The Scoop). What sets it depends on the section:
  *   What's Hot  share of the category: #1 in the category is The Scoop (75); the rest score by how far
- *               up the category's list they are as a percentage (top 0.5% = 50, 3% = 35, 20% = 25,
- *               30% = 10, anywhere else = 5), so tiers stay in proportion however long the list is.
+ *               up the category's list they are as a percentage (top 0.1% = 50, 1% = 35, 20% = 25,
+ *               anywhere else on the list = 10), so tiers stay in proportion however long the list is.
  *   Spike       closeness: you type the story you think made the spike; it scores by how near your
  *               answer ranks to the real story on the same list. The exact story = 75, within 3 ranks = 50,
- *               within 10 = 35, within 25 = 25, within 50 = 10, within 100 = 5; further off counts as a miss.
+ *               within 10 = 35, within 25 = 25, within 100 = 10; further off counts as a miss.
  *               Wide on purpose: it's a hard section, so naming anything near the story should still score. Spikes come
  *               from the day's own top stories, so both ranks are real.
  *   Pulse       the streak itself: each right guess is worth its place in the current run of right
@@ -28,11 +28,12 @@ import { makeRng } from './rng';
  */
 export const TIERS = [
   { min: 75, icon: '🔥', name: 'The Scoop', hot: 0, spike: -1, run: 10 },
-  { min: 50, icon: '🚨', name: 'Breaking', hot: 0.005, spike: 3, run: 8 },
-  { min: 35, icon: '📡', name: 'Exclusive', hot: 0.03, spike: 10, run: 5 },
+  { min: 50, icon: '🚨', name: 'Breaking', hot: 0.001, spike: 3, run: 8 },
+  { min: 35, icon: '📡', name: 'Exclusive', hot: 0.01, spike: 10, run: 5 },
   { min: 25, icon: '📺', name: 'Headline', hot: 0.2, spike: 25, run: 4 },
-  { min: 10, icon: '📻', name: 'Bulletin', hot: 0.3, spike: 50, run: 3 },
-  { min: 5, icon: '📰', name: 'Brief', hot: 1, spike: 100, run: 1 },
+  { min: 10, icon: '📻', name: 'Bulletin', hot: 1, spike: 100, run: 3 },
+  // Pulse only: What's Hot and Spike start at 10, so any right answer there is worth at least that.
+  { min: 5, icon: '📰', name: 'Brief', hot: null, spike: null, run: 1 },
 ] as const;
 export type Tier = (typeof TIERS)[number];
 /** The top tier, in every section: #1 in the category, the exact story, the 10th right in a row. */
@@ -51,7 +52,7 @@ export const ladderValue = (inRow: number) => (TIERS.find((t) => t.run != null &
 /** What earns a tier in each section, for the legend: "#1 in the category", "8th+ in a row", ... */
 export function tierRule(m: Mode, t: Tier): string {
   const i = TIERS.indexOf(t), prev = i ? TIERS[i - 1] : null;
-  if (m === 'hot') return t.hot === 0 ? 'The Scoop: #1 in the category' : t.hot >= 1 ? 'Anywhere else on the list' : `Top ${+(t.hot * 100).toFixed(1)}% of the category`;
+  if (m === 'hot') return t.hot == null ? '' : t.hot === 0 ? 'The Scoop: #1 in the category' : t.hot >= 1 ? 'Anywhere else on the list' : `Top ${+(t.hot * 100).toFixed(1)}% of the category`;
   if (m === 'spike') return t.spike == null ? '' : t.spike < 0 ? 'the exact story' : `within ${t.spike} ranks`;
   if (t.run == null) return '';
   if (!prev || prev.run == null) return `${ordinal(t.run)}${t.run >= CAPS.pulse ? '' : '+'} in a row`;
@@ -86,16 +87,16 @@ export const rankOn = (edition: Edition, views: number) => 1 + dayList(edition).
  */
 export function hotCuts(size: number): number[] {
   const cuts: number[] = [];
-  for (const t of TIERS) {
-    const prev = cuts[cuts.length - 1] ?? 0;
-    cuts.push(t.hot === 0 ? 1 : t.hot >= 1 ? Infinity : Math.max(prev + 1, Math.ceil(size * t.hot)));
+  for (const t of tiersFor('hot')) {
+    const prev = cuts[cuts.length - 1] ?? 0, share = t.hot ?? 1;
+    cuts.push(share === 0 ? 1 : share >= 1 ? Infinity : Math.max(prev + 1, Math.ceil(size * share)));
   }
   return cuts;
 }
-/** What's Hot: value of naming the story ranked `rank` in a category of `size` entries (#1 = The Scoop, 75). */
+/** What's Hot: value of naming the story ranked `rank` in a category of `size` entries (#1 = The Scoop, 75; never under 10). */
 export const hotValue = (rank: number, size: number) => {
   const cuts = hotCuts(size);
-  return TIERS[cuts.findIndex((c) => rank <= c)].min;
+  return tiersFor('hot')[cuts.findIndex((c) => rank <= c)].min;
 };
 
 /** Questions per section. A perfect edition is 8 + 10 + 6 = 24. */
