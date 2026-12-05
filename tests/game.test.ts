@@ -78,7 +78,7 @@ describe('levels', () => {
     ]);
     expect(hot.map((r) => rankRange(r, hot))).toEqual(['500–600', '351–499', '251–350', '151–250', '0–150']);
     const spike = deskLadder('spike'), pulse = deskLadder('pulse');
-    expect(spike.map((r) => rankRange(r, spike))).toEqual(['374–450', '199–373', '120–198', '68–119', '0–67']);
+    expect(spike.map((r) => rankRange(r, spike))).toEqual(['350–450', '251–349', '151–250', '51–150', '0–50']);
     expect(pulse.map((r) => rankRange(r, pulse))).toEqual(['350–455', '251–349', '151–250', '51–150', '0–50']);
     for (const m of modes) expect(deskLadder(m, edition)[0].max).toBe(sectionMax(edition, m));
     expect(rankFor(150, hot).name).toBe('Olsen');
@@ -91,7 +91,7 @@ describe('levels', () => {
   });
   it("scales to the day's own questions on a short day", () => {
     const l = deskLadder('spike', { ...edition, spike: edition.spike.slice(0, 2) }); // only 2 spikes that day: perfect is 150
-    expect(l.map((r) => r.min)).toEqual([125, 66, 40, 23, 0]);
+    expect(l.map((r) => r.min)).toEqual([117, 84, 50, 17, 0]);
     // one Pulse question (perfect is 10): each level at the same share of it
     expect(deskLadder('pulse', { ...edition, pulse: edition.pulse.slice(0, 2) }).map((r) => r.min)).toEqual([8, 6, 3, 1, 0]);
   });

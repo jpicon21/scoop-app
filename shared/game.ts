@@ -153,14 +153,14 @@ export const sectionMax = (edition: Edition, m: Mode) => bestOf(m, capFor(editio
  *   What's Hot  📸 Olsen (Intern) 0–150, 👠 Bradshaw (Columnist) 151–250, 🐢 O'Neil (Reporter) 251–350,
  *               📺 Burgundy (Anchor) 351–499, 🕷️ Jameson (Editor-in-Chief) 500–600
  *   Pulse       Intern 0–50, Columnist 51–150, Reporter 151–250, Anchor 251–349, Editor-in-Chief 350–455
- *   Spike       Intern 0–67, Columnist 68–119, Reporter 120–198, Anchor 199–373, Editor-in-Chief 374–450
+ *   Spike       Intern 0–50, Columnist 51–150, Reporter 151–250, Anchor 251–349, Editor-in-Chief 350–450 (Pulse's)
  * A short day (fewer questions) starts each at the same share of its own perfect score. The credit line is on the
  * privacy page.
  */
 export const LEVELS: Record<Mode, { columnist: number; reporter: number; anchor: number; editor: number }> = {
   hot: { columnist: 151, reporter: 251, anchor: 351, editor: 500 },
   pulse: { columnist: 51, reporter: 151, anchor: 251, editor: 350 },
-  spike: { columnist: 68, reporter: 120, anchor: 199, editor: 374 },
+  spike: { columnist: 51, reporter: 151, anchor: 251, editor: 350 },
 };
 export const deskLadder = (m: Mode, edition?: Edition): Ladder => {
   const full = bestOf(m, CAPS[m]), best = bestOf(m, edition ? capFor(edition, m) : CAPS[m]);
