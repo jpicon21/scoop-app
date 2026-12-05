@@ -22,7 +22,7 @@ async function build(env: Env, day: Date, force = false) {
     .bind(date, JSON.stringify(edition)).run();
   return {
     date, calls,
-    counts: { pulse: edition.pulse.length, spike: edition.spike.length, hot: Object.fromEntries(Object.entries(edition.hot).map(([k, v]) => [k, v.length])) },
+    counts: { pulse: edition.pulse.length, hot: Object.fromEntries(Object.entries(edition.hot).map(([k, v]) => [k, v.length])) },
   };
 }
 

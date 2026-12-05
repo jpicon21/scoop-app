@@ -4,7 +4,7 @@ import type { Edition } from '../../shared/types';
 import { MODES } from '../game/modes';
 import type { Results } from '../lib/results';
 
-/** The three sections, each with today's level and a bar up through the levels. */
+/** The two games, each with today's level and a bar up through the levels. */
 export function SectionTabs({ edition, current, results, points, onOpen }: {
   edition: Edition; current: Mode; results: Results; points: Record<Mode, number | null>; onOpen: (m: Mode) => void;
 }) {

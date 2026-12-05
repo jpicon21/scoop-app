@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { MODE_IDS, type Edition, type Mode } from '../../shared/types';
-import { hasSpikes, replay, resolverFromHits } from '../../shared/game';
+import { replay, resolverFromHits } from '../../shared/game';
 import { clearResults, getLogs, getResults, setLog, useLogs, useResults } from '../lib/results';
 import { getPlayer, usePlayer } from '../lib/player';
 import { myRunsQuery, unsentRuns, useFileRun, useSubmitRun } from '../lib/api';
@@ -54,12 +54,13 @@ export function Game({ edition }: { edition: Edition }) {
     if (!serverRuns) return;
     const local = getResults(date), localLogs = getLogs(date);
     for (const r of serverRuns) {
+      if (!MODE_IDS.includes(r.mode)) continue; // a retired game's run (Spike Watch)
       // Skip runs already here, unless their log predates per-question review options, or the server has rescored
       // the run since (a scoring change: scripts/rescore.ts).
       const l = localLogs[r.mode];
       const stale = !!l && (l.right == null || l.entries.some((e) => !e.opts) || l.points !== r.points);
       if ((local[r.mode] != null && !stale) || getLive()?.mode === r.mode) continue;
-      try { setLog(date, r.mode, replay(edition, r.mode, r.answers, r.hits ? resolverFromHits(edition, r.answers, r.hits) : undefined, r.hints ?? undefined)); }
+      try { setLog(date, r.mode, replay(edition, r.mode, r.answers, r.hits ? resolverFromHits(edition, r.answers, r.hits) : undefined)); }
       catch { setLog(date, r.mode, { mode: r.mode, streak: r.streak, right: r.correct, points: r.points, end: r.ended, entries: [] }); }
     }
   }, [serverRuns, date, edition]);
@@ -74,8 +75,7 @@ export function Game({ edition }: { edition: Edition }) {
   if (results[current] != null) {
     body = <Filed edition={edition} mode={current} log={logs[current]} />;
   } else {
-    const canStart = current !== 'spike' || hasSpikes(edition.spike);
-    body = <Intro mode={current} onStart={canStart ? () => play(current) : null} />;
+    body = <Intro mode={current} onStart={() => play(current)} />;
   }
 
   return (

@@ -16,11 +16,13 @@ function d1<T>(sql: string): T[] {
   return (JSON.parse(out) as { results: T[] }[]).flatMap((r) => r.results);
 }
 
-// One row per player per section: bylines' runs and anonymous ones (each anonymous id's day is one player).
+// One row per player per section: bylines' runs and anonymous ones (each anonymous id's day is one player). Only the
+// current games: a retired one's runs (Spike Watch) count nowhere.
 interface Run { date: string; who: string; anon: number; mode: Mode; points: number; correct: number; ended: string }
+const games = `mode IN (${MODE_IDS.map((m) => `'${m}'`).join(', ')})`;
 const runs = d1<Run>(`WITH d AS (SELECT date FROM editions ORDER BY date DESC LIMIT ${days})
-  SELECT date, player_id AS who, 0 AS anon, mode, points, correct, ended FROM runs WHERE date IN (SELECT date FROM d)
-  UNION ALL SELECT date, sid, 1, mode, points, correct, ended FROM anon_runs WHERE date IN (SELECT date FROM d)`);
+  SELECT date, player_id AS who, 0 AS anon, mode, points, correct, ended FROM runs WHERE date IN (SELECT date FROM d) AND ${games}
+  UNION ALL SELECT date, sid, 1, mode, points, correct, ended FROM anon_runs WHERE date IN (SELECT date FROM d) AND ${games}`);
 
 const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((s, x) => s + x, 0) / xs.length) : null);
 const cell = (xs: number[]) => (xs.length ? `${avg(xs)} (${xs.length})` : '—');
@@ -33,7 +35,7 @@ const rows = [...byDate.keys()].sort().reverse().map((date) => {
   const players = new Map<string, Run[]>();
   for (const r of day) players.set(r.who, [...(players.get(r.who) ?? []), r]);
   const all = [...players.values()];
-  const total = (rs: Run[]) => rs.reduce((s, r) => s + r.points, 0) + (rs.filter((r) => r.ended === 'clear').length === 3 ? PERFECT_BONUS : 0);
+  const total = (rs: Run[]) => rs.reduce((s, r) => s + r.points, 0) + (rs.filter((r) => r.ended === 'clear').length === MODE_IDS.length ? PERFECT_BONUS : 0);
   const totals = all.map(total);
   const byMode = (m: Mode) => day.filter((r) => r.mode === m).map((r) => r.points);
   return {
@@ -41,7 +43,7 @@ const rows = [...byDate.keys()].sort().reverse().map((date) => {
     players: all.length,
     bylines: all.filter((rs) => !rs[0].anon).length,
     anonymous: all.filter((rs) => rs[0].anon).length,
-    'all 3': all.filter((rs) => rs.length === 3).length,
+    'played both': all.filter((rs) => rs.length === MODE_IDS.length).length,
     ...Object.fromEntries(MODE_IDS.map((m) => [m, cell(byMode(m))])),
     'avg total': avg(totals) ?? '—',
     'total: byline / anon': `${avg(all.filter((rs) => !rs[0].anon).map(total)) ?? '—'} / ${avg(all.filter((rs) => rs[0].anon).map(total)) ?? '—'}`,

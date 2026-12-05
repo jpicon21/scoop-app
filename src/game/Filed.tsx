@@ -6,12 +6,11 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { usePlayer } from '../lib/player';
 import type { Edition, Mode, RunEntry, RunLog } from '../../shared/types';
-import { HINT_COST, capFor, hotStart, hotValue, spikeOptions, spikePeak, spikeStart } from '../../shared/game';
+import { capFor, hotStart, hotValue } from '../../shared/game';
 import { useHotList } from '../lib/hotCheck';
-import { plural } from '../../shared/format';
 import { statsQuery } from '../lib/api';
 import { ShareButton } from '../components/ShareCard';
-import { LevelKey, QuestionCard, RankChart, ScoringKey, TrendChart, hintCostText, type SearchOption } from '../components/Overview';
+import { LevelKey, QuestionCard, RankChart, ScoringKey, TrendChart, type SearchOption } from '../components/Overview';
 import { sectionShareText } from '../lib/share';
 import { categoryOfQuestion } from '../../shared/categories';
 
@@ -37,22 +36,6 @@ function HotCard({ edition, entry: e, n, open, onToggle }: { edition: Edition; e
   );
 }
 
-/**
- * A Spike question's card: every story within reach of the real one on the day's list (150 ranks either side), with
- * what naming each was worth, most points first (the real story at the top); searchable. Under your answer, the
- * spike's peak in place of the question, which is the same for every spike.
- */
-function SpikeCard({ edition, entry: e, i, open, onToggle }: { edition: Edition; entry: RunEntry; i: number; open: boolean; onToggle: (open: boolean) => void }) {
-  const s = useMemo(() => spikeStart(edition)[i], [edition, i]);
-  const opts = useMemo<SearchOption[] | undefined>(
-    () => (s ? spikeOptions(edition, s, e.a).map((o) => (o.n === s.n ? { ...o, mark: 'answer' } : o)) : e.opts),
-    [edition, s, e.a, e.opts],
-  );
-  return (
-    <QuestionCard entry={e} n={i + 1} opts={opts} open={open} onToggle={onToggle} search={s && opts ? { total: opts.length, loading: false } : undefined}
-      question={s && spikePeak(edition, s)} />
-  );
-}
 
 export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; log: RunLog | null }) {
   const cap = capFor(edition, mode);
@@ -73,7 +56,6 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
         <p className="m-0 flex items-baseline gap-2" aria-label={`Your score: ${points} points`}>
           <span className="font-display text-[44px] leading-[.8] font-black text-press tabular-nums">{points}</span>
           <span className="font-sans text-[12px] font-semibold tracking-wider text-press uppercase">pts</span>
-          {!!log?.hints && <span className="font-sans text-[11.5px] text-mute">after 💡 {plural(log.hints, 'hint')} ({hintCostText(log.hintCost ?? log.hints * HINT_COST)})</span>}
         </p>
         <ShareButton text={sectionShareText(edition.date, mode, log)} label="Share this section" className="mt-2.5" />
       </div>
@@ -106,9 +88,7 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
           <div className="grid shrink-0 grid-cols-1 items-start gap-2">
             {entries.map((e, i) => mode === 'hot'
               ? <HotCard key={i} edition={edition} entry={e} n={i + 1} open={open.has(i)} onToggle={(on) => toggle(i, on)} />
-              : mode === 'spike'
-                ? <SpikeCard key={i} edition={edition} entry={e} i={i} open={open.has(i)} onToggle={(on) => toggle(i, on)} />
-                : <QuestionCard key={i} entry={e} n={i + 1} opts={e.opts} open={open.has(i)} onToggle={(on) => toggle(i, on)} />)}
+              : <QuestionCard key={i} entry={e} n={i + 1} opts={e.opts} open={open.has(i)} onToggle={(on) => toggle(i, on)} />)}
           </div>
         )}
 

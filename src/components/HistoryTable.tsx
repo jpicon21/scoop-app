@@ -27,7 +27,7 @@ export function HistoryTable() {
       d.runs[m] = { streak: l.streak, correct: l.right, points: l.points, ended: l.end };
       d.points += l.points; d.pages += l.right;
     }
-    d.bonus = editionBonus({ hot: d.runs.hot?.ended, pulse: d.runs.pulse?.ended, spike: d.runs.spike?.ended });
+    d.bonus = editionBonus({ hot: d.runs.hot?.ended, pulse: d.runs.pulse?.ended });
     d.points += d.bonus;
     return d;
   })();

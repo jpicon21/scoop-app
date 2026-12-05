@@ -13,7 +13,7 @@ import { editionShareText } from '../lib/share';
 export function EditionOverview({ edition, results, logs }: { edition: Edition; results: Results; logs: Logs }) {
   const filed = MODE_IDS.filter((m) => results[m] != null).length;
   const right = MODE_IDS.reduce((s, m) => s + (results[m] ?? 0), 0);
-  const bonus = editionBonus({ hot: logs.hot?.end, pulse: logs.pulse?.end, spike: logs.spike?.end });
+  const bonus = editionBonus({ hot: logs.hot?.end, pulse: logs.pulse?.end });
   const points = MODE_IDS.reduce((s, m) => s + (results[m] != null ? logs[m]?.points ?? 0 : 0), 0) + bonus;
   const cap = MODE_IDS.reduce((s, m) => s + capFor(edition, m), 0);
   const { data: stats } = useQuery(statsQuery(edition.date));
@@ -24,7 +24,7 @@ export function EditionOverview({ edition, results, logs }: { edition: Edition; 
     <div className="-mx-2 py-2">
       <p className="m-0 font-serif text-[17px] leading-tight font-bold">Welcome to The Daily Scoop.</p>
       <p className="m-0 mt-0.5 font-serif text-[14px] leading-snug text-ink/80">
-        Choose a game and go for the highest score. There are three to choose from below, and a new edition every day.
+        Choose a game and go for the highest score. There are two to choose from below, and a new edition every day.
       </p>
     </div>
   );
@@ -35,7 +35,7 @@ export function EditionOverview({ edition, results, logs }: { edition: Edition; 
     <div className="-ml-2 flex min-h-[46px] items-center gap-3 py-1.5">
       <div className="min-w-0 flex-1 font-sans text-[12.5px] leading-snug">
         <b className="block font-serif text-[15px]">Today's edition</b>
-        <b className="text-press">{points} pts</b> · <span className="text-[9.5px] align-[1px]">✅</span> {right}/{cap}{bonus ? ` · 🗞️ +${PERFECT_BONUS}` : ''}{rank !== '—' ? <> · {rank}</> : null} · {filed}/3 played
+        <b className="text-press">{points} pts</b> · <span className="text-[9.5px] align-[1px]">✅</span> {right}/{cap}{bonus ? ` · 🗞️ +${PERFECT_BONUS}` : ''}{rank !== '—' ? <> · {rank}</> : null} · {filed}/{MODE_IDS.length} played
       </div>
       <ShareButton word text={editionShareText(edition.date, played, points, bonus)} label="Share today's edition" />
     </div>

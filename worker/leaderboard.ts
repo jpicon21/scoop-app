@@ -1,7 +1,8 @@
 // Today's board: one edition only (defaults to the newest), so you have to play today to be on it.
 // Points add up across the board's sections; a perfect edition (all three sections at the cap)
 // adds the Front Page bonus, which can only happen on the all-sections board.
-//   board=hot|pulse|spike  one section      board=edition  all three sections together
+//   board=hot|pulse  one game      board=edition  both games together
+// Only the current games count: runs of a retired one (Spike Watch, until Dec 5, 2026) stay stored but are left out.
 //   sort=points (ties broken by streak) | streak (ties broken by points)
 // Every row also carries the player's three section scores with their rank in each section, and their total with its rank.
 import { MODE_IDS, type Board, type Distribution, type GameScore, type LeaderboardResponse, type LeaderRow, type Mode, type Sort, type StatsResponse } from '../shared/types';
@@ -14,6 +15,10 @@ import { releasedDate } from '../shared/day';
 const LIMIT = 100;
 /** How many of a player's runs that day were cleared (every question right). */
 export const PERFECT_SQL = "SUM(ended = 'clear')";
+/** The games that count: `WHERE ${GAMES_SQL}` leaves out runs of a retired one. */
+export const GAMES_SQL = `mode IN (${MODE_IDS.map((m) => `'${m}'`).join(', ')})`;
+/** Every game cleared on the same day: the Front Page bonus. */
+const ALL_CLEAR = `${PERFECT_SQL} = ${MODE_IDS.length}`;
 
 export async function leaderboard(req: Request, url: URL, env: Env) {
   const q = url.searchParams;
@@ -35,16 +40,16 @@ export async function leaderboard(req: Request, url: URL, env: Env) {
       SELECT player_id, mode, points, correct, streak, ended,
         RANK() OVER (PARTITION BY mode ORDER BY points DESC, streak DESC) AS mrank,
         COUNT(*) OVER (PARTITION BY mode) AS mplayers
-      FROM runs WHERE date = ?1
+      FROM runs WHERE date = ?1 AND ${GAMES_SQL}
     ), games AS (
       SELECT player_id, json_group_array(json_object('m', mode, 'p', points, 'c', correct, 's', streak, 'r', mrank, 'n', mplayers)) AS games
       FROM g GROUP BY player_id
     ), b AS (
       SELECT player_id, MAX(streak) AS streak, SUM(correct) AS correct,
-        SUM(points) + CASE WHEN ${PERFECT_SQL} = 3 THEN ${PERFECT_BONUS} ELSE 0 END AS points
+        SUM(points) + CASE WHEN ${ALL_CLEAR} THEN ${PERFECT_BONUS} ELSE 0 END AS points
       FROM g WHERE ?2 = 'edition' OR mode = ?2 GROUP BY player_id
     ), t AS (
-      SELECT player_id, MAX(streak) AS tstreak, SUM(points) + CASE WHEN ${PERFECT_SQL} = 3 THEN ${PERFECT_BONUS} ELSE 0 END AS tpoints
+      SELECT player_id, MAX(streak) AS tstreak, SUM(points) + CASE WHEN ${ALL_CLEAR} THEN ${PERFECT_BONUS} ELSE 0 END AS tpoints
       FROM g GROUP BY player_id
     ), tr AS (
       SELECT player_id, tpoints, RANK() OVER (ORDER BY tpoints DESC, tstreak DESC) AS trank, COUNT(*) OVER () AS tplayers FROM t
@@ -89,13 +94,13 @@ export async function stats(date: string, env: Env) {
 async function dayStats(date: string, env: Env): Promise<StatsResponse> {
   const BIN = 20;
   // Everyone who played: bylines' runs and the anonymous ones (each browser's day counts as one player).
-  const ALL = `SELECT player_id AS who, mode, points, correct, ended FROM runs WHERE date = ?1
-    UNION ALL SELECT 'anon:' || sid, mode, points, correct, ended FROM anon_runs WHERE date = ?1`;
+  const ALL = `SELECT player_id AS who, mode, points, correct, ended FROM runs WHERE date = ?1 AND ${GAMES_SQL}
+    UNION ALL SELECT 'anon:' || sid, mode, points, correct, ended FROM anon_runs WHERE date = ?1 AND ${GAMES_SQL}`;
   const [modes, edition] = await env.DB.batch<{ mode?: Mode; b: number; n: number; pts: number; ans: number }>([
     // BIN is inlined: a bound number arrives as REAL in D1, which would turn this into float division.
     env.DB.prepare(`WITH a AS (${ALL}) SELECT mode, points / ${BIN} AS b, COUNT(*) AS n, SUM(points) AS pts, SUM(correct) AS ans FROM a GROUP BY mode, b`).bind(date),
     env.DB.prepare(`WITH a AS (${ALL}), p AS (
-        SELECT who, SUM(points) + CASE WHEN ${PERFECT_SQL} = 3 THEN ${PERFECT_BONUS} ELSE 0 END AS pts, SUM(correct) AS ans
+        SELECT who, SUM(points) + CASE WHEN ${ALL_CLEAR} THEN ${PERFECT_BONUS} ELSE 0 END AS pts, SUM(correct) AS ans
         FROM a GROUP BY who
       ) SELECT pts / ${BIN} AS b, COUNT(*) AS n, SUM(pts) AS pts, SUM(ans) AS ans FROM p GROUP BY b`).bind(date),
   ]);

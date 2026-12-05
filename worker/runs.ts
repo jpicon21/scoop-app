@@ -3,6 +3,7 @@
 import { AID_RE, MODE_IDS, type Edition, type HistoryDay, type HistoryResponse, type Mode, type MyRun, type RunBody, type RunEnd } from '../shared/types';
 import { InvalidRun, editionBonus, replay, resolverFromHits } from '../shared/game';
 import { resolveHot } from './hot';
+import { GAMES_SQL } from './leaderboard';
 import { DATE, error, json, readJson, type Env } from './http';
 import { authPlayer } from './players';
 import { forget, memo } from './memo';
@@ -13,11 +14,9 @@ async function scoreRun(req: Request, env: Env) {
   const b = await readJson<RunBody>(req);
   if (!b || !DATE.test(b.date) || !MODE_IDS.includes(b.mode as Mode)
     || !Array.isArray(b.answers) || b.answers.length > 500 || !b.answers.every((a) => typeof a === 'string' && a.length <= 120)
-    || (b.hints != null && !Array.isArray(b.hints)) || (b.aid != null && (typeof b.aid !== 'string' || !AID_RE.test(b.aid)))) {
+    || (b.aid != null && (typeof b.aid !== 'string' || !AID_RE.test(b.aid)))) {
     return error(400, 'bad run');
   }
-  // Spike hints (the replay checks their counts and charges for them); none taken is the same as none sent.
-  const hints = b.hints?.some((h) => h !== 0) ? b.hints : undefined;
 
   // Only the two newest editions take runs: today's, plus yesterday's for anyone mid-game at rollover.
   // Only editions that are out (3:15 AM Eastern, shared/day.ts).
@@ -36,7 +35,7 @@ async function scoreRun(req: Request, env: Env) {
   // Deep editions: What's Hot guesses are judged against the lists on the server.
   const hits = b.mode === 'hot' && edition.deep ? await resolveHot(env, edition, b.answers) : null;
   try {
-    return { b, hits, hints, log: replay(edition, b.mode, b.answers, hits ? resolverFromHits(edition, b.answers, hits) : undefined, hints) };
+    return { b, hits, log: replay(edition, b.mode, b.answers, hits ? resolverFromHits(edition, b.answers, hits) : undefined) };
   } catch (e) {
     if (e instanceof InvalidRun) return error(400, e.message);
     throw e;
@@ -48,20 +47,20 @@ export async function submitRun(req: Request, env: Env) {
   if (!player) return error(401, 'unknown player');
   const r = await scoreRun(req, env);
   if (r instanceof Response) return r;
-  const { b, hits, hints, log } = r;
+  const { b, hits, log } = r;
 
   // First run per player per section per day wins: no replays. A run first sent anonymously moves here (no double count).
   const [ins] = await env.DB.batch([
     env.DB.prepare(
-      'INSERT INTO runs (date, mode, player_id, streak, correct, points, ended, answers, hits, hints) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (date, mode, player_id) DO NOTHING',
-    ).bind(b.date, b.mode, player.id, log.streak, log.right, log.points, log.end, JSON.stringify(b.answers), hits && JSON.stringify(hits), hints ? JSON.stringify(hints) : null),
+      'INSERT INTO runs (date, mode, player_id, streak, correct, points, ended, answers, hits) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (date, mode, player_id) DO NOTHING',
+    ).bind(b.date, b.mode, player.id, log.streak, log.right, log.points, log.end, JSON.stringify(b.answers), hits && JSON.stringify(hits)),
     ...(b.aid ? [env.DB.prepare('DELETE FROM anon_runs WHERE date = ? AND mode = ? AND sid = ?').bind(b.date, b.mode, b.aid)] : []),
   ]);
 
   return json({ recorded: ins.meta.changes > 0, streak: log.streak, points: log.points }, { status: ins.meta.changes > 0 ? 201 : 200 });
 }
 
-/** A section filed without a byline: scored the same way, kept only for the day's averages and "Top N%". */
+/** A game filed without a byline: scored the same way, kept only for the day's averages and "Top N%". */
 export async function submitAnonRun(req: Request, env: Env) {
   const r = await scoreRun(req, env);
   if (r instanceof Response) return r;
@@ -79,9 +78,9 @@ export async function myRuns(req: Request, url: URL, env: Env) {
   if (!player) return error(401, 'unknown player');
   const date = url.searchParams.get('date') || '';
   if (!DATE.test(date)) return error(400, 'bad date');
-  const { results } = await env.DB.prepare('SELECT date, mode, streak, correct, points, ended, answers, hits, hints FROM runs WHERE player_id = ? AND date = ?')
-    .bind(player.id, date).all<Omit<MyRun, 'answers' | 'hits' | 'hints'> & { answers: string; hits: string | null; hints: string | null }>();
-  return json(results.map((r) => ({ ...r, answers: JSON.parse(r.answers), hits: r.hits ? JSON.parse(r.hits) : null, hints: r.hints ? JSON.parse(r.hints) : null })) satisfies MyRun[], { headers: { 'cache-control': 'private, no-store' } });
+  const { results } = await env.DB.prepare(`SELECT date, mode, streak, correct, points, ended, answers, hits FROM runs WHERE player_id = ? AND date = ? AND ${GAMES_SQL}`)
+    .bind(player.id, date).all<Omit<MyRun, 'answers' | 'hits'> & { answers: string; hits: string | null }>();
+  return json(results.map((r) => ({ ...r, answers: JSON.parse(r.answers), hits: r.hits ? JSON.parse(r.hits) : null })) satisfies MyRun[], { headers: { 'cache-control': 'private, no-store' } });
 }
 
 /** Every day I've played, newest first, plus my daily streak (consecutive editions with a run). */
@@ -89,7 +88,7 @@ export async function history(req: Request, env: Env) {
   const player = await authPlayer(req, env);
   if (!player) return error(401, 'unknown player');
   const [runs, eds] = await env.DB.batch<{ date: string; mode?: Mode; streak?: number; correct?: number; points?: number; ended?: RunEnd }>([
-    env.DB.prepare('SELECT date, mode, streak, correct, points, ended FROM runs WHERE player_id = ? ORDER BY date DESC').bind(player.id),
+    env.DB.prepare(`SELECT date, mode, streak, correct, points, ended FROM runs WHERE player_id = ? AND ${GAMES_SQL} ORDER BY date DESC`).bind(player.id),
     env.DB.prepare('SELECT date FROM editions WHERE date <= ? ORDER BY date DESC').bind(releasedDate()),
   ]);
 
@@ -104,7 +103,7 @@ export async function history(req: Request, env: Env) {
   }
 
   for (const d of byDate.values()) {
-    d.bonus = editionBonus({ hot: d.runs.hot?.ended, pulse: d.runs.pulse?.ended, spike: d.runs.spike?.ended });
+    d.bonus = editionBonus({ hot: d.runs.hot?.ended, pulse: d.runs.pulse?.ended });
     d.points += d.bonus; points += d.bonus;
   }
 

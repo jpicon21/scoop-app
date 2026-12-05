@@ -9,20 +9,15 @@
 //   3. per category (shared/categories.ts), rank items by views (a redirect's views count for its article) and keep
 //      up to the category's cap; pick the day's 8 (pickCategories: a seasonal one in season, up to 2 surging today,
 //      then the ones asked longest ago, one per family) and upload only those;
-//   4. build the rest of the edition (Pulse, Spike, the day list) with the Worker's builder, attach the
+//   4. build the rest of the edition (Pulse, the day list) with the Worker's builder, attach the
 //      category sizes and top answers, and upload: each category's match keys, then the edition.
 //
 //   3b. Claude (one Message Batch) sorts the most-read titles Wikidata couldn't place and adds nicknames
-//      for each category's top answers (scripts/claude-pass.ts); remembered in the same cache. The same batch
-//      writes each Spike Watch story's kind and two hints, from the start of its Wikipedia summary and, when
-//      there are any, headlines saying why it's in the news.
-//   3c. What people are searching for and posting about (scripts/social.ts): Google Trends' "Trending now"
-//      searches, each matched to its Wikipedia article, are tried first for Spike Watch (up to 3 of the 6), and
-//      their news headlines, with Bluesky's trending topics that name a story, go to Claude for the hints.
-//   3d. In the news: GDELT's Global Knowledge Graph (scripts/news.ts) names the people and organizations in each
+//      for each category's top answers (scripts/claude-pass.ts); remembered in the same cache.
+//   3c. In the news: GDELT's Global Knowledge Graph (scripts/news.ts) names the people and organizations in each
 //      quarter hour's English-language news; the day's counts, matched to the day's items, rank the in-the-news
 //      categories (most stories first). Without it, the day asks other categories.
-//   3e. Twitch: the Worker notes the top 1,000 live channels every hour (worker/twitch.ts); the day's add up to hours
+//   3d. Twitch: the Worker notes the top 1,000 live channels every hour (worker/twitch.ts); the day's add up to hours
 //      watched per channel, for "Name a Twitch streamer" (scripts/twitch.ts).
 //
 // Usage: npm run nightly -- [--date 2026-12-03] [--dump file.bz2] [--upload] [--force] [--wait 120] [--claude | --no-claude]
@@ -33,7 +28,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { addDays, buildEdition, classify, eligibleTitle, ymd, type Cat } from '../worker/build';
-import { CAPS, HOT_QUESTIONS, hotKeyBuckets, prepHot } from '../shared/game';
+import { HOT_QUESTIONS, hotKeyBuckets, prepHot } from '../shared/game';
 import { CATEGORIES, MIN_LIST, NOT_LISTED, REPEAT_DAYS, REPEAT_TOP, SEASON_TAGS, SURGE, newsCatsOf, parentOf, pickCategories, repeatsOf, surgeOf } from '../shared/categories';
 import { norm } from '../shared/format';
 import { makeRng } from '../shared/rng';
@@ -41,7 +36,6 @@ import type { DeepList, Edition, HotItem } from '../shared/types';
 import { CLAUDE_MODEL, catOf, claudePass, type Ent, type PassCache } from './claude-pass';
 import { fetchNews, matchNews, type NewsItem } from './news';
 import { MIN_SNAPS, parseTwitchNames, streamerItem, tallyTwitch, type Streamer, type TwitchNames, type TwitchSnap } from './twitch';
-import { headlinesFor, parseTrendsRss, sameTopic, type SearchTrend } from './social';
 import { parseProp, parseRedirect, resolveTitles } from './wikidump';
 import { releaseAt } from '../shared/day';
 
@@ -522,7 +516,7 @@ function newsItems(items: Map<string, Read>, cache: Cache, views: Map<string, nu
   return out;
 }
 
-/** A GDELT file, or null if it isn't there (a quarter hour GDELT skipped). Plain User-Agent, like Google's and Bluesky's. */
+/** A GDELT file, or null if it isn't there (a quarter hour GDELT skipped). Plain User-Agent: the contact in UA is for Wikimedia. */
 async function gdeltZip(url: string): Promise<Buffer | null> {
   for (let i = 0; ; i++) {
     const r = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { 'User-Agent': 'ScoopGame/0.2 (daily trivia game) nightly-build node' } }).catch((e) => e as Error);
@@ -533,7 +527,7 @@ async function gdeltZip(url: string): Promise<Buffer | null> {
   }
 }
 
-// ---------------------------------------------------------------- 3e. Twitch
+// ---------------------------------------------------------------- 3d. Twitch
 /** Wikidata's names for Twitch channels' owners (every item with a Twitch channel ID, P5797), refreshed weekly. */
 async function twitchNames(cache: Cache) {
   if (cache.twitchNames && today - cache.twitchNames.at < 7) return;
@@ -561,83 +555,22 @@ async function twitchDay(): Promise<{ streamers: Streamer[]; note: string }> {
   }
 }
 
-/** The start of an article's Wikipedia summary (its short description, then the lead), for the spike hints. '' if it can't be had. */
-async function aboutPage(title: string): Promise<string> {
-  try {
-    const r = await get(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`, {}, 3);
-    const j = (await r.json()) as { description?: string; extract?: string };
-    return [j.description, j.extract?.slice(0, 700)].filter(Boolean).join('. ');
-  } catch (e) {
-    log(`summary for ${title} failed:`, String(e));
-    return '';
-  }
-}
-
-/** Days back a Spike story isn't picked again: a big story's spike stays in the 30-day chart for days. */
-const SPIKE_REPEAT_DAYS = 7;
 /**
- * What the last few editions asked: days since each category was asked (ASKED_DAYS back); the top REPEAT_TOP answers
- * of each and the Spike answers (normalized names, REPEAT_DAYS back), so today's categories don't repeat them; and
- * the Spike stories (titles, SPIKE_REPEAT_DAYS back), so Spike doesn't either.
+ * What the last few editions asked: days since each category was asked (ASKED_DAYS back), and the top REPEAT_TOP
+ * answers of each (normalized names, REPEAT_DAYS back), so today's categories don't repeat them.
  */
 async function recentEditions() {
-  const asked: Record<string, number> = {}, answers = new Set<string>(), spikes = new Set<string>();
-  if (!SCOOP_URL) return { asked, answers, spikes };
-  for (let d = 1; d <= Math.max(ASKED_DAYS, REPEAT_DAYS, SPIKE_REPEAT_DAYS); d++) {
+  const asked: Record<string, number> = {}, answers = new Set<string>();
+  if (!SCOOP_URL) return { asked, answers };
+  for (let d = 1; d <= Math.max(ASKED_DAYS, REPEAT_DAYS); d++) {
     try {
       const e = (await (await get(`${SCOOP_URL}/api/edition/${ymd(addDays(day, -d))}`, {}, 2)).json()) as Edition;
       const lists: Record<string, HotItem[]> = e.deep ? Object.fromEntries(Object.entries(e.deep).map(([c, l]) => [c, l.top])) : e.hot ?? {};
       if (d <= ASKED_DAYS) for (const c of Object.keys(lists)) asked[c] ??= d;
-      if (d <= REPEAT_DAYS) for (const n of [...Object.values(lists).flatMap((l) => l.slice(0, REPEAT_TOP).map((x) => x.n)), ...(e.spike ?? []).map((x) => x.n)]) answers.add(norm(n));
-      if (d <= SPIKE_REPEAT_DAYS) for (const x of e.spike ?? []) spikes.add(x.s);
+      if (d <= REPEAT_DAYS) for (const n of Object.values(lists).flatMap((l) => l.slice(0, REPEAT_TOP).map((x) => x.n))) answers.add(norm(n));
     } catch { /* nothing published that day */ }
   }
-  return { asked, answers, spikes };
-}
-
-// ---------------------------------------------------------------- 3c. social signals
-/** Google and Bluesky get a plain User-Agent (the contact in UA is for Wikimedia), a few tries, and a short deadline. */
-async function getPlain(url: string): Promise<Response> {
-  for (let i = 0; ; i++) {
-    const r = await fetch(url, { signal: AbortSignal.timeout(30_000), headers: { 'User-Agent': 'ScoopGame/0.2 (daily trivia game) nightly-build node' } }).catch((e) => e as Error);
-    if (r instanceof Response && r.ok) return r;
-    if (i >= 2) throw new Error(`${r instanceof Response ? r.status : (r as Error).message} ${url}`);
-    await sleep(5000 * 2 ** i);
-  }
-}
-
-/**
- * Google Trends' "Trending now" for the US (searches surging over the past day, with news headlines), each matched to
- * its English Wikipedia article (the top search result, if it's about the same thing): article title → trend.
- * Empty if the feed can't be had.
- */
-async function googleTrending(): Promise<Map<string, SearchTrend>> {
-  const out = new Map<string, SearchTrend>();
-  try {
-    const trends = parseTrendsRss(await (await getPlain('https://trends.google.com/trending/rss?geo=US')).text());
-    for (const t of trends) {
-      const j = await mw('https://en.wikipedia.org/w/api.php', { action: 'query', list: 'search', srsearch: t.q, srlimit: '1', srnamespace: '0', srprop: '' });
-      const title = (j.query?.search?.[0]?.title as string | undefined)?.replace(/ /g, '_');
-      if (title && sameTopic(t.q, title) && !out.has(title)) out.set(title, t);
-    }
-    log(`Google Trends: ${trends.length} searches, ${out.size} matched to articles`);
-  } catch (e) {
-    log('Google Trends failed (Spike draws as usual):', String(e));
-  }
-  return out;
-}
-
-/** Bluesky's trending topics, as written there ("Avengers: Doomsday surprise characters reported"). Empty if they can't be had. */
-async function blueskyTrending(): Promise<string[]> {
-  try {
-    const j = (await (await getPlain('https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrends?limit=25')).json()) as { trends?: { displayName?: string }[] };
-    const out = (j.trends ?? []).map((t) => String(t.displayName ?? '').trim()).filter(Boolean);
-    log(`Bluesky: ${out.length} trending topics`);
-    return out;
-  } catch (e) {
-    log('Bluesky trends failed:', String(e));
-    return [];
-  }
+  return { asked, answers };
 }
 
 // ---------------------------------------------------------------- 4. publish
@@ -766,19 +699,12 @@ async function main() {
 
   const recent = await recentEditions();
 
-  // What people are searching for and posting about: Spike tries Google's trending stories first, and the
-  // headlines go to Claude for the hints.
-  const [google, bluesky] = await Promise.all([googleTrending(), blueskyTrending()]);
-
-  // Built before the Claude pass, which writes the spikes' kinds and hints.
-  log('building Pulse, Spike and the day list');
-  const { edition, calls } = await buildEdition(day, UA, Infinity, { trending: new Set(google.keys()), avoid: recent.spikes });
+  log('building Pulse and the day list');
+  const { edition, calls } = await buildEdition(day, UA);
   log(`builder made ${calls} requests`);
-  if (edition.spike.length < CAPS.spike) log(`WARNING: only ${edition.spike.length} of ${CAPS.spike} spikes (Wikimedia's daily views didn't load for enough stories)`);
 
   // Today's 8 What's Hot categories: a seasonal one in season, what's surging, then the ones asked longest ago. One
-  // whose top answers were top answers in the last REPEAT_DAYS days, or are today's or a recent Spike answer, waits.
-  for (const x of edition.spike) recent.answers.add(norm(x.n));
+  // whose top answers were top answers in the last REPEAT_DAYS days waits.
   const repeats = repeatsOf(Object.fromEntries(Object.entries(lists).map(([c, l]) => [c, l!.map((x) => x.n)])), recent.answers, norm);
   const asked = pickCategories(Object.fromEntries(Object.entries(lists).map(([c, l]) => [c, l!.length])), recent.asked, makeRng(date + 'cats').shuffle, { date, surge, repeats });
   const surging = asked.filter((c) => (surge[c] ?? 0) >= SURGE);
@@ -794,9 +720,7 @@ async function main() {
       const q = cache.pages[t]?.[0];
       if (q && !seen.has(q) && cache.ents[q] && catOf(cache.ents[q]) === '') { seen.add(q); unplaced.push({ q, title: t }); }
     }
-    const spikes = await Promise.all(edition.spike.map(async (x) => ({ n: x.n, about: await aboutPage(x.s), news: headlinesFor(x.n, x.s, google, bluesky) })));
-    const { changed, spikes: written } = await claudePass(cache, { unplaced, tops: Object.fromEntries(asked.map((c) => [c, ids[c] ?? []])), spikes }, { today, waitMinutes: Math.max(1, Math.min(Number(arg('claude-wait') ?? 45), (beforeRelease(CLAUDE_MARGIN) - Date.now()) / 60e3)), log });
-    edition.spike = edition.spike.map((x, i) => (written[i] ? { ...x, ...written[i] } : x));
+    const { changed } = await claudePass(cache, { unplaced, tops: Object.fromEntries(asked.map((c) => [c, ids[c] ?? []])) }, { today, waitMinutes: Math.max(1, Math.min(Number(arg('claude-wait') ?? 45), (beforeRelease(CLAUDE_MARGIN) - Date.now()) / 60e3)), log });
     if (changed) {
       await lookupLabels(Object.keys(cache.ents).filter((q) => catOf(cache.ents[q]) && catOf(cache.ents[q]) !== '!' && cache.ents[q].l == null), cache).catch((e) => log('labels failed:', String(e)));
       applySeasons(cache); // Claude may have sorted one into people
@@ -819,8 +743,8 @@ async function main() {
   // Report: sizes and the top of each list, to eyeball before (or after) it goes out.
   const report = [`## Edition ${date}`, '', `What's Hot asks: ${asked.join(', ')}`, '', '| Category | Today | Last asked | Heat | Entries | Top 5 | Last |', '|---|---|---|---|---|---|---|',
     ...Object.entries(lists).sort((a, b) => b[1]!.length - a[1]!.length).map(([c, l]) => `| ${c}${CATEGORIES[c]?.season ? ' (seasonal)' : ''} | ${asked.includes(c) ? '✓' : ''} | ${recent.asked[c] ? `${recent.asked[c]}d ago` : ''}${repeats.has(c) ? ' (repeats)' : ''} | ${surge[c] != null ? `×${surge[c].toFixed(2)}` : ''} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} ${CATEGORIES[c]?.news ? 'stories' : CATEGORIES[c]?.source === 'twitch' ? 'hours watched' : 'views'} |`),
-    '', `Claude: ${useClaude ? CLAUDE_MODEL : 'off'}${cache.pending ? ` (batch ${cache.pending.id} pending)` : ''}`, `Pulse ${edition.pulse.length} · Spike ${edition.spike.length} (${edition.spike.filter((x) => x.h).length} with Claude's hints: ${edition.spike.map((x) => x.k ?? '?').join(', ')}) · day list ${Object.values(edition.hot).flat().length}`,
-    `In the news (GDELT): ${newsNote}`, `Twitch: ${twitch.note}`, `Trending on Google: ${google.size} matched to articles; in Spike: ${edition.spike.filter((x) => google.has(x.s)).map((x) => `${x.n} (${google.get(x.s)!.q}, ${google.get(x.s)!.traffic}+)`).join(', ') || 'none'} · Bluesky: ${bluesky.length} topics`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
+    '', `Claude: ${useClaude ? CLAUDE_MODEL : 'off'}${cache.pending ? ` (batch ${cache.pending.id} pending)` : ''}`, `Pulse ${edition.pulse.length} · day list ${Object.values(edition.hot).flat().length}`,
+    `In the news (GDELT): ${newsNote}`, `Twitch: ${twitch.note}`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
   console.log('\n' + report + '\n');
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, report + '\n', { flag: 'a' });
 
