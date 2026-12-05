@@ -27,23 +27,23 @@ function useLevel() {
   return (m: Mode, pts: number) => rankFor(pts, deskLadder(m, edition && !edition.practice ? edition : undefined));
 }
 
-/** Whether a player got every question right in a section on today's edition. */
-function usePerfect() {
+/** Whether a player got every question right in all three sections today (the +150 edition). */
+function usePerfectEdition() {
   const { data } = useQuery(editionQuery);
   const edition = data && !data.practice ? data : undefined;
-  return (r: LeaderRow, m: Mode) => { const g = r.games[m]; return !!g && g.right >= (edition ? capFor(edition, m) : CAPS[m]); };
+  return (r: LeaderRow) => MODE_IDS.every((m) => { const g = r.games[m]; return !!g && g.right >= (edition ? capFor(edition, m) : CAPS[m]); });
 }
 
 /**
- * A row's bar: full length is the top player's score (or streak), filled in each section's color, green for a
- * section they got perfect. All sections: What's Hot, Pulse and Spike side by side; one section: just that one; by
- * streak: Pulse's.
+ * A row's bar: full length is the top player's score (or streak), in each section's color: What's Hot, Pulse and
+ * Spike side by side, then the +150 for a perfect edition in green. One section's board: just that one; by streak:
+ * Pulse's.
  */
-function barOf(r: LeaderRow, board: Board, sort: Sort, lead: number, perfect: (m: Mode) => boolean): { id: Mode; color: string; share: number }[] {
+function barOf(r: LeaderRow, board: Board, sort: Sort, lead: number, perfect: boolean): { id: string; color: string; share: number }[] {
   const of = (n: number) => n / (lead || 1);
-  const part = (m: (typeof MODES)[number], share: number) => ({ id: m.id, color: perfect(m.id) ? 'var(--color-ok)' : m.color, share });
-  if (sort === 'streak') return [part(modeInfo('pulse'), of(r.streak))];
-  return (board === 'edition' ? MODES : [modeInfo(board)]).map((m) => part(m, of(r.games[m.id]?.points ?? 0)));
+  if (sort === 'streak') return [{ id: 'pulse', color: modeInfo('pulse').color, share: of(r.streak) }];
+  const parts = (board === 'edition' ? MODES : [modeInfo(board)]).map((m) => ({ id: m.id, color: m.color, share: of(r.games[m.id]?.points ?? 0) }));
+  return board === 'edition' && perfect ? [...parts, { id: 'bonus', color: 'var(--color-ok)', share: of(PERFECT_BONUS) }] : parts;
 }
 
 function Leaderboard() {
@@ -55,9 +55,8 @@ function Leaderboard() {
   const { data, isPending, isError, isPlaceholderData } = useQuery({ ...leaderboardQuery(search, player?.id), placeholderData: keepPreviousData });
   const [open, setOpen] = useState<string | null>(null);
 
-  // The bars' full length: the top player's (sections only, so the leader's bar is full even with the +150 bonus).
-  const sections = (r: LeaderRow) => MODE_IDS.reduce((t, m) => t + (r.games[m]?.points ?? 0), 0);
-  const lead = Math.max(1, ...(data?.rows ?? []).map((r) => search.sort === 'streak' ? r.streak : search.board === 'edition' ? sections(r) : r.points));
+  // The bars' full length: the top player's score (with any +150) or streak.
+  const lead = Math.max(1, ...(data?.rows ?? []).map((r) => r[search.sort]));
   const me = data?.me ?? null;
   const meVisible = !!me && data!.rows.some((r) => r.username === me.username);
   const rowProps = (r: LeaderRow) => ({
@@ -156,20 +155,19 @@ function GameCell({ m, g }: { m: Mode; g: GameScore | undefined }) {
   );
 }
 
-/** A column header that sorts the board; the one in use is bold (no arrow, so it never wraps). */
+/** A column header that sorts the board, flush right over its numbers; the one in use is bold (no arrow, so it never wraps). */
 function SortHead({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button onClick={onClick} aria-pressed={active}
-      className={`cursor-pointer text-right font-sans text-[8px] tracking-[.12em] whitespace-nowrap uppercase ${active ? 'font-extrabold text-ink' : 'font-medium text-mute hover:text-ink'}`}>
+      className={`-mr-[.12em] cursor-pointer justify-self-end text-right font-sans text-[8px] tracking-[.12em] whitespace-nowrap uppercase ${active ? 'font-extrabold text-ink' : 'font-medium text-mute hover:text-ink'}`}>
       {children}
     </button>
   );
 }
 
 function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderRow; me: boolean; sort: Sort; lead: number; open: boolean; onToggle: () => void; board: Board; players: number }) {
-  const isPerfect = usePerfect(), perfect = (m: Mode) => isPerfect(r, m);
-  const bar = barOf(r, board, sort, lead, perfect);
-  const perfectEdition = MODE_IDS.every(perfect);
+  const perfectEdition = usePerfectEdition()(r);
+  const bar = barOf(r, board, sort, lead, perfectEdition);
   const podium = r.rank <= 3;
   const played = MODES.filter((m) => r.games[m.id]);
   return (
@@ -188,7 +186,7 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
             {perfectEdition && <span className="emoji-perfect shrink-0 text-[11px]" role="img" aria-label="Perfect edition">🗞️</span>}
             {me && <span className="shrink-0 font-sans text-[10px] font-semibold tracking-wider text-press uppercase">you</span>}
           </span>
-          {/* out of the top player's, in each section's color (green where they were perfect) */}
+          {/* out of the top player's, in each section's color, and a perfect edition's +150 in green */}
           <span className="mt-1 flex h-[3px] w-full max-w-[140px] gap-px bg-line" aria-hidden>
             {bar.map(({ id, color, share }) => <span key={id} className="block h-full" style={{ width: `${Math.min(1, share) * 100}%`, background: color }} />)}
           </span>
