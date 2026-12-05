@@ -6,6 +6,7 @@ import { resolveHot } from './hot';
 import { DATE, error, json, readJson, type Env } from './http';
 import { authPlayer } from './players';
 import { forget, memo } from './memo';
+import { releasedDate } from '../shared/day';
 
 /** Reads and scores a run (replayed against the stored edition), or the error to answer with. */
 async function scoreRun(req: Request, env: Env) {
@@ -19,12 +20,14 @@ async function scoreRun(req: Request, env: Env) {
   const hints = b.hints?.some((h) => h !== 0) ? b.hints : undefined;
 
   // Only the two newest editions take runs: today's, plus yesterday's for anyone mid-game at rollover.
-  const open = async () => (await env.DB.prepare('SELECT date, data FROM editions ORDER BY date DESC LIMIT 2').all<{ date: string; data: string }>()).results;
-  let results = await memo('editions:open', 60e3, open);
+  // Only editions that are out (3:15 AM Eastern, shared/day.ts).
+  const live = releasedDate(), key = `editions:open:${live}`;
+  const open = async () => (await env.DB.prepare('SELECT date, data FROM editions WHERE date <= ? ORDER BY date DESC LIMIT 2').bind(live).all<{ date: string; data: string }>()).results;
+  let results = await memo(key, 60e3, open);
   // A day newer than this instance knows of may have just been published: look again rather than turn it away.
   if (!results.some((r) => r.date === b.date) && b.date > (results[0]?.date ?? '')) {
-    forget('editions:open');
-    results = await memo('editions:open', 60e3, open);
+    forget(key);
+    results = await memo(key, 60e3, open);
   }
   const row = results.find((r) => r.date === b.date);
   if (!row) return error(404, 'edition not open for runs');
@@ -87,7 +90,7 @@ export async function history(req: Request, env: Env) {
   if (!player) return error(401, 'unknown player');
   const [runs, eds] = await env.DB.batch<{ date: string; mode?: Mode; streak?: number; correct?: number; points?: number; ended?: RunEnd }>([
     env.DB.prepare('SELECT date, mode, streak, correct, points, ended FROM runs WHERE player_id = ? ORDER BY date DESC').bind(player.id),
-    env.DB.prepare('SELECT date FROM editions ORDER BY date DESC'),
+    env.DB.prepare('SELECT date FROM editions WHERE date <= ? ORDER BY date DESC').bind(releasedDate()),
   ]);
 
   const byDate = new Map<string, HistoryDay>();

@@ -9,6 +9,7 @@ import { PERFECT_BONUS } from '../shared/game';
 import { DATE, error, json, type Env } from './http';
 import { authPlayer } from './players';
 import { memo } from './memo';
+import { releasedDate } from '../shared/day';
 
 const LIMIT = 100;
 /** How many of a player's runs that day were cleared (every question right). */
@@ -23,7 +24,8 @@ export async function leaderboard(req: Request, url: URL, env: Env) {
   }
   let date = q.get('date');
   if (date && !DATE.test(date)) return error(400, 'bad date');
-  date ||= await memo('edition:newest-date', 60e3, async () => (await env.DB.prepare('SELECT MAX(date) AS d FROM editions').first<{ d: string | null }>())?.d ?? null);
+  const live = releasedDate();
+  date ||= await memo(`edition:newest-date:${live}`, 60e3, async () => (await env.DB.prepare('SELECT MAX(date) AS d FROM editions WHERE date <= ?').bind(live).first<{ d: string | null }>())?.d ?? null);
   if (!date) return json({ date, board, sort, players: 0, rows: [], me: null } satisfies LeaderboardResponse);
 
   const order = sort === 'points' ? 'points DESC, streak DESC' : 'streak DESC, points DESC';

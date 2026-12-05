@@ -6,6 +6,8 @@ import { history, myRuns, submitAnonRun, submitRun } from './runs';
 import { leaderboard, stats } from './leaderboard';
 import { checkHot, editionExists, hotList, putEdition, putHot } from './hot';
 import { snapTwitch, twitchDay } from './twitch';
+import { easternHour, ensureNightly, nightlyRunning } from './nightly';
+import { nextRelease, releasedDate } from '../shared/day';
 
 const userAgent = (env: Env) => `ScoopGame/0.1 (https://github.com/; ${env.CONTACT})`;
 
@@ -39,12 +41,17 @@ export default {
     if (p === '/api/edition' || p.startsWith('/api/edition/')) {
       const date = p.split('/')[3];
       if (date && !DATE.test(date)) return error(400, 'bad date');
-      // The newest edition changes when the next one is published; a dated one only if it's rebuilt.
-      const data = await memo(`edition:${date ?? 'newest'}`, date ? 5 * 60e3 : 60e3, async () => (date
+      // A day goes live at 3:15 AM Eastern (shared/day.ts), however early it was built: until then it isn't served.
+      const live = releasedDate();
+      if (date && date > live && !(await isAdmin(req, env))) return json({ error: 'not out yet' }, { status: 404 });
+      // The newest edition changes when the next one goes live; a dated one only if it's rebuilt.
+      const data = await memo(`edition:${date ?? `newest:${live}`}`, date ? 5 * 60e3 : 60e3, async () => (date
         ? await env.DB.prepare('SELECT data FROM editions WHERE date = ?').bind(date).first<{ data: string }>()
-        : await env.DB.prepare('SELECT data FROM editions ORDER BY date DESC LIMIT 1').first<{ data: string }>())?.data ?? null);
+        : await env.DB.prepare('SELECT data FROM editions WHERE date <= ? ORDER BY date DESC LIMIT 1').bind(live).first<{ data: string }>())?.data ?? null);
       if (!data) return json({ error: 'no edition yet' }, { status: 404 });
-      return new Response(data, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300' } });
+      // Browsers keep the newest for up to 5 minutes, never past the next switch.
+      const maxAge = date ? 300 : Math.max(0, Math.min(300, Math.floor((nextRelease() - Date.now()) / 1000)));
+      return new Response(data, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': `public, max-age=${maxAge}` } });
     }
 
     if (p === '/api/config') return config(env);
@@ -94,9 +101,16 @@ export default {
   async scheduled(c: ScheduledController, env: Env, ctx: ExecutionContext) {
     const at = new Date(c.scheduledTime), hour = at.getUTCHours();
     ctx.waitUntil((async () => {
-      // At 06:15 and 09:15 UTC, a fallback for the nightly job (GitHub Actions, about 03:30 UTC): builds the smaller
-      // edition only if that one hasn't published by now. The second run fills in if the first failed.
-      if (hour === 6 || hour === 9) {
+      // A new day must be out by 3 AM Eastern, with full data. Wikimedia's day file is out about 03:00 UTC (10-11 PM
+      // Eastern). From then until 1:15 AM Eastern, every hour: start the full nightly job (GitHub Actions) if the day
+      // isn't published and no run is going; GitHub's own schedule for it is best-effort, this is the guarantee.
+      const et = easternHour(at), date = ymd(yesterdayUTC());
+      if (hour >= 3 && (et >= 20 || et <= 1)) {
+        console.log('nightly', await ensureNightly(env, date).catch((e) => `check failed: ${String(e)}`));
+      }
+      // Last resort, 2:15 AM Eastern: if the full edition still isn't out, the smaller one (top-1000 list) so the day
+      // starts by 3; not while a full run is about to finish. 3:15: again, whatever is going, if that one failed.
+      if ((et === 2 && !(await nightlyRunning(env).catch(() => null))) || et === 3) {
         const r = await build(env, yesterdayUTC()).catch((e) => { console.error('build failed', e); return null; });
         console.log('edition', JSON.stringify(r));
         if (!r?.skipped) return; // a build uses most of a run's outside requests: that hour goes without Twitch
