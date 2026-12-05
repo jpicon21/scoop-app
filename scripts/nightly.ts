@@ -12,7 +12,11 @@
 //
 //   3b. Claude (one Message Batch) sorts the most-read titles Wikidata couldn't place and adds nicknames
 //      for each category's top answers (scripts/claude-pass.ts); remembered in the same cache. The same batch
-//      writes each Spike Watch story's kind and two hints, from the start of its Wikipedia summary.
+//      writes each Spike Watch story's kind and two hints, from the start of its Wikipedia summary and, when
+//      there are any, headlines saying why it's in the news.
+//   3c. What people are searching for and posting about (scripts/social.ts): Google Trends' "Trending now"
+//      searches, each matched to its Wikipedia article, are tried first for Spike Watch (up to 3 of the 6), and
+//      their news headlines, with Bluesky's trending topics that name a story, go to Claude for the hints.
 //
 // Usage: npm run nightly -- [--date 2026-12-03] [--dump file.bz2] [--upload] [--force] [--wait 120] [--claude | --no-claude]
 // Env: SCOOP_URL + ADMIN_TOKEN (for --upload), CONTACT (a contact for the Wikimedia User-Agent).
@@ -25,6 +29,7 @@ import { addDays, buildEdition, classify, eligibleTitle, ymd, type Cat } from '.
 import { HOT_QUESTIONS, hotKeyBuckets, prepHot } from '../shared/game';
 import type { DeepList, HotItem } from '../shared/types';
 import { CLAUDE_MODEL, catOf, claudePass, type Ent, type PassCache } from './claude-pass';
+import { headlinesFor, parseTrendsRss, sameTopic, type SearchTrend } from './social';
 
 /** Entries per category: broad categories have far more articles read on a given day than narrow ones. */
 const CAPS: Record<Cat, number> = { actor: 8000, music: 8000, sport: 8000, pol: 8000, film: 8000, tv: 4500, tech: 4500, biz: 4500 };
@@ -315,6 +320,51 @@ async function aboutPage(title: string): Promise<string> {
   }
 }
 
+// ---------------------------------------------------------------- 3c. social signals
+/** Google and Bluesky get a plain User-Agent (the contact in UA is for Wikimedia), a few tries, and a short deadline. */
+async function getPlain(url: string): Promise<Response> {
+  for (let i = 0; ; i++) {
+    const r = await fetch(url, { signal: AbortSignal.timeout(30_000), headers: { 'User-Agent': 'ScoopGame/0.2 (daily trivia game) nightly-build node' } }).catch((e) => e as Error);
+    if (r instanceof Response && r.ok) return r;
+    if (i >= 2) throw new Error(`${r instanceof Response ? r.status : (r as Error).message} ${url}`);
+    await sleep(5000 * 2 ** i);
+  }
+}
+
+/**
+ * Google Trends' "Trending now" for the US (searches surging over the past day, with news headlines), each matched to
+ * its English Wikipedia article (the top search result, if it's about the same thing): article title → trend.
+ * Empty if the feed can't be had.
+ */
+async function googleTrending(): Promise<Map<string, SearchTrend>> {
+  const out = new Map<string, SearchTrend>();
+  try {
+    const trends = parseTrendsRss(await (await getPlain('https://trends.google.com/trending/rss?geo=US')).text());
+    for (const t of trends) {
+      const j = await mw('https://en.wikipedia.org/w/api.php', { action: 'query', list: 'search', srsearch: t.q, srlimit: '1', srnamespace: '0', srprop: '' });
+      const title = (j.query?.search?.[0]?.title as string | undefined)?.replace(/ /g, '_');
+      if (title && sameTopic(t.q, title) && !out.has(title)) out.set(title, t);
+    }
+    log(`Google Trends: ${trends.length} searches, ${out.size} matched to articles`);
+  } catch (e) {
+    log('Google Trends failed (Spike draws as usual):', String(e));
+  }
+  return out;
+}
+
+/** Bluesky's trending topics, as written there ("Avengers: Doomsday surprise characters reported"). Empty if they can't be had. */
+async function blueskyTrending(): Promise<string[]> {
+  try {
+    const j = (await (await getPlain('https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrends?limit=25')).json()) as { trends?: { displayName?: string }[] };
+    const out = (j.trends ?? []).map((t) => String(t.displayName ?? '').trim()).filter(Boolean);
+    log(`Bluesky: ${out.length} trending topics`);
+    return out;
+  } catch (e) {
+    log('Bluesky trends failed:', String(e));
+    return [];
+  }
+}
+
 // ---------------------------------------------------------------- 4. publish
 async function put(path: string, body: string) {
   const r = await get(`${SCOOP_URL}${path}`, { method: 'PUT', body, headers: { authorization: `Bearer ${ADMIN_TOKEN}`, 'content-type': 'text/plain' } }, 3);
@@ -356,9 +406,13 @@ async function main() {
 
   let { lists, ids } = buildLists(views, titles, cache);
 
+  // What people are searching for and posting about: Spike tries Google's trending stories first, and the
+  // headlines go to Claude for the hints.
+  const [google, bluesky] = await Promise.all([googleTrending(), blueskyTrending()]);
+
   // Built before the Claude pass, which writes the spikes' kinds and hints.
   log('building Pulse, Spike and the day list');
-  const { edition, calls } = await buildEdition(day, UA, Infinity);
+  const { edition, calls } = await buildEdition(day, UA, Infinity, { trending: new Set(google.keys()) });
   log(`builder made ${calls} requests`);
 
   // Claude: on in GitHub Actions when identity federation is set up (or with an API key), or with --claude.
@@ -370,7 +424,7 @@ async function main() {
       const q = cache.pages[t]?.[0];
       if (q && !seen.has(q) && cache.ents[q] && catOf(cache.ents[q]) === '') { seen.add(q); unplaced.push({ q, title: t }); }
     }
-    const spikes = await Promise.all(edition.spike.map(async (x) => ({ n: x.n, about: await aboutPage(x.s) })));
+    const spikes = await Promise.all(edition.spike.map(async (x) => ({ n: x.n, about: await aboutPage(x.s), news: headlinesFor(x.n, x.s, google, bluesky) })));
     const { changed, spikes: written } = await claudePass(cache, { unplaced, tops: ids, spikes }, { today, waitMinutes: Number(arg('claude-wait') ?? 45), log });
     edition.spike = edition.spike.map((x, i) => (written[i] ? { ...x, ...written[i] } : x));
     if (changed) {
@@ -393,7 +447,8 @@ async function main() {
   // Report: sizes and the top of each list, to eyeball before (or after) it goes out.
   const report = [`## Edition ${date}`, '', '| Category | Entries | Top 5 | Last |', '|---|---|---|---|',
     ...Object.entries(lists).map(([c, l]) => `| ${c} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} views |`),
-    '', `Claude: ${useClaude ? CLAUDE_MODEL : 'off'}${cache.pending ? ` (batch ${cache.pending.id} pending)` : ''}`, `Pulse ${edition.pulse.length} · Spike ${edition.spike.length} (${edition.spike.filter((x) => x.h).length} with Claude's hints: ${edition.spike.map((x) => x.k ?? '?').join(', ')}) · day list ${Object.values(edition.hot).flat().length}`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
+    '', `Claude: ${useClaude ? CLAUDE_MODEL : 'off'}${cache.pending ? ` (batch ${cache.pending.id} pending)` : ''}`, `Pulse ${edition.pulse.length} · Spike ${edition.spike.length} (${edition.spike.filter((x) => x.h).length} with Claude's hints: ${edition.spike.map((x) => x.k ?? '?').join(', ')}) · day list ${Object.values(edition.hot).flat().length}`,
+    `Trending on Google: ${google.size} matched to articles; in Spike: ${edition.spike.filter((x) => google.has(x.s)).map((x) => `${x.n} (${google.get(x.s)!.q}, ${google.get(x.s)!.traffic}+)`).join(', ') || 'none'} · Bluesky: ${bluesky.length} topics`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
   console.log('\n' + report + '\n');
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, report + '\n', { flag: 'a' });
 

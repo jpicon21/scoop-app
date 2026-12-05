@@ -70,6 +70,25 @@ describe('buildEdition', () => {
   });
 });
 
+describe('buildEdition with Google Trends', () => {
+  it('tries stories trending on Google first, up to 3 of the 6', async () => {
+    fakeWikimedia();
+    const trending = new Set(['Slow_Horses', 'Chuck_Schumer', 'Taylor_Swift', 'The_Beach_Boys', 'Haloti_Ngata']);
+    const { edition } = await buildEdition(new Date('2026-12-02T00:00:00Z'), 'test', Infinity, { trending });
+    const names = new Set(['Slow Horses', 'Chuck Schumer', 'Taylor Swift', 'The Beach Boys', 'Haloti Ngata']);
+    expect(edition.spike.length).toBe(6);
+    expect(edition.spike.slice(0, 3).every((s) => names.has(s.n))).toBe(true);
+    expect(new Set(edition.spike.map((s) => s.n)).size).toBe(6); // no story twice
+  });
+  it('without it, picks as before', async () => {
+    fakeWikimedia();
+    const a = await buildEdition(new Date('2026-12-02T00:00:00Z'), 'test', Infinity);
+    fakeWikimedia();
+    const b = await buildEdition(new Date('2026-12-02T00:00:00Z'), 'test', Infinity, { trending: new Set() });
+    expect(b.edition.spike.map((s) => s.n)).toEqual(a.edition.spike.map((s) => s.n));
+  });
+});
+
 describe('classify', () => {
   it('sorts people by occupation and keeps adult performers out', () => {
     const e = (p31: string[], p106: string[] = []): Entity => ({ aliases: [], p31, p106 });
