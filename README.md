@@ -111,13 +111,13 @@ A filed section's review (`src/game/Filed.tsx`) opens with your score for the se
 
 **Newsroom titles.** A day's edition total earns a title on a fixed ladder of shares of the max possible (`EDITION_PAR` = 1,250, a fixed yardstick for a very good day; the theoretical best is 600 + 325 + 450 + 150 = 1,525), rounded to 50: ☕ Intern 0, ✏️ Stringer 150, 🎙️ Reporter 300, 🌍 Correspondent 500, 📝 Columnist 700, 🖋️ Editor 900, 👑 Editor-in-Chief 1,050.
 
-**Levels.** Each section has its own levels for that section's points on the day (`deskLadder`): a newsroom character and their job, the job in italics. 📸 **Jimmy Olsen** – *Intern* runs up to 9 past every answer right at the section's lowest value (`sectionFloor` + `INTERN_PAST`: What's Hot 8 × 10 = 80, Spike 6 × 10 = 60, Pulse 10 × 5 = 50). 🕷️ **J. Jonah Jameson** – *Editor-in-Chief* takes the top 101 points up to a perfect score (`TOP_RANGE`). Between them, 👠 **Carrie Bradshaw** – *Columnist* starts where Intern ends, and 🐢 **April O'Neil** – *Reporter* and 📺 **Ron Burgundy** – *Anchor* start at 15% and 36% of the way from the floor to perfect (`LEVEL_SHARES`), rounded to 5: an average answer (31) is the top end of Reporter, and Anchor takes better than average. A day with fewer spikes or Pulse pairs scales to its own questions. On a full day:
+**Levels.** Each section has its own levels for that section's points on the day (`deskLadder`): a newsroom character and their job, the job in italics. What's Hot's set the scale (`HOT_LEVELS`): 📸 **Jimmy Olsen** – *Intern* 0–89, 👠 **Carrie Bradshaw** – *Columnist* 90–159, 🐢 **April O'Neil** – *Reporter* 160–264 (an average answer, 31, makes 248, the top end of Reporter), 📺 **Ron Burgundy** – *Anchor* 265–498, 🕷️ **J. Jonah Jameson** – *Editor-in-Chief* 499–600. Spike and Pulse, and a day with fewer spikes or Pulse pairs, start each level at the same share of their own perfect score. On a full day:
 
 | Section | 📸 *Intern* | 👠 *Columnist* | 🐢 *Reporter* | 📺 *Anchor* | 🕷️ *Editor-in-Chief* |
 |---|---|---|---|---|---|
 | What's Hot | 0–89 | 90–159 | 160–264 | 265–498 | 499–600 |
-| Spike Watch | 0–69 | 70–119 | 120–199 | 200–348 | 349–450 |
-| Pulse | 0–59 | 60–89 | 90–149 | 150–223 | 224–325 |
+| Spike Watch | 0–67 | 68–119 | 120–198 | 199–373 | 374–450 |
+| Pulse | 0–48 | 49–86 | 87–143 | 144–269 | 270–325 |
 
 Shown as a notched bar under each section tab (live as you play), in the review's Levels key, and on the leaderboard.
 

@@ -8,7 +8,7 @@ import {
   hotStart, hotValue, ladderMax, SPIKE_EXACT, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
   rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, SPIKE_REACH, spikeClues, spikeOptions, spikeStart, spikeViews, tierRule, dayTopics, likeness, suggests, typoOf, SUGGEST_AT,
   HINT_COST, HINT_MAX, hintLeaks, spikeHeadline, spikeHints, editsWithin, partOf, listFromBuckets, prepHot,
-  deskLadder, rankFor, rankRange, sectionFloor,
+  deskLadder, rankFor, rankRange,
 } from '../shared/game';
 import { norm } from '../shared/format';
 
@@ -68,8 +68,7 @@ describe('Pulse ladder', () => {
 
 describe('levels', () => {
   const modes = ['hot', 'spike', 'pulse'] as const;
-  it('are newsroom characters, Jimmy Olsen up to 9 past every answer right at its lowest value, J. Jonah Jameson the top 101 points', () => {
-    expect(modes.map((m) => sectionFloor(m, CAPS[m]))).toEqual([80, 60, 50]);
+  it("are newsroom characters, on What's Hot's scale in every section", () => {
     const hot = deskLadder('hot');
     expect(hot.map((r) => [r.icon, r.name, r.note])).toEqual([
       ['🕷️', 'J. Jonah Jameson', 'Editor-in-Chief'], ['📺', 'Ron Burgundy', 'Anchor'], ['🐢', "April O'Neil", 'Reporter'],
@@ -77,11 +76,13 @@ describe('levels', () => {
     ]);
     expect(hot.map((r) => rankRange(r, hot))).toEqual(['499–600', '265–498', '160–264', '90–159', '0–89']);
     const spike = deskLadder('spike'), pulse = deskLadder('pulse');
-    expect(spike.map((r) => rankRange(r, spike))).toEqual(['349–450', '200–348', '120–199', '70–119', '0–69']);
-    expect(pulse.map((r) => rankRange(r, pulse))).toEqual(['224–325', '150–223', '90–149', '60–89', '0–59']);
+    expect(spike.map((r) => rankRange(r, spike))).toEqual(['374–450', '199–373', '120–198', '68–119', '0–67']);
+    expect(pulse.map((r) => rankRange(r, pulse))).toEqual(['270–325', '144–269', '87–143', '49–86', '0–48']);
+    // the same share of a perfect score starts each level, within rounding
     for (const m of modes) {
-      const l = deskLadder(m, edition), floor = sectionFloor(m, capFor(edition, m));
-      expect([m, rankFor(sectionMax(edition, m), l).name, rankFor(floor + 9, l).name, rankFor(floor + 10, l).name]).toEqual([m, 'J. Jonah Jameson', 'Jimmy Olsen', 'Carrie Bradshaw']);
+      const l = deskLadder(m, edition), best = sectionMax(edition, m);
+      expect(l[0].max).toBe(best);
+      for (let i = 0; i < l.length - 1; i++) expect(Math.abs(l[i].min / best - hot[i].min / HOT_MAX)).toBeLessThan(0.5 / best + 1e-9);
     }
     // an average answer of 31 is the top end of Reporter; a little better is Anchor
     expect(rankFor(8 * 31, hot).name).toBe("April O'Neil");
@@ -90,10 +91,10 @@ describe('levels', () => {
     expect(rankFor(499, hot).name).toBe('J. Jonah Jameson');
   });
   it("scales to the day's own questions on a short day", () => {
-    const l = deskLadder('spike', { ...edition, spike: edition.spike.slice(0, 2) }); // only 2 spikes that day
-    expect(l.map((r) => r.min)).toEqual([116, 65, 40, 30, 0]);
-    // one Pulse question: perfect and the floor are the same 5, so it's the top or the bottom
-    expect(deskLadder('pulse', { ...edition, pulse: edition.pulse.slice(0, 2) }).map((r) => [r.name, r.min])).toEqual([['J. Jonah Jameson', 5], ['Jimmy Olsen', 0]]);
+    const l = deskLadder('spike', { ...edition, spike: edition.spike.slice(0, 2) }); // only 2 spikes that day: perfect is 150
+    expect(l.map((r) => r.min)).toEqual([125, 66, 40, 23, 0]);
+    // one Pulse question (perfect is 5): the levels that round together keep the higher one
+    expect(deskLadder('pulse', { ...edition, pulse: edition.pulse.slice(0, 2) }).map((r) => [r.name, r.min])).toEqual([['J. Jonah Jameson', 4], ['Ron Burgundy', 2], ['April O\'Neil', 1], ['Jimmy Olsen', 0]]);
   });
 });
 

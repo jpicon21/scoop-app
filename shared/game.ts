@@ -150,36 +150,23 @@ const bestOf = (m: Mode, cap: number) => (m === 'pulse' ? ladderMax(cap) : cap *
 /** The most a section can score that day, a perfect score: 600, 450 and 325 on a full day. */
 export const sectionMax = (edition: Edition, m: Mode) => bestOf(m, capFor(edition, m));
 /**
- * Every answer right, each at the section's lowest value (What's Hot and Spike 10, Pulse 5): What's Hot 8 x 10 = 80,
- * Spike 6 x 10 = 60, Pulse 10 x 5 = 50 on a full day. The most an Intern scores.
- */
-export const sectionFloor = (m: Mode, cap: number) => cap * tiersFor(m)[tiersFor(m).length - 1].min;
-
-/**
  * The levels for one section's points on a day (`edition`; a full day's without it), highest first: a newsroom
- * character and their job (`note`, set in italics). 🕷️ J. Jonah Jameson (Editor-in-Chief) takes the top 101 points up
- * to a perfect score (`TOP_RANGE`, fewer on a short day). 📸 Jimmy Olsen (Intern) runs up to 9 past every answer right
- * at the section's lowest value (`sectionFloor` + `INTERN_PAST`). Between them, 👠 Carrie Bradshaw (Columnist) starts
- * where Intern ends, and 🐢 April O'Neil (Reporter) and 📺 Ron Burgundy (Anchor) at 15% and 36% of the way from the
- * floor to perfect (`LEVEL_SHARES`), rounded to 5, so an average answer (31) is the top end of Reporter. On a full day:
- *   What's Hot  Intern 0–89, Columnist 90–159, Reporter 160–264, Anchor 265–498, Editor-in-Chief 499–600
- *   Spike       Intern 0–69, Columnist 70–119, Reporter 120–199, Anchor 200–348, Editor-in-Chief 349–450
- *   Pulse       Intern 0–59, Columnist 60–89,  Reporter 90–149,  Anchor 150–223, Editor-in-Chief 224–325
+ * character and their job (`note`, set in italics). What's Hot's set the scale (`HOT_LEVELS`): 📸 Jimmy Olsen
+ * (Intern) 0–89, 👠 Carrie Bradshaw (Columnist) 90–159, 🐢 April O'Neil (Reporter) 160–264 (an average answer, 31, is
+ * its top end), 📺 Ron Burgundy (Anchor) 265–498, 🕷️ J. Jonah Jameson (Editor-in-Chief) 499–600. Every section, and a
+ * short day, starts each level at the same share of its own perfect score. On a full day:
+ *   Spike   Intern 0–67, Columnist 68–119, Reporter 120–198, Anchor 199–373, Editor-in-Chief 374–450
+ *   Pulse   Intern 0–48, Columnist 49–86,  Reporter 87–143,  Anchor 144–269, Editor-in-Chief 270–325
  */
-export const LEVEL_SHARES = { reporter: 0.15, anchor: 0.36 } as const;
-/** Points below a perfect score that still make Editor-in-Chief on a full day (scaled by the day's questions). */
-export const TOP_RANGE = 101;
-/** Intern runs this far past the floor: What's Hot 0–89, Spike 0–69, Pulse 0–59 on a full day. */
-export const INTERN_PAST = 9;
+export const HOT_LEVELS = { columnist: 90, reporter: 160, anchor: 265, editor: 499 } as const;
 export const deskLadder = (m: Mode, edition?: Edition): Ladder => {
-  const cap = edition ? capFor(edition, m) : CAPS[m];
-  const best = bestOf(m, cap), floor = sectionFloor(m, cap);
-  const at = (f: number) => Math.round((floor + (best - floor) * f) / 5) * 5, columnist = floor + INTERN_PAST + 1;
+  const best = bestOf(m, edition ? capFor(edition, m) : CAPS[m]);
+  const at = (hot: number) => Math.round((best * hot) / HOT_MAX);
   const ladder: Rank[] = [
-    { max: best, min: Math.min(best, Math.max(columnist, best - Math.round((TOP_RANGE * cap) / CAPS[m]))), name: 'J. Jonah Jameson', note: 'Editor-in-Chief', icon: '🕷️' },
-    { min: at(LEVEL_SHARES.anchor), name: 'Ron Burgundy', note: 'Anchor', icon: '📺' },
-    { min: at(LEVEL_SHARES.reporter), name: "April O'Neil", note: 'Reporter', icon: '🐢' },
-    { min: columnist, name: 'Carrie Bradshaw', note: 'Columnist', icon: '👠' },
+    { min: at(HOT_LEVELS.editor), max: best, name: 'J. Jonah Jameson', note: 'Editor-in-Chief', icon: '🕷️' },
+    { min: at(HOT_LEVELS.anchor), name: 'Ron Burgundy', note: 'Anchor', icon: '📺' },
+    { min: at(HOT_LEVELS.reporter), name: "April O'Neil", note: 'Reporter', icon: '🐢' },
+    { min: at(HOT_LEVELS.columnist), name: 'Carrie Bradshaw', note: 'Columnist', icon: '👠' },
     { min: 0, name: 'Jimmy Olsen', note: 'Intern', icon: '📸' },
   ];
   // A very short day can bring titles together: from the top down, keep each only if it's below the one kept above.
