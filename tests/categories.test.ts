@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTIVE_CATS, CATEGORIES, ROTATION_CATS, HOT_PER_DAY, MAX_SURGING, MIN_LIST, MIN_SEASONAL, NEWS_CATS, NEWS_PER_DAY, SEASONAL, SURGE, byDescription,
-  categoryOfQuestion, familyOf, inSeason, newsCatsOf, pickCategories, seasonsOf, surgeOf,
+  categoryOfQuestion, familyOf, inSeason, newsCatsOf, pickCategories, repeatsOf, seasonsOf, surgeOf,
 } from '../shared/categories';
 import { makeRng } from '../shared/rng';
+import { norm } from '../shared/format';
 
 describe('the category table', () => {
   it('has a question, noun, kind, tag, description and Wikidata ids for every active category', () => {
@@ -121,6 +122,32 @@ describe('the day\'s categories', () => {
     expect(newsCatsOf('film')).toEqual([]);
     expect(newsCatsOf('music').sort()).toEqual(['news', 'newsStar']);
     expect(newsCatsOf('band')).toEqual([]); // part of music, but not a person (Dec 4: the band Whitehouse as "a person in the news")
+  });
+  it("finds the categories whose top answers repeat the last days' (Jensen Huang, Dec 3 then Dec 4)", () => {
+    const recent = new Set(['Warren Buffett', 'Jensen Huang', 'Jeff Bezos', 'Michael Caine'].map(norm));
+    const tops = {
+      newsBiz: ['Nvidia', 'Jensen Huang', 'Google', 'Instagram'],
+      news: ['Donald Trump', 'Andy Burnham', 'Alice Huang', 'Jensen Huang'], // 4th: not a top answer
+      game: ['Grand Theft Auto VI', 'Grand Theft Auto', "Marvel's Iron Man"],
+      actor: ['michael caine', 'Chi McBride'], // names compare normalized
+    };
+    expect([...repeatsOf(tops, recent, norm)].sort()).toEqual(['actor', 'newsBiz']);
+  });
+  it('makes a category whose answers repeat wait, and asks it only if there are too few others', () => {
+    const big = Object.fromEntries([...ROTATION_CATS, ...NEWS_CATS, 'xmas'].map((c) => [c, 5000]));
+    const pick = (repeats: string[], sizes = big) => pickCategories(sizes, {}, makeRng('r').shuffle, { date: '2026-12-04', repeats: new Set(repeats) });
+    expect(pick([])).toContain('xmas');
+    const day = pick(['xmas', 'newsBiz', 'news', 'film']);
+    expect(day.length).toBe(HOT_PER_DAY);
+    for (const c of ['xmas', 'newsBiz', 'news', 'film']) expect([c, day.includes(c)]).toEqual([c, false]);
+    expect(day.filter((c) => NEWS_CATS.includes(c)).length).toBe(NEWS_PER_DAY); // other in-the-news ones instead
+    // Only 8 lists big enough, 2 of them repeating: those 2 are still asked, last.
+    const few = Object.fromEntries(ROTATION_CATS.map((c) => [c, 10]));
+    const eight = ROTATION_CATS.filter((c) => !CATEGORIES[c].parent && !CATEGORIES[c].source).slice(0, 8);
+    for (const c of eight) few[c] = 5000;
+    const filled = pick([eight[0], eight[1]], few);
+    expect(filled.length).toBe(HOT_PER_DAY);
+    expect(filled.slice(-2).sort()).toEqual([eight[0], eight[1]].sort());
   });
   it('measures a surge against the median of the days before', () => {
     expect(surgeOf(300, [100, 90, 110, 100, 1000])).toBe(3);

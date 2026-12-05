@@ -34,7 +34,8 @@ import { createInterface } from 'node:readline';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { addDays, buildEdition, classify, eligibleTitle, ymd, type Cat } from '../worker/build';
 import { HOT_QUESTIONS, hotKeyBuckets, prepHot } from '../shared/game';
-import { CATEGORIES, NOT_LISTED, SEASON_TAGS, SURGE, newsCatsOf, parentOf, pickCategories, surgeOf } from '../shared/categories';
+import { CATEGORIES, MIN_LIST, NOT_LISTED, REPEAT_DAYS, REPEAT_TOP, SEASON_TAGS, SURGE, newsCatsOf, parentOf, pickCategories, repeatsOf, surgeOf } from '../shared/categories';
+import { norm } from '../shared/format';
 import { makeRng } from '../shared/rng';
 import type { DeepList, Edition, HotItem } from '../shared/types';
 import { CLAUDE_MODEL, catOf, claudePass, type Ent, type PassCache } from './claude-pass';
@@ -572,17 +573,26 @@ async function aboutPage(title: string): Promise<string> {
   }
 }
 
-/** Days since each category was last asked, from the last ASKED_DAYS published editions (none without SCOOP_URL). */
-async function lastAsked(): Promise<Record<string, number>> {
-  const out: Record<string, number> = {};
-  if (!SCOOP_URL) return out;
-  for (let d = 1; d <= ASKED_DAYS; d++) {
+/** Days back a Spike story isn't picked again: a big story's spike stays in the 30-day chart for days. */
+const SPIKE_REPEAT_DAYS = 7;
+/**
+ * What the last few editions asked: days since each category was asked (ASKED_DAYS back); the top REPEAT_TOP answers
+ * of each and the Spike answers (normalized names, REPEAT_DAYS back), so today's categories don't repeat them; and
+ * the Spike stories (titles, SPIKE_REPEAT_DAYS back), so Spike doesn't either.
+ */
+async function recentEditions() {
+  const asked: Record<string, number> = {}, answers = new Set<string>(), spikes = new Set<string>();
+  if (!SCOOP_URL) return { asked, answers, spikes };
+  for (let d = 1; d <= Math.max(ASKED_DAYS, REPEAT_DAYS, SPIKE_REPEAT_DAYS); d++) {
     try {
       const e = (await (await get(`${SCOOP_URL}/api/edition/${ymd(addDays(day, -d))}`, {}, 2)).json()) as Edition;
-      for (const c of Object.keys(e.deep ?? e.hot ?? {})) out[c] ??= d;
+      const lists: Record<string, HotItem[]> = e.deep ? Object.fromEntries(Object.entries(e.deep).map(([c, l]) => [c, l.top])) : e.hot ?? {};
+      if (d <= ASKED_DAYS) for (const c of Object.keys(lists)) asked[c] ??= d;
+      if (d <= REPEAT_DAYS) for (const n of [...Object.values(lists).flatMap((l) => l.slice(0, REPEAT_TOP).map((x) => x.n)), ...(e.spike ?? []).map((x) => x.n)]) answers.add(norm(n));
+      if (d <= SPIKE_REPEAT_DAYS) for (const x of e.spike ?? []) spikes.add(x.s);
     } catch { /* nothing published that day */ }
   }
-  return out;
+  return { asked, answers, spikes };
 }
 
 // ---------------------------------------------------------------- 3c. social signals
@@ -754,11 +764,7 @@ async function main() {
   }
   saveCache(cache);
 
-  // Today's 8 What's Hot categories: a seasonal one in season, what's surging, then the ones asked longest ago.
-  const recent = await lastAsked();
-  const asked = pickCategories(Object.fromEntries(Object.entries(lists).map(([c, l]) => [c, l!.length])), recent, makeRng(date + 'cats').shuffle, { date, surge });
-  const surging = asked.filter((c) => (surge[c] ?? 0) >= SURGE);
-  log(`What's Hot today: ${asked.join(', ')} (${Object.keys(lists).length} categories, ${Object.keys(recent).length} asked in the last ${ASKED_DAYS} days${surging.length ? `; surging: ${surging.map((c) => `${c} ×${surge[c].toFixed(1)}`).join(', ')}` : ''})`);
+  const recent = await recentEditions();
 
   // What people are searching for and posting about: Spike tries Google's trending stories first, and the
   // headlines go to Claude for the hints.
@@ -766,8 +772,17 @@ async function main() {
 
   // Built before the Claude pass, which writes the spikes' kinds and hints.
   log('building Pulse, Spike and the day list');
-  const { edition, calls } = await buildEdition(day, UA, Infinity, { trending: new Set(google.keys()) });
+  const { edition, calls } = await buildEdition(day, UA, Infinity, { trending: new Set(google.keys()), avoid: recent.spikes });
   log(`builder made ${calls} requests`);
+
+  // Today's 8 What's Hot categories: a seasonal one in season, what's surging, then the ones asked longest ago. One
+  // whose top answers were top answers in the last REPEAT_DAYS days, or are today's or a recent Spike answer, waits.
+  for (const x of edition.spike) recent.answers.add(norm(x.n));
+  const repeats = repeatsOf(Object.fromEntries(Object.entries(lists).map(([c, l]) => [c, l!.map((x) => x.n)])), recent.answers, norm);
+  const asked = pickCategories(Object.fromEntries(Object.entries(lists).map(([c, l]) => [c, l!.length])), recent.asked, makeRng(date + 'cats').shuffle, { date, surge, repeats });
+  const surging = asked.filter((c) => (surge[c] ?? 0) >= SURGE);
+  const waited = [...repeats].filter((c) => (lists[c]?.length ?? 0) >= MIN_LIST && !asked.includes(c));
+  log(`What's Hot today: ${asked.join(', ')} (${Object.keys(lists).length} categories, ${Object.keys(recent.asked).length} asked in the last ${ASKED_DAYS} days${surging.length ? `; surging: ${surging.map((c) => `${c} ×${surge[c].toFixed(1)}`).join(', ')}` : ''}${waited.length ? `; waiting, top answers repeat recent days: ${waited.join(', ')}` : ''})`);
 
   // Claude: on in GitHub Actions when identity federation is set up (or with an API key), or with --claude.
   const useClaude = !flag('no-claude') && (flag('claude') || !!process.env.ANTHROPIC_FEDERATION_RULE_ID || !!process.env.ANTHROPIC_API_KEY);
@@ -802,7 +817,7 @@ async function main() {
 
   // Report: sizes and the top of each list, to eyeball before (or after) it goes out.
   const report = [`## Edition ${date}`, '', `What's Hot asks: ${asked.join(', ')}`, '', '| Category | Today | Last asked | Heat | Entries | Top 5 | Last |', '|---|---|---|---|---|---|---|',
-    ...Object.entries(lists).sort((a, b) => b[1]!.length - a[1]!.length).map(([c, l]) => `| ${c}${CATEGORIES[c]?.season ? ' (seasonal)' : ''} | ${asked.includes(c) ? '✓' : ''} | ${recent[c] ? `${recent[c]}d ago` : ''} | ${surge[c] != null ? `×${surge[c].toFixed(2)}` : ''} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} ${CATEGORIES[c]?.news ? 'stories' : CATEGORIES[c]?.source === 'twitch' ? 'hours watched' : 'views'} |`),
+    ...Object.entries(lists).sort((a, b) => b[1]!.length - a[1]!.length).map(([c, l]) => `| ${c}${CATEGORIES[c]?.season ? ' (seasonal)' : ''} | ${asked.includes(c) ? '✓' : ''} | ${recent.asked[c] ? `${recent.asked[c]}d ago` : ''}${repeats.has(c) ? ' (repeats)' : ''} | ${surge[c] != null ? `×${surge[c].toFixed(2)}` : ''} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} ${CATEGORIES[c]?.news ? 'stories' : CATEGORIES[c]?.source === 'twitch' ? 'hours watched' : 'views'} |`),
     '', `Claude: ${useClaude ? CLAUDE_MODEL : 'off'}${cache.pending ? ` (batch ${cache.pending.id} pending)` : ''}`, `Pulse ${edition.pulse.length} · Spike ${edition.spike.length} (${edition.spike.filter((x) => x.h).length} with Claude's hints: ${edition.spike.map((x) => x.k ?? '?').join(', ')}) · day list ${Object.values(edition.hot).flat().length}`,
     `In the news (GDELT): ${newsNote}`, `Twitch: ${twitch.note}`, `Trending on Google: ${google.size} matched to articles; in Spike: ${edition.spike.filter((x) => google.has(x.s)).map((x) => `${x.n} (${google.get(x.s)!.q}, ${google.get(x.s)!.traffic}+)`).join(', ') || 'none'} · Bluesky: ${bluesky.length} topics`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
   console.log('\n' + report + '\n');

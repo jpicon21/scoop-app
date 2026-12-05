@@ -486,6 +486,23 @@ export interface PickOptions {
   date?: string;
   /** Each category's surge today (`surgeOf`). */
   surge?: Record<string, number>;
+  /**
+   * Categories whose top answers repeat the last few days' (`repeatsOf`): they wait, so the day isn't yesterday's
+   * answers again. Asked only if there aren't enough others.
+   */
+  repeats?: Set<string>;
+}
+
+/** A category repeats when one of its top this-many answers was a top answer (or a Spike answer) recently. */
+export const REPEAT_TOP = 3;
+/** Days back a top answer counts as recent. */
+export const REPEAT_DAYS = 2;
+/**
+ * The categories whose top REPEAT_TOP answers include one of `recent` (normalized names of the last REPEAT_DAYS days'
+ * top answers and Spike answers): Jensen Huang the #2 business leader on Dec 3 and #2 in the news on Dec 4.
+ */
+export function repeatsOf(tops: Record<string, string[]>, recent: Set<string>, key: (s: string) => string): Set<string> {
+  return new Set(Object.entries(tops).filter(([, names]) => names.slice(0, REPEAT_TOP).some((n) => recent.has(key(n)))).map(([c]) => c));
 }
 
 /**
@@ -496,10 +513,12 @@ export interface PickOptions {
  *   3. up to MAX_SURGING categories surging today (SURGE+, biggest first), unless asked yesterday;
  *   4. the rest by rotation: of those with MIN_LIST entries, the ones asked longest ago first (`lastAsked`: days since
  *      each was last asked; never = first of all), ties in a shuffled order.
- * If that leaves too few, the family rule is dropped.
+ * A category whose top answers repeat the last few days' (`repeats`) waits: it's skipped in 1 to 3 and goes after
+ * the others in 4. If that leaves too few, the family rule is dropped.
  */
 export function pickCategories(sizes: Record<string, number>, lastAsked: Record<string, number>, shuffle: <T>(a: T[]) => T[], opts: PickOptions = {}): string[] {
   const ago = (c: string) => lastAsked[c] ?? NEVER;
+  const fresh = (c: string) => !opts.repeats?.has(c);
   const out: string[] = [], families = new Set<string>();
   const blocks = (c: string) => (CATEGORIES[c].blocks ?? []).map(familyOf);
   const add = (c: string) => {
@@ -510,18 +529,18 @@ export function pickCategories(sizes: Record<string, number>, lastAsked: Record<
   };
   if (opts.date) {
     for (const c of SEASONAL) {
-      if (inSeason(c, opts.date) && (sizes[c] ?? 0) >= MIN_SEASONAL && ago(c) >= (CATEGORIES[c].season!.every ?? 2)) add(c);
+      if (inSeason(c, opts.date) && (sizes[c] ?? 0) >= MIN_SEASONAL && ago(c) >= (CATEGORIES[c].season!.every ?? 2) && fresh(c)) add(c);
     }
   }
   let news = 0;
-  for (const c of shuffle(NEWS_CATS.filter((c) => (sizes[c] ?? 0) >= MIN_LIST)).sort((a, b) => ago(b) - ago(a))) {
+  for (const c of shuffle(NEWS_CATS.filter((c) => (sizes[c] ?? 0) >= MIN_LIST && fresh(c))).sort((a, b) => ago(b) - ago(a))) {
     if (news < NEWS_PER_DAY && add(c)) news++;
   }
   const ready = shuffle(ROTATION_CATS.filter((c) => (sizes[c] ?? 0) >= MIN_LIST));
-  const surging = ready.filter((c) => (opts.surge?.[c] ?? 0) >= SURGE && ago(c) >= 2).sort((a, b) => opts.surge![b] - opts.surge![a]);
+  const surging = ready.filter((c) => (opts.surge?.[c] ?? 0) >= SURGE && ago(c) >= 2 && fresh(c)).sort((a, b) => opts.surge![b] - opts.surge![a]);
   let n = 0;
   for (const c of surging) if (n < MAX_SURGING && add(c)) n++;
-  const rotation = ready.sort((a, b) => ago(b) - ago(a));
+  const rotation = ready.sort((a, b) => Number(fresh(b)) - Number(fresh(a)) || ago(b) - ago(a));
   for (const c of rotation) add(c);
   for (const c of rotation) if (out.length < HOT_PER_DAY && !out.includes(c)) out.push(c);
   return out;
