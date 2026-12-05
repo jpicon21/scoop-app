@@ -521,22 +521,22 @@ export const SPIKE_REACH = Math.max(...TIERS.map((t) => t.spike ?? 0));
 /**
  * For review: every story a spike's answer could have been, the day's list from SPIKE_REACH ranks above the real
  * story to SPIKE_REACH below (the ones that score), each with its rank and what naming it was worth: most points first
- * (the story itself, then each tier down), and within a tier the nearest the real story first, then the most read.
+ * (the story itself, then each tier down), and within a tier by rank on the day's list (#226, #227, #229...).
  * Clues are on it at 0, last. `picked` is yours. `keys` (normalized names and aliases) make it searchable.
  */
 export function spikeOptions(edition: Edition, s: SpikeItem, picked?: string): (RunOption & { keys: string[] })[] {
   const real = rankOn(edition, spikeViews(s));
   const clues = new Set(spikeClues(edition, s).list.map((c) => c.n));
-  const out: (RunOption & { keys: string[]; off: number; rank: number })[] = [];
+  const out: (RunOption & { keys: string[]; rank: number })[] = [];
   for (const t of dayTopics(edition)) {
     const rank = rankOn(edition, t.v), off = Math.abs(rank - real);
     if (t.n !== s.n && off > SPIKE_REACH) continue;
     const pts = t.n === s.n ? SPIKE_EXACT : clues.has(t.n) ? 0 : spikeOffValue(off);
-    out.push({ n: t.n, note: clues.has(t.n) ? `clue · #${rank}` : `#${rank}`, pts, right: pts > 0, picked: t.n === picked, keys: t.keys, off, rank });
+    out.push({ n: t.n, note: clues.has(t.n) ? `clue · #${rank}` : `#${rank}`, pts, right: pts > 0, picked: t.n === picked, keys: t.keys, rank });
   }
   return out
-    .sort((a, b) => (b.pts ?? 0) - (a.pts ?? 0) || a.off - b.off || a.rank - b.rank)
-    .map(({ off: _off, rank: _rank, ...o }) => o);
+    .sort((a, b) => (b.pts ?? 0) - (a.pts ?? 0) || a.rank - b.rank)
+    .map(({ rank: _rank, ...o }) => o);
 }
 
 /* ---------------------------------------------------------------- share wording */

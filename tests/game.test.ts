@@ -277,15 +277,15 @@ describe('replay', () => {
     }
     expect(spikeOptions(edition, order[0], order[0].n).find((o) => o.picked)?.n).toBe(order[0].n);
   });
-  it('Spike review: most points first, the real story on top, and within a tier the nearest first', () => {
+  it('Spike review: most points first, the real story on top, and within a tier by rank', () => {
     for (const s of spikeStart(edition).slice(0, CAPS.spike)) {
-      const real = rankOn(edition, spikeViews(s)), opts = spikeOptions(edition, s);
+      const opts = spikeOptions(edition, s);
       expect(opts[0]).toMatchObject({ n: s.n, pts: SPIKE_EXACT });
-      const off = (o: { note?: string }) => Math.abs(Number(o.note!.replace(/\D+/g, '')) - real);
+      const rank = (o: { note?: string }) => Number(o.note!.replace(/\D+/g, ''));
       for (let k = 1; k < opts.length; k++) {
         const a = opts[k - 1], b = opts[k];
         expect(a.pts! >= b.pts!).toBe(true);
-        if (a.pts === b.pts && k > 1) expect(off(a) <= off(b)).toBe(true);
+        if (a.pts === b.pts && k > 1) expect(rank(a) <= rank(b)).toBe(true);
       }
     }
   });
