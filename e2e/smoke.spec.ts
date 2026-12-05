@@ -223,6 +223,11 @@ test('a friend link makes two bylines friends, and they share a Friends board', 
   await page.goto('/leaderboard');
   const tab = page.getByRole('tab', { name: /Friends/ });
   await expect(tab).toContainText('2 friends · not filed'); // you haven't played today
+  // The ⓘ beside it says where friends are added.
+  await page.getByRole('button', { name: 'How to add friends' }).click();
+  await expect(page.getByRole('note')).toContainText('Add friends on your Account page');
+  await page.getByRole('button', { name: 'How to add friends' }).click();
+  await expect(page.getByRole('note')).toHaveCount(0);
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('listitem')).toHaveCount(1);

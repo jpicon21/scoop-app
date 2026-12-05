@@ -156,6 +156,8 @@ function DaySquares({ row, board, friends, onPick, className = '' }: { row: Lead
         <div className="font-sans text-[length:min(10.5px,6.2cqi)]/[1.3] tracking-[-.01em] whitespace-nowrap text-mute">{row ? <>{rankFor(total).name} · {right} right</> : 'Not on the board yet'}</div>
       </Square>
       {onPick && (
+        // The info button sits over the square's corner, beside it in the page (a button can't hold another).
+        <div className="relative grid min-w-0">
         <Square b="friends" i={3}>
           <div className="truncate font-sans text-[10px] font-semibold tracking-[.1em] text-mute uppercase">Friends</div>
           {/* your place among your friends by the day's total, like the other squares' ranks */}
@@ -166,8 +168,26 @@ function DaySquares({ row, board, friends, onPick, className = '' }: { row: Lead
             {friends?.count ? <>{fmt(friends.count)} {friends.count === 1 ? 'friend' : 'friends'}{!rank && ' · not filed'}</> : 'Add friends in Account'}
           </div>
         </Square>
+        <FriendsInfo />
+        </div>
       )}
     </div>
+  );
+}
+
+/** The ⓘ on the Friends square: tap it for how friends are added (your friend link, on the Account page). */
+function FriendsInfo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="absolute top-1 right-1.5" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
+      <button type="button" aria-label="How to add friends" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        className="grid size-5 cursor-pointer place-items-center rounded-full border border-mute bg-transparent font-serif text-[11px] leading-none font-bold text-mute italic hover:border-ink hover:text-ink">i</button>
+      {open && (
+        <span role="note" className="absolute top-full right-0 z-10 mt-1 block w-52 border border-ink bg-paper p-2 font-sans text-[12px]/[1.35] text-ink shadow-[2px_2px_0_var(--color-line)]">
+          Add friends on your <Link to="/account" className="font-semibold text-inherit">Account page</Link>: send them your friend link, and when they open it you're on each other's Friends board.
+        </span>
+      )}
+    </span>
   );
 }
 
