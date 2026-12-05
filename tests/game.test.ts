@@ -8,7 +8,7 @@ import {
   hotStart, hotValue, ladderMax, SPIKE_EXACT, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
   rankOn, resolverFromHits, sectionMax, SPIKE_CLUES, SPIKE_REACH, spikeClues, spikeOptions, spikeStart, spikeViews, tierRule, dayTopics, likeness, suggests, typoOf, SUGGEST_AT,
   HINT_COST, HINT_MAX, hintLeaks, spikeHeadline, spikeHints, editsWithin, partOf, listFromBuckets, prepHot,
-  FULL_BEST, deskLadder, rankFor, rankRange,
+  deskLadder, rankFor, rankRange, sectionFloor,
 } from '../shared/game';
 import { norm } from '../shared/format';
 
@@ -67,28 +67,33 @@ describe('Pulse ladder', () => {
 });
 
 describe('desk levels', () => {
-  it('tops out at a perfect score and nothing less, each step up costing more than the last', () => {
-    expect(FULL_BEST).toEqual({ hot: 600, spike: 450, pulse: 325 });
-    for (const m of ['hot', 'spike', 'pulse'] as const) {
-      const best = sectionMax(edition, m), l = deskLadder(m, best);
+  const modes = ['hot', 'spike', 'pulse'] as const;
+  it('runs Intern up to every answer right at its lowest value, and Editor is a perfect score only', () => {
+    expect(modes.map((m) => sectionFloor(m, CAPS[m]))).toEqual([80, 60, 50]);
+    for (const m of modes) {
+      const best = sectionMax(edition, m), floor = sectionFloor(m, capFor(edition, m)), l = deskLadder(m, edition);
       expect(l[0].min).toBe(best);
       expect(rankFor(best, l)).toBe(l[0]);
       expect(rankFor(best - 1, l)).toBe(l[1]); // one point short of perfect is the next title down
-      // from Intern up, each step costs more points than the one before; Deputy's range is narrower than Senior's
+      expect([m, rankFor(floor, l).name, rankFor(floor + 1, l).name]).toEqual([m, 'Intern', 'Assistant']);
+      // from Assistant up, each step costs more than the one before; Deputy's range is narrower than Senior's
       const step = (i: number) => l[i - 1].min - l[i].min;
-      expect([m, step(5) < step(4), step(4) < step(3), step(3) < step(2), step(1) < step(2)]).toEqual([m, true, true, true, true]);
-      expect(l[l.length - 1].min).toBe(0);
+      expect([m, step(4) < step(3), step(3) < step(2), step(1) < step(2)]).toEqual([m, true, true, true]);
     }
     const hot = deskLadder('hot');
-    expect(hot.map((r) => rankRange(r, hot))).toEqual(['600', '450–599', '270–449', '150–269', '60–149', '0–59']);
+    expect(hot.map((r) => rankRange(r, hot))).toEqual(['600', '445–599', '265–444', '160–264', '81–159', '0–80']);
+    expect(deskLadder('spike').map((r) => r.min)).toEqual([450, 335, 200, 120, 61, 0]);
+    expect(deskLadder('pulse').map((r) => r.min)).toEqual([325, 245, 150, 90, 51, 0]);
     // an average answer of 31 is the top end of Reporter; a little better is Senior Reporter
     expect(rankFor(8 * 31, hot).name).toBe('Reporter');
     expect(rankFor(8 * 34, hot).name).toBe('Senior Reporter');
   });
-  it("uses the day's perfect score on a short day", () => {
-    const l = deskLadder('spike', 2 * 75); // only 2 spikes that day
-    expect(l.map((r) => r.min)).toEqual([150, 115, 70, 40, 15, 0]);
+  it("uses the day's own questions on a short day", () => {
+    const l = deskLadder('spike', { ...edition, spike: edition.spike.slice(0, 2) }); // only 2 spikes that day
+    expect(l.map((r) => r.min)).toEqual([150, 110, 65, 40, 21, 0]);
     expect(rankFor(150, l).name).toBe('Investigations Editor');
+    // one Pulse question: perfect and the floor are the same 5, so it's Editor or Intern
+    expect(deskLadder('pulse', { ...edition, pulse: edition.pulse.slice(0, 2) }).map((r) => [r.name, r.min])).toEqual([['Data Editor', 5], ['Intern', 0]]);
   });
 });
 

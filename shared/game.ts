@@ -146,33 +146,43 @@ export const rankRange = (r: Rank, ladder: Ladder = RANKS) => {
 
 /** Each section is a desk in the newsroom, with its own ladder up to running it. */
 export const DESKS: Record<Mode, string> = { hot: 'Trends', spike: 'Investigations', pulse: 'Data' };
+/** The most a section can score with `cap` questions: a perfect score. */
+const bestOf = (m: Mode, cap: number) => (m === 'pulse' ? ladderMax(cap) : cap * maxPoints(m));
 /** The most a section can score that day, a perfect score: 600, 450 and 325 on a full day. */
-export const sectionMax = (edition: Edition, m: Mode) =>
-  m === 'pulse' ? ladderMax(capFor(edition, m)) : capFor(edition, m) * maxPoints(m);
-/** A full day's perfect scores, for when the day's edition isn't at hand. */
-export const FULL_BEST: Record<Mode, number> = { hot: HOT_MAX, spike: CAPS.spike * maxPoints('spike'), pulse: ladderMax(CAPS.pulse) };
+export const sectionMax = (edition: Edition, m: Mode) => bestOf(m, capFor(edition, m));
+/**
+ * Every answer right, each at the section's lowest value (What's Hot and Spike 10, Pulse 5): What's Hot 8 x 10 = 80,
+ * Spike 6 x 10 = 60, Pulse 10 x 5 = 50 on a full day. The most an Intern scores.
+ */
+export const sectionFloor = (m: Mode, cap: number) => cap * tiersFor(m)[tiersFor(m).length - 1].min;
 
 /**
- * Desk titles for one section's points on a day, highest first, as shares of the day's perfect score (`best`:
- * `sectionMax`), rounded to 5. The top one is a perfect score and nothing else. Below it each step up costs more
- * than the last (10%, then 15%, 20%, 30% of a perfect score), and Deputy Editor's range is narrower than Senior
- * Reporter's. An average What's Hot answer (31, the aim) makes about 250, the top end of Reporter; Senior Reporter
- * takes better than average. On a full day: What's Hot 600 / 450 / 270 / 150 / 60, Spike 450 / 340 / 205 / 115 / 45,
- * Pulse 325 / 245 / 145 / 80 / 35, then Intern.
+ * Desk titles for one section's points on a day (`edition`; a full day's without it), highest first. ☕ Intern runs up
+ * to the floor (`sectionFloor`: every answer right at its lowest value), 👑 Editor is a perfect score and nothing
+ * else, and the titles between are built up from the floor: shares of the way from it to perfect (`DESK_SHARES`),
+ * rounded to 5. Each step up costs more than the last, and Deputy Editor's range is narrower than Senior Reporter's.
+ * An average answer (31) is the top end of Reporter. On a full day:
+ *   What's Hot  Intern 0–80, Assistant 81–159, Reporter 160–264, Senior Reporter 265–444, Deputy 445–599, Editor 600
+ *   Spike       Intern 0–60, Assistant 61–119, Reporter 120–199, Senior Reporter 200–334, Deputy 335–449, Editor 450
+ *   Pulse       Intern 0–50, Assistant 51–89,  Reporter 90–149,  Senior Reporter 150–244, Deputy 245–324, Editor 325
  */
-export const DESK_SHARES = { deputy: 0.75, senior: 0.45, reporter: 0.25, assistant: 0.1 } as const;
-export const deskLadder = (m: Mode, best: number = FULL_BEST[m]): Ladder => {
-  const at = (f: number) => Math.round((best * f) / 5) * 5;
+export const DESK_SHARES = { reporter: 0.15, senior: 0.36, deputy: 0.7 } as const;
+export const deskLadder = (m: Mode, edition?: Edition): Ladder => {
+  const cap = edition ? capFor(edition, m) : CAPS[m];
+  const best = bestOf(m, cap), floor = sectionFloor(m, cap);
+  const at = (f: number) => Math.round((floor + (best - floor) * f) / 5) * 5;
   const ladder: Rank[] = [
     { min: best, name: `${DESKS[m]} Editor`, icon: '👑' },
     { min: at(DESK_SHARES.deputy), name: 'Deputy Editor', icon: '🖋️' },
     { min: at(DESK_SHARES.senior), name: 'Senior Reporter', icon: '📝' },
     { min: at(DESK_SHARES.reporter), name: 'Reporter', icon: '🎙️' },
-    { min: at(DESK_SHARES.assistant), name: 'Assistant', icon: '📋' },
+    { min: floor + 1, name: 'Assistant', icon: '📋' },
     { min: 0, name: 'Intern', icon: '☕' },
   ];
-  // A very short day can round two titles together: keep the higher one.
-  return ladder.filter((r, i) => i === ladder.length - 1 || r.min > ladder[i + 1].min);
+  // A very short day can bring titles together: from the top down, keep each only if it's below the one kept above.
+  const out: Rank[] = [];
+  for (const r of ladder) if (!out.length || r.min < out[out.length - 1].min) out.push(r);
+  return out;
 };
 
 /* ---------------------------------------------------------------- What's Hot */

@@ -111,7 +111,15 @@ A filed section's review (`src/game/Filed.tsx`) opens with your score for the se
 
 **Newsroom titles.** A day's edition total earns a title on a fixed ladder of shares of the max possible (`EDITION_PAR` = 1,250, a fixed yardstick for a very good day; the theoretical best is 600 + 325 + 450 + 150 = 1,525), rounded to 50: ☕ Intern 0, ✏️ Stringer 150, 🎙️ Reporter 300, 🌍 Correspondent 500, 📝 Columnist 700, 🖋️ Editor 900, 👑 Editor-in-Chief 1,050.
 
-**Desk titles.** Each section is a desk with its own ladder for that section's points on the day (What's Hot = Trends desk, Spike Watch = Investigations, Pulse = Data). The top title, 👑 *Desk* Editor (e.g. Investigations Editor), is a perfect score and nothing less: that day's most (`sectionMax`; 600, 450 and 325 on a full day, less on a day with fewer spikes or Pulse pairs). Below it the titles are shares of that perfect score, rounded to 5 (`deskLadder`, `DESK_SHARES`): 🖋️ Deputy Editor 75%, 📝 Senior Reporter 45%, 🎙️ Reporter 25%, 📋 Assistant 10%, then ☕ Intern from 0. Each step up costs more than the last (10%, 15%, 20%, 30% of a perfect score), and Deputy Editor's range is narrower than Senior Reporter's, so the higher titles are the hard ones: an average What's Hot answer (31, the aim) makes about 250, the top end of Reporter, and Senior Reporter takes better than average. On a full day: What's Hot 600 / 450 / 270 / 150 / 60, Spike 450 / 340 / 205 / 115 / 45, Pulse 325 / 245 / 145 / 80 / 35. Shown as a notched bar under each section tab and on the filed section. It shows under the section tabs (live as you play), in the edition share, in history, and on the leaderboard.
+**Desk titles.** Each section is a desk with its own ladder for that section's points on the day (What's Hot = Trends desk, Spike Watch = Investigations, Pulse = Data; `deskLadder`). ☕ Intern runs up to every answer right at the section's lowest value (`sectionFloor`: What's Hot 8 × 10 = 80, Spike 6 × 10 = 60, Pulse 10 × 5 = 50), and 👑 *Desk* Editor (e.g. Investigations Editor) is a perfect score and nothing less (`sectionMax`). The titles between are built up from the floor: 📋 Assistant from just above it, then 🎙️ Reporter, 📝 Senior Reporter and 🖋️ Deputy Editor at 15%, 36% and 70% of the way from the floor to perfect (`DESK_SHARES`), rounded to 5. Each step up costs more than the last, and Deputy Editor's range is narrower than Senior Reporter's: an average answer (31) is the top end of Reporter, and Senior Reporter takes better than average. A day with fewer spikes or Pulse pairs uses its own floor and perfect score. On a full day:
+
+| Desk | ☕ Intern | 📋 Assistant | 🎙️ Reporter | 📝 Senior Reporter | 🖋️ Deputy Editor | 👑 Editor |
+|---|---|---|---|---|---|---|
+| Trends (What's Hot) | 0–80 | 81–159 | 160–264 | 265–444 | 445–599 | 600 |
+| Investigations (Spike) | 0–60 | 61–119 | 120–199 | 200–334 | 335–449 | 450 |
+| Data (Pulse) | 0–50 | 51–89 | 90–149 | 150–244 | 245–324 | 325 |
+
+Shown as a notched bar under each section tab and on the filed section. It shows under the section tabs (live as you play), in the edition share, in history, and on the leaderboard.
 
 Shares are spoiler-free (everyone plays the same edition): right answers, best streak, points, and one mark per question, `icon·points` when right (e.g. `🚨·50`) and ❌ when wrong. No questions or answers.
 
