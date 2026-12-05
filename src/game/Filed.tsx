@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { usePlayer } from '../lib/player';
 import type { Edition, Mode, RunEntry, RunLog } from '../../shared/types';
-import { HINT_COST, capFor, hotStart, hotValue, spikeOptions, spikeStart } from '../../shared/game';
+import { HINT_COST, capFor, hotStart, hotValue, spikeHeadline, spikeOptions, spikePeak, spikeStart } from '../../shared/game';
 import { useHotList } from '../lib/hotCheck';
 import { plural } from '../../shared/format';
 import { statsQuery } from '../lib/api';
@@ -39,7 +39,8 @@ function HotCard({ edition, entry: e, n, open, onToggle }: { edition: Edition; e
 
 /**
  * A Spike question's card: every story within reach of the real one on the day's list (100 ranks either side), with
- * what naming each was worth; searchable, and opening on the real story between its neighbours.
+ * what naming each was worth, most points first (the real story at the top); searchable. The question goes under the
+ * answer, like What's Hot's, and the spike's peak next to it.
  */
 function SpikeCard({ edition, entry: e, i, open, onToggle }: { edition: Edition; entry: RunEntry; i: number; open: boolean; onToggle: (open: boolean) => void }) {
   const s = useMemo(() => spikeStart(edition)[i], [edition, i]);
@@ -47,7 +48,10 @@ function SpikeCard({ edition, entry: e, i, open, onToggle }: { edition: Edition;
     () => (s ? spikeOptions(edition, s, e.a).map((o) => (o.n === s.n ? { ...o, mark: 'answer' } : o)) : e.opts),
     [edition, s, e.a, e.opts],
   );
-  return <QuestionCard entry={e} n={i + 1} opts={opts} open={open} onToggle={onToggle} search={s && opts ? { total: opts.length, loading: false, focus: s.n } : undefined} />;
+  return (
+    <QuestionCard entry={e} n={i + 1} opts={opts} open={open} onToggle={onToggle} search={s && opts ? { total: opts.length, loading: false } : undefined}
+      question={s && spikeHeadline(edition, s)} aside={s && spikePeak(edition, s)} />
+  );
 }
 
 export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; log: RunLog | null }) {

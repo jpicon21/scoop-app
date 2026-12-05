@@ -3,7 +3,7 @@
 //   - a trend chart: points per question drawn left to right like an episode-ratings graph, each answer
 //     a tier-shaded marker, a dashed trend line through the run, and today's average as a dotted reference.
 //     For the whole edition the three sections sit side by side as shaded "seasons".
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { MODE_IDS, type Distribution, type Edition, type Mode, type RunEntry, type RunOption } from '../../shared/types';
 import { HINT_COST, PERFECT_BONUS, TIERS, deskLadder, maxPoints, partOf, rankFor, rankRange, tierFor, tierRule, tiersFor, typoOf, type Tier } from '../../shared/game';
 import { fmt, norm, plural } from '../../shared/format';
@@ -205,8 +205,8 @@ interface KeyRow { icon: React.ReactNode; value: React.ReactNode; text: React.Re
  */
 export function KeyTable({ title, rows, wide, big, className = '' }: { title: string; rows: KeyRow[]; wide?: boolean; big?: boolean; className?: string }) {
   // `big`: the intro's legend. Otherwise the review's keys: small print (ranges like 499–600 still fit their column).
-  const cols = big ? (wide ? 'grid-cols-[20px_64px_minmax(0,1fr)]' : 'grid-cols-[20px_32px_minmax(0,1fr)]') : wide ? 'grid-cols-[16px_54px_minmax(0,1fr)]' : 'grid-cols-[16px_34px_minmax(0,1fr)]';
-  const heading = <h3 className={`m-0 font-sans font-semibold tracking-[.12em] text-mute uppercase ${big ? 'text-[10px]' : 'text-[9px]'}`}>{title}</h3>;
+  const cols = big ? (wide ? 'grid-cols-[20px_64px_minmax(0,1fr)]' : 'grid-cols-[20px_32px_minmax(0,1fr)]') : wide ? 'grid-cols-[14px_46px_minmax(0,1fr)]' : 'grid-cols-[14px_28px_minmax(0,1fr)]';
+  const heading = <h3 className={`m-0 font-sans font-semibold tracking-[.12em] text-mute uppercase ${big ? 'text-[10px]' : 'text-[7px]'}`}>{title}</h3>;
   const list = (
     <ul className="m-0 list-none p-0">
       {rows.map((r, i) => (
@@ -216,7 +216,7 @@ export function KeyTable({ title, rows, wide, big, className = '' }: { title: st
       ))}
     </ul>
   );
-  return <div className={`font-sans text-ink ${big ? 'text-[14px]' : 'text-[11.5px]'} ${className}`}><div className="mb-0.5">{heading}</div>{list}</div>;
+  return <div className={`font-sans text-ink ${big ? 'text-[14px]' : 'text-[9.5px]'} ${className}`}><div className="mb-0.5">{heading}</div>{list}</div>;
 }
 
 /** The section's levels on that day's edition and the points each takes, yours marked. */
@@ -261,17 +261,12 @@ const ROW_H = 18, LIST_H = 198;
 /**
  * Every answer a question could have had (thousands in a What's Hot category), with a search box to find where any
  * answer ranks and what it's worth (yours is marked where it ranks). Only the rows in view are drawn, so the whole
- * list scrolls. `focus`: a row to open the list on, in the middle (Spike: the real story, between its neighbours).
+ * list scrolls.
  */
-function AnswerSearch({ opts, total, loading, focus }: { opts: SearchOption[]; total: number; loading: boolean; focus?: string }) {
+function AnswerSearch({ opts, total, loading }: { opts: SearchOption[]; total: number; loading: boolean }) {
   const [query, setQuery] = useState('');
   const [top, setTop] = useState(0);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const i = focus ? opts.findIndex((o) => o.n === focus) : -1;
-    if (i > 0 && box.current) box.current.scrollTop = Math.max(0, i * ROW_H - (LIST_H - ROW_H) / 2);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus]);
   const shown = useMemo(() => {
     const q = norm(query);
     if (!q) return opts;
@@ -314,21 +309,30 @@ function AnswerSearch({ opts, total, loading, focus }: { opts: SearchOption[]; t
 /** What hints cost, for the review: "−4", or "free" when taken at 0 points. */
 export const hintCostText = (cost: number) => (cost ? `−${cost}` : 'free');
 
-/** One question as a collapsible card: what was asked and what you said; open it for every possible answer. */
-export function QuestionCard({ entry, n, opts, open, onToggle, search }: {
+/**
+ * One question as a collapsible card: what you said, with what was asked beneath it; open it for every possible
+ * answer. `question` replaces the entry's own wording (Spike: its headline, under the answer); `aside` goes next to the
+ * answer (Spike: the peak, "12K Peak, Dec 2").
+ */
+export function QuestionCard({ entry, n, opts, open, onToggle, search, question, aside }: {
   entry: RunEntry; n: number; opts: SearchOption[] | undefined; open: boolean; onToggle: (open: boolean) => void;
   /** A long list (What's Hot, Spike): searchable, with `total` answers in all (`loading` while the rest arrive). */
-  search?: { total: number; loading: boolean; focus?: string };
+  search?: { total: number; loading: boolean };
+  question?: string;
+  aside?: string;
 }) {
   const t = tierFor(entry.pts);
   const head = (
     <>
       <span className="min-w-0 flex-1">
-        <span className={`block truncate font-serif text-[14px]/[1.2] font-bold ${entry.ok ? '' : 'text-press'}`}>
-          {entry.ok ? <>{t.icon} {entry.a}</> : <>✕ {entry.a}</>}
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className={`min-w-0 truncate font-serif text-[14px]/[1.2] font-bold ${entry.ok ? '' : 'text-press'}`}>
+            {entry.ok ? <>{t.icon} {entry.a}</> : <>✕ {entry.a}</>}
+          </span>
+          {aside && <span className="shrink-0 font-sans text-[11px] text-mute tabular-nums">{aside}</span>}
         </span>
         <span className="mt-0.5 block font-sans text-[11.5px]/[1.3] text-mute">
-          <b className="font-semibold">Q{n}</b> · {entry.q}{entry.ok && <> · <b className="text-ink">{entry.pts} pts</b></>}
+          <b className="font-semibold">Q{n}</b> · {question ?? entry.q}{entry.ok && <> · <b className="text-ink">{entry.pts} pts</b></>}
           {!!entry.hints && <> · 💡 {plural(entry.hints, 'hint')} ({hintCostText(entry.hintCost ?? entry.hints * HINT_COST)})</>}
         </span>
       </span>
@@ -349,7 +353,6 @@ export function QuestionCard({ entry, n, opts, open, onToggle, search }: {
   return (
     <details open={open} onToggle={(e) => onToggle((e.currentTarget as HTMLDetailsElement).open)} className="group border border-line bg-field/60 open:border-ink">
       <summary className="flex cursor-pointer list-none gap-2 px-2.5 py-2 [&::-webkit-details-marker]:hidden">{head}</summary>
-      {/* drawn only while open: a closed card has no size, so its list couldn't open on its focus row */}
       {open && body}
     </details>
   );

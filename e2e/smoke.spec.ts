@@ -141,12 +141,13 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByRole('img', { name: `Score: ${2 * SPIKE_EXACT - HINT_COST} points` })).toBeVisible();
   await page.getByRole('button', { name: 'Leave and file this section' }).click();
   await expect(page.getByText(`after 💡 2 hints (−${HINT_COST})`)).toBeVisible();
-  // Its review: every story within 100 ranks of the real one, opening on the real story (marked), searchable.
+  // Its review: every story within 100 ranks of the real one, most points first (the real story, marked, on top), searchable.
   await page.getByRole('tab', { name: 'questions' }).click();
   await page.locator('details summary').first().click();
   const near = spikeOptions(sample as unknown as Edition, spike);
   await expect(page.locator('details[open]').getByLabel('Search the answers')).toHaveAttribute('placeholder', `Search all ${near.length} answers`);
   await expect(page.locator('details[open] li').filter({ hasText: spike.n }).filter({ hasText: 'answer' })).toBeVisible();
+  await expect(page.locator('details[open] li').first()).toContainText(spike.n);
   const other = near.find((o) => o.n !== spike.n && o.pts && norm(o.n).length >= 6)!;
   await page.locator('details[open]').getByLabel('Search the answers').fill(other.n);
   await expect(page.locator('details[open] li').filter({ hasText: other.n }).filter({ hasText: `${other.note} · ${other.pts}` })).toBeVisible();
