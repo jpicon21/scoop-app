@@ -3,6 +3,7 @@
 import type { Edition, HotItem, HotKey, HotMatch, Mode, PulseItem, RunEnd, RunEntry, RunLog, RunOption, SpikeItem } from './types';
 import { dayLabel, lev, norm, short } from './format';
 import { makeRng } from './rng';
+import { CATEGORIES } from './categories';
 
 /* ---------------------------------------------------------------- scoring
  * Every right answer is worth one of 5 / 10 / 25 / 35 / 50 / 75 (75 is The Scoop). What sets it depends on the section:
@@ -162,24 +163,18 @@ export const sectionMax = (edition: Edition, m: Mode) =>
 
 /* ---------------------------------------------------------------- What's Hot */
 export const HOT_SECONDS = 25;
-/** What's Hot categories, as a short plural for "#1 in movies". */
-export const HOT_NOUNS: Record<string, string> = {
-  film: 'movies', actor: 'actors', tv: 'TV shows', music: 'music', sport: 'sports', tech: 'tech', pol: 'politics', biz: 'business',
-};
-export const HOT_QUESTIONS: Record<string, string> = {
-  film: 'Name a movie people are reading about',
-  actor: 'Name an actor or actress in the news',
-  tv: 'Name a TV show people are reading about',
-  music: 'Name a musician or band in the news',
-  sport: 'Name an athlete or coach in the news',
-  tech: 'Name a company, app or game in the news',
-  pol: 'Name a politician in the news',
-  biz: 'Name a business leader or creator in the news',
-};
+/** What's Hot categories (shared/categories.ts), as a short plural for "#1 in movies". */
+export const HOT_NOUNS: Record<string, string> = Object.fromEntries(Object.entries(CATEGORIES).map(([k, c]) => [k, c.noun]));
+/** Each What's Hot category's question. */
+export const HOT_QUESTIONS: Record<string, string> = Object.fromEntries(Object.entries(CATEGORIES).map(([k, c]) => [k, c.q]));
+/** Under each category's question while it's open: what counts as an answer, and what scores. */
+export const HOT_HELP: Record<string, string | undefined> = Object.fromEntries(Object.entries(CATEGORIES).map(([k, c]) => [
+  k, c.help && `${c.help} The more people read about ${c.people ? 'them' : 'it'} yesterday, the more points.`,
+]));
 
 export interface HotEntry extends HotItem { rank: number; keys: string[] }
 export type HotLists = Record<string, HotEntry[]>;
-const PEOPLE = new Set(['actor', 'music', 'sport', 'pol', 'biz']);
+const PEOPLE = new Set(Object.keys(CATEGORIES).filter((k) => CATEGORIES[k].people));
 
 /** Ranks each category and builds match keys (name, aliases, and unique last names for people). */
 export function prepHot(hot: Record<string, HotItem[]>): HotLists {
@@ -452,12 +447,11 @@ export const SPIKE_KINDS = [
   'person', 'athlete', 'sports team', 'sports event', 'actor', 'musician', 'band', 'song', 'album', 'movie', 'TV show',
   'video game', 'book', 'author', 'company', 'product', 'website', 'political figure', 'royal', 'business figure',
   'online creator', 'event', 'holiday', 'place', 'fictional character', 'topic',
+  'comedian', 'director', 'TV host', 'rapper', 'soccer player', 'football player', 'basketball player', 'fighter',
+  'anime', 'car', 'animal', 'country', 'city',
 ] as const;
 /** Without Claude's kind: the spike's What's Hot category, worded like that section's question. */
-const KIND_OF_CAT: Record<string, string> = {
-  film: 'movie', actor: 'actor', tv: 'TV show', music: 'musician or band', sport: 'athlete',
-  tech: 'company, app or game', pol: 'politician', biz: 'business leader or creator',
-};
+const KIND_OF_CAT: Record<string, string> = Object.fromEntries(Object.entries(CATEGORIES).map(([k, c]) => [k, c.kind]));
 /** A spike's question: what kind of story caused it, when that's known. */
 export function spikeHeadline(edition: Edition, s: SpikeItem): string {
   const cat = spikeCat(edition, s);

@@ -6,20 +6,21 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { usePlayer } from '../lib/player';
 import type { Edition, Mode, RunEntry, RunLog } from '../../shared/types';
-import { HINT_COST, HOT_QUESTIONS, capFor, hotStart, hotValue, spikeOptions, spikeStart } from '../../shared/game';
+import { HINT_COST, capFor, hotStart, hotValue, spikeOptions, spikeStart } from '../../shared/game';
 import { useHotList } from '../lib/hotCheck';
 import { plural } from '../../shared/format';
 import { statsQuery } from '../lib/api';
 import { ShareButton } from '../components/ShareCard';
 import { LevelKey, QuestionCard, RankChart, ScoringKey, TrendChart, hintCostText, type SearchOption } from '../components/Overview';
 import { sectionShareText } from '../lib/share';
+import { categoryOfQuestion } from '../../shared/categories';
 
 /**
  * A What's Hot question's card: every answer in the category (thousands on deep editions, fetched when the card is
  * first opened; the top ones until then), searchable, with each one's rank and points (yours marked where it ranks).
  */
 function HotCard({ edition, entry: e, n, open, onToggle }: { edition: Edition; entry: RunEntry; n: number; open: boolean; onToggle: (open: boolean) => void }) {
-  const cat = Object.keys(HOT_QUESTIONS).find((k) => HOT_QUESTIONS[k] === e.q) ?? '';
+  const cat = categoryOfQuestion(e.q) ?? ''; // older runs keep the wording they were asked in
   const [seen, setSeen] = useState(open);
   const { list, loading } = useHotList(edition, cat, seen);
   const size = useMemo(() => hotStart(edition).sizes[cat] ?? list.length, [edition, cat, list.length]);

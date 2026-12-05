@@ -1,0 +1,128 @@
+// What's Hot categories (shared/categories.ts): the table is consistent, and each day's 8 rotate.
+import { describe, expect, it } from 'vitest';
+import {
+  ACTIVE_CATS, CATEGORIES, HOT_PER_DAY, MAX_SURGING, MIN_LIST, MIN_SEASONAL, SEASONAL, SURGE, byDescription, categoryOfQuestion,
+  familyOf, inSeason, pickCategories, seasonsOf, surgeOf,
+} from '../shared/categories';
+import { makeRng } from '../shared/rng';
+
+describe('the category table', () => {
+  it('has a question, noun, kind, tag, description and Wikidata ids for every active category', () => {
+    expect(ACTIVE_CATS.length).toBeGreaterThanOrEqual(30);
+    for (const c of ACTIVE_CATS) {
+      const d = CATEGORIES[c];
+      expect([c, !!d.q, !!d.noun, !!d.kind, !!d.tag, !!d.about]).toEqual([c, true, true, true, true, true]);
+      const occ = [...(d.occ ?? []), ...(d.weak ?? [])];
+      expect([c, occ.length + (d.types?.length ?? 0) > 0]).toEqual([c, true]);
+      expect([c, !!d.people === !!occ.length]).toEqual([c, true]); // people are sorted by occupation, things by type
+      expect([c, !!d.people === !!d.words]).toEqual([c, true]); // ...and between occupations by their description
+    }
+  });
+  it('reads a description for the category it names first', () => {
+    expect(byDescription('English singer and actor', ['actor', 'music'])).toBe('music');
+    expect(byDescription('United States Senator from Virginia', ['exec', 'pol'])).toBe('pol');
+    expect(byDescription('American basketball player', ['sport', 'basketball'])).toBe('basketball');
+    expect(byDescription('American professional wrestler', ['actor', 'fighter'])).toBe('fighter');
+    expect(byDescription('American YouTuber and podcaster', ['creator', 'host'])).toBe('creator');
+    expect(byDescription('member of the British royal family and Duchess of Sussex since 2018', ['actor', 'royal'])).toBe('royal');
+    expect(byDescription('British businessman, chairman of the United Kingdom', ['royal', 'exec'])).toBe('exec'); // not "King" in "Kingdom"
+    expect(byDescription('American landscape photographer', ['music', 'author'])).toBeUndefined();
+  });
+  it('puts each Wikidata id in one category', () => {
+    const seen = new Map<string, string>();
+    for (const c of ACTIVE_CATS) for (const id of [...(CATEGORIES[c].occ ?? []), ...(CATEGORIES[c].weak ?? []), ...(CATEGORIES[c].types ?? [])]) {
+      expect([id, seen.get(id) ?? c]).toEqual([id, c]);
+      seen.set(id, c);
+    }
+  });
+  it('says under every question what counts, and still knows questions by their old wording', () => {
+    for (const c of [...ACTIVE_CATS, ...SEASONAL]) expect([c, !!CATEGORIES[c].help]).toEqual([c, true]);
+    expect(categoryOfQuestion('Name an actor or actress')).toBe('actor');
+    expect(categoryOfQuestion('Name an actor or actress in the news')).toBe('actor'); // the wording before
+    expect(categoryOfQuestion('Name a company, app or game in the news')).toBe('tech'); // retired
+    expect(categoryOfQuestion('Name a planet')).toBeUndefined();
+  });
+  it('has seasons with a window and Wikidata tags, outside the rotation', () => {
+    expect(SEASONAL).toEqual(expect.arrayContaining(['xmas', 'horror', 'romance']));
+    for (const c of SEASONAL) {
+      const { from, to, tags } = CATEGORIES[c].season!;
+      expect([c, /^\d\d-\d\d$/.test(from) && /^\d\d-\d\d$/.test(to), tags.length > 0, ACTIVE_CATS.includes(c)]).toEqual([c, true, true, false]);
+    }
+    expect(inSeason('xmas', '2026-12-04')).toBe(true);
+    expect(inSeason('xmas', '2026-11-24')).toBe(false);
+    expect(inSeason('xmas', '2026-12-27')).toBe(false);
+    expect(inSeason('horror', '2026-10-31')).toBe(true);
+    expect(seasonsOf(['Q11424', 'Q28026639'])).toEqual(['xmas']); // a film whose genre is Christmas film
+    expect(seasonsOf(['Q11424', 'Q200092', 'Q860626']).sort()).toEqual(['horror', 'romance']);
+    expect(seasonsOf(['Q11424'])).toEqual([]);
+  });
+  it('has a different question for every category (old editions included)', () => {
+    const qs = Object.values(CATEGORIES).map((d) => d.q);
+    expect(new Set(qs).size).toBe(qs.length);
+  });
+  it('nests one level: a parent is an active category with no parent of its own', () => {
+    for (const c of ACTIVE_CATS) {
+      const p = CATEGORIES[c].parent;
+      if (p) expect([c, ACTIVE_CATS.includes(p), CATEGORIES[p].parent]).toEqual([c, true, undefined]);
+    }
+  });
+});
+
+describe('the day\'s categories', () => {
+  it('asks a seasonal category in season, every other day', () => {
+    const sizes = { ...Object.fromEntries(ACTIVE_CATS.map((c) => [c, 5000])), xmas: MIN_SEASONAL, horror: 5000 };
+    const pick = (date: string, lastAsked: Record<string, number> = {}) => pickCategories(sizes, lastAsked, makeRng(date).shuffle, { date });
+    expect(pick('2026-12-04')[0]).toBe('xmas');
+    expect(pick('2026-12-04', { xmas: 1 })).not.toContain('xmas'); // asked yesterday
+    expect(pick('2026-12-04', { xmas: 2 })[0]).toBe('xmas');
+    expect(pick('2026-12-30')).not.toContain('xmas'); // out of season
+    expect(pick('2026-12-04')).not.toContain('horror');
+    expect(pickCategories({ ...sizes, xmas: MIN_SEASONAL - 1 }, {}, makeRng('x').shuffle, { date: '2026-12-04' })).not.toContain('xmas');
+  });
+  it(`asks up to ${MAX_SURGING} categories surging today ahead of the rotation, unless asked yesterday`, () => {
+    const big = Object.fromEntries(ACTIVE_CATS.map((c) => [c, 5000]));
+    const lastAsked = Object.fromEntries(ACTIVE_CATS.map((c) => [c, 3]));
+    lastAsked.football = 2; lastAsked.film = 2; lastAsked.music = 2; lastAsked.pol = 1;
+    const surge = { football: SURGE * 2, film: SURGE + 0.5, music: SURGE, pol: SURGE * 3, actor: SURGE - 0.1 };
+    const day = pickCategories(big, lastAsked, makeRng('s').shuffle, { surge });
+    expect(day.slice(0, 2)).toEqual(['football', 'film']); // biggest surge first; pol was asked yesterday
+    expect(day).not.toContain('music'); // a third surge waits its turn (asked 2 days ago, behind the 3-day-olds)
+    expect(day).not.toContain('pol');
+  });
+  it('measures a surge against the median of the days before', () => {
+    expect(surgeOf(300, [100, 90, 110, 100, 1000])).toBe(3);
+    expect(surgeOf(300, [100, 100, 100, 100])).toBeUndefined(); // too little history
+    expect(surgeOf(100, [0, 0, 0, 0, 0])).toBeUndefined();
+  });
+
+  const big = Object.fromEntries(ACTIVE_CATS.map((c) => [c, 5000]));
+  const shuffle = makeRng('2026-12-05cats').shuffle;
+
+  it(`asks ${HOT_PER_DAY}, at most one of a family`, () => {
+    const day = pickCategories(big, {}, shuffle);
+    expect(day.length).toBe(HOT_PER_DAY);
+    expect(new Set(day.map(familyOf)).size).toBe(HOT_PER_DAY);
+  });
+  it('asks the ones asked longest ago first, and never-asked ones before those', () => {
+    const lastAsked = Object.fromEntries(ACTIVE_CATS.map((c, i) => [c, 1 + (i % 7)]));
+    delete lastAsked.anime; delete lastAsked.game;
+    const day = pickCategories(big, lastAsked, makeRng('x').shuffle);
+    expect(day.slice(0, 2).sort()).toEqual(['anime', 'game']);
+    expect(day.every((c) => c === 'anime' || c === 'game' || lastAsked[c] >= 6)).toBe(true);
+  });
+  it('rotates: a week of days, each skipping what the last few asked', () => {
+    const lastAsked: Record<string, number> = {}, seen = new Set<string>();
+    for (let d = 0; d < 7; d++) {
+      const day = pickCategories(big, lastAsked, makeRng(`d${d}`).shuffle);
+      for (const c of Object.keys(lastAsked)) lastAsked[c]++;
+      for (const c of day) { expect([d, c, (lastAsked[c] ?? 99) >= 3]).toEqual([d, c, true]); lastAsked[c] = 1; seen.add(c); }
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(30); // nearly every category within a week
+  });
+  it(`skips lists under ${MIN_LIST} entries, and drops the family rule rather than ask fewer than ${HOT_PER_DAY}`, () => {
+    const sizes = { ...Object.fromEntries(ACTIVE_CATS.map((c) => [c, 10])), sport: 5000, soccer: 5000, football: 5000, basketball: 5000, baseball: 5000, fighter: 5000, music: 5000, band: MIN_LIST };
+    const day = pickCategories(sizes, {}, shuffle);
+    expect(day.length).toBe(HOT_PER_DAY);
+    expect(day.every((c) => sizes[c as keyof typeof sizes] >= MIN_LIST)).toBe(true);
+  });
+});
