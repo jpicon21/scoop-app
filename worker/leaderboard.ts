@@ -3,7 +3,7 @@
 // adds the Front Page bonus, which can only happen on the all-sections board.
 //   board=hot|pulse|spike  one section      board=edition  all three sections together
 //   sort=points (ties broken by streak) | streak (ties broken by points)
-// Every row also carries the player's three section scores with their rank in each section.
+// Every row also carries the player's three section scores with their rank in each section, and their total with its rank.
 import { MODE_IDS, type Board, type Distribution, type GameScore, type LeaderboardResponse, type LeaderRow, type Mode, type Sort, type StatsResponse } from '../shared/types';
 import { PERFECT_BONUS } from '../shared/game';
 import { DATE, error, json, type Env } from './http';
@@ -43,11 +43,16 @@ export async function leaderboard(req: Request, url: URL, env: Env) {
       SELECT player_id, MAX(streak) AS streak, SUM(correct) AS correct,
         SUM(points) + CASE WHEN ${PERFECT_SQL} = 3 THEN ${PERFECT_BONUS} ELSE 0 END AS points
       FROM g WHERE ?2 = 'edition' OR mode = ?2 GROUP BY player_id
+    ), t AS (
+      SELECT player_id, MAX(streak) AS tstreak, SUM(points) + CASE WHEN ${PERFECT_SQL} = 3 THEN ${PERFECT_BONUS} ELSE 0 END AS tpoints
+      FROM g GROUP BY player_id
+    ), tr AS (
+      SELECT player_id, tpoints, RANK() OVER (ORDER BY tpoints DESC, tstreak DESC) AS trank, COUNT(*) OVER () AS tplayers FROM t
     )
-    SELECT b.*, games.games, p.username, RANK() OVER (ORDER BY ${order}) AS rank, COUNT(*) OVER () AS players
-    FROM b JOIN games USING (player_id) JOIN players p ON p.id = b.player_id`;
+    SELECT b.*, games.games, tr.tpoints, tr.trank, tr.tplayers, p.username, RANK() OVER (ORDER BY ${order}) AS rank, COUNT(*) OVER () AS players
+    FROM b JOIN games USING (player_id) JOIN tr USING (player_id) JOIN players p ON p.id = b.player_id`;
 
-  type Raw = { player_id: string; players: number; rank: number; username: string; points: number; streak: number; correct: number; games: string };
+  type Raw = { player_id: string; players: number; rank: number; username: string; points: number; streak: number; correct: number; games: string; tpoints: number; trank: number; tplayers: number };
   // The top 100 is the same for everyone: shared for a few seconds. Your own row is read fresh (unless you're
   // in that top 100), so a run you just filed shows up in "You're #N" straight away.
   const day = date;
@@ -64,7 +69,7 @@ export async function leaderboard(req: Request, url: URL, env: Env) {
     for (const x of JSON.parse(r.games) as { m: Mode; p: number; c: number; s: number; r: number; n: number }[]) {
       games[x.m] = { points: x.p, right: x.c, streak: x.s, rank: x.r, players: x.n } satisfies GameScore;
     }
-    return { rank: r.rank, username: r.username, points: r.points, streak: r.streak, right: r.correct, games };
+    return { rank: r.rank, username: r.username, points: r.points, streak: r.streak, right: r.correct, games, total: { points: r.tpoints, rank: r.trank, players: r.tplayers } };
   };
   return json({
     date, board, sort,

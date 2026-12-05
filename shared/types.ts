@@ -103,7 +103,11 @@ export type Sort = 'points' | 'streak';
 /** One section's run on the day's board, with its rank among that section's players. */
 export interface GameScore { points: number; right: number; streak: number; rank: number; players: number }
 /** A player on the day's board: totals for the board, plus each section they played. */
-export interface LeaderRow { rank: number; username: string; points: number; streak: number; right: number; games: Partial<Record<Mode, GameScore>> }
+export interface LeaderRow {
+  rank: number; username: string; points: number; streak: number; right: number; games: Partial<Record<Mode, GameScore>>;
+  /** All three sections together (with any +150), and its rank by points among everyone who filed today, on every board. */
+  total: { points: number; rank: number; players: number };
+}
 export interface LeaderboardResponse {
   date: string | null; board: Board; sort: Sort;
   players: number; rows: LeaderRow[]; me: LeaderRow | null;
