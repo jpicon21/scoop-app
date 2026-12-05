@@ -4,7 +4,6 @@
 // the day, how many articles named each one, and matches the names to the day's Wikipedia items (`matchNews`), so a
 // question like "Name a politician in the news" ranks answers by how many stories named them.
 import { inflateRawSync } from 'node:zlib';
-import { norm } from '../shared/format';
 
 const GDELT = 'https://data.gdeltproject.org/gdeltv2';
 
@@ -78,13 +77,21 @@ export interface NewsItem { q: string; names: string[]; v: number; person: boole
  * an item named in several ways keeps its highest count (one article often says both "Donald Trump" and "Donald J.
  * Trump").
  */
+/**
+ * A name as a match key: like the answer matcher's norm, but word breaks kept, so the news' "White House" isn't the
+ * band Whitehouse.
+ */
+export const newsKey = (s: string) =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/\(.*?\)/g, '').replace(/^the\s+/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
 export function matchNews(news: NewsCounts, items: NewsItem[]): Map<string, number> {
   const index = { person: new Map<string, NewsItem>(), org: new Map<string, NewsItem>() };
   for (const it of items) {
     for (const name of it.names) {
       if (it.person && !/\S\s+\S/.test(name.trim())) continue;
-      const k = norm(name), map = it.person ? index.person : index.org;
-      if (k.length < 3) continue;
+      const k = newsKey(name), map = it.person ? index.person : index.org;
+      if (k.replace(/ /g, '').length < 3) continue;
       const had = map.get(k);
       if (!had || had.v < it.v) map.set(k, it);
     }
@@ -92,7 +99,7 @@ export function matchNews(news: NewsCounts, items: NewsItem[]): Map<string, numb
   const out = new Map<string, number>();
   for (const [names, map] of [[news.persons, index.person], [news.orgs, index.org]] as const) {
     for (const [name, n] of names) {
-      const it = map.get(norm(name));
+      const it = map.get(newsKey(name));
       if (it) out.set(it.q, Math.max(out.get(it.q) ?? 0, n));
     }
   }

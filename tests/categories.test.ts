@@ -119,6 +119,8 @@ describe('the day\'s categories', () => {
     expect(newsCatsOf('company')).toEqual(['newsBiz']);
     expect(newsCatsOf('exec').sort()).toEqual(['news', 'newsBiz']);
     expect(newsCatsOf('film')).toEqual([]);
+    expect(newsCatsOf('music').sort()).toEqual(['news', 'newsStar']);
+    expect(newsCatsOf('band')).toEqual([]); // part of music, but not a person (Dec 4: the band Whitehouse as "a person in the news")
   });
   it('measures a surge against the median of the days before', () => {
     expect(surgeOf(300, [100, 90, 110, 100, 1000])).toBe(3);

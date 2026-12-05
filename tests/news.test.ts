@@ -53,4 +53,16 @@ describe('GDELT news', () => {
     expect(m.has('Q27069141')).toBe(false);
     expect(m.get('Q182477')).toBe(1);
   });
+  it('keeps word breaks: the White House is not the band Whitehouse', () => {
+    const n = emptyNews();
+    countGkg(row('1', [], ['White House', 'Coca-Cola', 'Nestlé']), n, new Set());
+    const m = matchNews(n, [
+      { q: 'Q1338493', names: ['Whitehouse'], v: 5_000, person: false },
+      { q: 'Q2813', names: ['Coca Cola'], v: 40_000, person: false },
+      { q: 'Q160746', names: ['Nestle'], v: 20_000, person: false },
+    ]);
+    expect(m.has('Q1338493')).toBe(false);
+    expect(m.get('Q2813')).toBe(1); // punctuation and accents still don't matter
+    expect(m.get('Q160746')).toBe(1);
+  });
 });
