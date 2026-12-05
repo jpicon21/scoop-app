@@ -34,8 +34,18 @@ function Privacy() {
         information from sites that show its ads at <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noreferrer">policies.google.com/technologies/partner-sites</a>.
       </p>
 
-      <h2>Where the questions come from</h2>
-      <p>Each edition is built from public Wikipedia page view counts (Wikimedia) and Wikidata. Nothing about you is sent to them.</p>
+      <h2 id="sources" className="scroll-mt-3">Where the questions come from</h2>
+      <p>
+        Each edition is built from public data: Wikipedia page view counts (Wikimedia) and Wikidata, news coverage from
+        the <a href="https://www.gdeltproject.org" target="_blank" rel="noreferrer">GDELT Project</a>, Google Trends, Bluesky's
+        trending topics, and live channel counts from Twitch. Nothing about you is sent to them.
+      </p>
+
+      <h2>Credits</h2>
+      <p>
+        The level names (Olsen, Bradshaw, O'Neil, Burgundy, Jameson) are a nod to fictional newspeople. The Daily Scoop isn't
+        affiliated with or endorsed by their creators or owners.
+      </p>
 
       <h2>Hosting</h2>
       <p>The game runs on Cloudflare, which processes requests (including your IP address) to deliver and protect the site.</p>

@@ -17,9 +17,10 @@ import { CATEGORIES } from './categories';
  *               from the day's own top stories, so both ranks are real.
  *   Pulse       the streak itself: each right guess is worth its place in the current run of right
  *               guesses (ladderValue): 5, 5, 10, 25, 35, 35, 35, 50, 50, and the 10th in a row is The
- *               Scoop (75). 10 questions; 10 for 10 is 327 with the perfect bonus.
+ *               Scoop (75). 10 questions; 10 for 10 is 325.
  * What's Hot and Spike have no streaks: each answer stands alone. A wrong answer scores 0 and the run
- * goes on until every question is answered. A perfect section (every question right) adds PERFECT_SECTION.
+ * goes on until every question is answered. A section has no bonus; every question right in all three on the same
+ * day adds PERFECT_BONUS to the edition.
  */
 /**
  * Value tiers. `hot` is the share of a What's Hot category (from the top) that earns `min` (0: only #1);
@@ -28,7 +29,7 @@ import { CATEGORIES } from './categories';
  * the exact story in Spike and the 10th right in a row in Pulse.
  */
 export const TIERS = [
-  { min: 75, icon: '🔥', name: 'The Scoop', hot: 0, spike: -1, run: 10 },
+  { min: 75, icon: '📣', name: 'The Scoop', hot: 0, spike: -1, run: 10 },
   { min: 50, icon: '🚨', name: 'Breaking', hot: 0.001, spike: 3, run: 8 },
   { min: 35, icon: '📡', name: 'Exclusive', hot: 0.01, spike: 10, run: 5 },
   { min: 25, icon: '📺', name: 'Headline', hot: 0.2, spike: 25, run: 4 },
@@ -62,7 +63,6 @@ export function tierRule(m: Mode, t: Tier): string {
 }
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 
-export const PERFECT_SECTION = 2;
 /** Only Pulse has streaks (its values climb with them); What's Hot and Spike score each answer alone. */
 export const hasStreak = (m: Mode) => m === 'pulse';
 
@@ -106,11 +106,10 @@ export const EDITION_CAP = CAPS.hot + CAPS.pulse + CAPS.spike;
 /** A section's question count on a given day: smaller when the edition has fewer questions (e.g. a quiet day for spikes). */
 export const capFor = (edition: Edition, m: Mode) =>
   m === 'hot' ? CAPS.hot : m === 'pulse' ? Math.min(CAPS.pulse, edition.pulse.length - 1) : Math.min(CAPS.spike, edition.spike.length);
-/** Best possible streak bonus for n questions, all right in one run, plus the perfect-section bonus. */
-/** Best possible What's Hot run: The Scoop every time, plus the perfect bonus. 8 x 75 + 2 = 602. */
-export const HOT_MAX = CAPS.hot * maxPoints('hot') + PERFECT_SECTION;
-/** Best Pulse run: n right in a row on the ladder, plus the perfect bonus. 10 for 10 = 327. */
-export const ladderMax = (n: number) => Array.from({ length: n }, (_, i) => ladderValue(i + 1)).reduce((a, b) => a + b, 0) + PERFECT_SECTION;
+/** Best possible What's Hot run: The Scoop every time. 8 x 75 = 600. */
+export const HOT_MAX = CAPS.hot * maxPoints('hot');
+/** Best Pulse run: n right in a row on the ladder. 10 for 10 = 325. */
+export const ladderMax = (n: number) => Array.from({ length: n }, (_, i) => ladderValue(i + 1)).reduce((a, b) => a + b, 0);
 /** "Front Page" bonus for a perfect edition: every question right in all three sections on the same day. */
 export const PERFECT_BONUS = 150;
 /** Bonus for one day, given how each section's run ended (null = not played). */
@@ -119,8 +118,8 @@ export const editionBonus = (ends: Partial<Record<Mode, RunEnd | null | undefine
 
 /**
  * A best-case day, used to size the newsroom titles: What's Hot with the top answer in each category
- * (HOT_MAX = 602 is the ceiling), every spike named exactly (6 x 75 + 2 = 452),
- * 10 for 10 in Pulse (327), plus the Front Page bonus. A fixed yardstick, not an exact max: values depend on the day's topics.
+ * (HOT_MAX = 600 is the ceiling), every spike named exactly (6 x 75 = 450),
+ * 10 for 10 in Pulse (325), plus the Front Page bonus. A fixed yardstick, not an exact max: values depend on the day's topics.
  */
 export const EDITION_PAR = 1250;
 
@@ -135,31 +134,46 @@ export const RANKS = [
   { min: r50(0.1), name: 'Stringer', icon: '✏️' },
   { min: 0, name: 'Intern', icon: '☕' },
 ] as const;
-export interface Rank { min: number; name: string; icon: string }
+/** A title: the points it starts at (and, for the top one, the most it goes to), its name and icon, and a line set in italics after the name (`note`). */
+export interface Rank { min: number; max?: number; name: string; icon: string; note?: string }
 /** A ladder of titles, highest first. */
 export type Ladder = readonly Rank[];
 export const rankFor = (points: number, ladder: Ladder = RANKS): Rank => ladder.find((r) => points >= r.min) ?? ladder[ladder.length - 1];
 export const rankRange = (r: Rank, ladder: Ladder = RANKS) => {
   const i = ladder.indexOf(r);
-  return i === 0 ? `${r.min}+` : `${r.min}–${ladder[i - 1].min - 1}`;
+  if (i === 0) return r.max == null ? `${r.min}+` : r.max > r.min ? `${r.min}–${r.max}` : `${r.min}`; // the levels' top runs to a perfect score
+  return r.min === ladder[i - 1].min - 1 ? `${r.min}` : `${r.min}–${ladder[i - 1].min - 1}`;
 };
 
-/** Each section is a desk in the newsroom, with its own ladder up to running it. */
-export const DESKS: Record<Mode, string> = { hot: 'Trends', spike: 'Investigations', pulse: 'Data' };
-/** Desk titles for one section's points on a day (the bests are What's Hot 602, Spike 452 and Pulse 327; What's Hot typically tops out near 300). */
-const deskTitles = (m: Mode): Ladder => [
-  { min: 300, name: `${DESKS[m]} Editor`, icon: '👑' },
-  { min: 220, name: 'Deputy Editor', icon: '🖋️' },
-  { min: 140, name: 'Senior Reporter', icon: '📝' },
-  { min: 60, name: 'Reporter', icon: '🎙️' },
-  { min: 0, name: 'Intern', icon: '☕' },
-];
-const DESK_LADDERS: Record<Mode, Ladder> = { hot: deskTitles('hot'), spike: deskTitles('spike'), pulse: deskTitles('pulse') };
-export const deskLadder = (m: Mode): Ladder => DESK_LADDERS[m];
-
-/** The most a section's answers can score that day (no bonus): reaching it is a perfect score. */
-export const sectionMax = (edition: Edition, m: Mode) =>
-  m === 'pulse' ? ladderMax(capFor(edition, m)) - PERFECT_SECTION : capFor(edition, m) * maxPoints(m);
+/** The most a section can score with `cap` questions: a perfect score. */
+const bestOf = (m: Mode, cap: number) => (m === 'pulse' ? ladderMax(cap) : cap * maxPoints(m));
+/** The most a section can score that day, a perfect score: 600, 450 and 325 on a full day. */
+export const sectionMax = (edition: Edition, m: Mode) => bestOf(m, capFor(edition, m));
+/**
+ * The levels for one section's points on a day (`edition`; a full day's without it), highest first: a newsroom
+ * surname and their job (`note`, set in italics). What's Hot's set the scale (`HOT_LEVELS`): 📸 Olsen (Intern) 0–89,
+ * 👠 Bradshaw (Columnist) 90–159, 🐢 O'Neil (Reporter) 160–264 (an average answer, 31, is its top end), 📺 Burgundy
+ * (Anchor) 265–498, 🕷️ Jameson (Editor-in-Chief) 499–600. The credit line is on the privacy page. Every section, and a
+ * short day, starts each level at the same share of its own perfect score. On a full day:
+ *   Spike   Intern 0–67, Columnist 68–119, Reporter 120–198, Anchor 199–373, Editor-in-Chief 374–450
+ *   Pulse   Intern 0–48, Columnist 49–86,  Reporter 87–143,  Anchor 144–269, Editor-in-Chief 270–325
+ */
+export const HOT_LEVELS = { columnist: 90, reporter: 160, anchor: 265, editor: 499 } as const;
+export const deskLadder = (m: Mode, edition?: Edition): Ladder => {
+  const best = bestOf(m, edition ? capFor(edition, m) : CAPS[m]);
+  const at = (hot: number) => Math.round((best * hot) / HOT_MAX);
+  const ladder: Rank[] = [
+    { min: at(HOT_LEVELS.editor), max: best, name: 'Jameson', note: 'Editor-in-Chief', icon: '🕷️' },
+    { min: at(HOT_LEVELS.anchor), name: 'Burgundy', note: 'Anchor', icon: '📺' },
+    { min: at(HOT_LEVELS.reporter), name: "O'Neil", note: 'Reporter', icon: '🐢' },
+    { min: at(HOT_LEVELS.columnist), name: 'Bradshaw', note: 'Columnist', icon: '👠' },
+    { min: 0, name: 'Olsen', note: 'Intern', icon: '📸' },
+  ];
+  // A very short day can bring titles together: from the top down, keep each only if it's below the one kept above.
+  const out: Rank[] = [];
+  for (const r of ladder) if (!out.length || r.min < out[out.length - 1].min) out.push(r);
+  return out;
+};
 
 /* ---------------------------------------------------------------- What's Hot */
 export const HOT_SECONDS = 25;
@@ -620,7 +634,6 @@ export function replay(edition: Edition, mode: Mode, answers: string[], resolve?
 
   const right = entries.filter((e) => e.ok).length;
   const end: RunEnd = entries.length < cap ? 'quit' : right === cap ? 'clear' : 'miss';
-  const bonus = end === 'clear' ? PERFECT_SECTION : 0;
   // Hints are paid before their question's answer, and the score never goes below 0: a hint taken at 0 is free.
   // They count only on questions answered (leaving mid-question drops that one, hints and all).
   let points = 0, used = 0, paid = 0;
@@ -631,7 +644,6 @@ export function replay(edition: Edition, mode: Mode, answers: string[], resolve?
     }
     points += e.pts;
   }
-  points += bonus;
   // Streaks only exist in Pulse, so only Pulse runs report one (it feeds the leaderboard's streak column).
-  return { mode, streak: hasStreak(mode) ? best : 0, right, points, bonus, ...(used ? { hints: used, hintCost: paid } : {}), end, entries };
+  return { mode, streak: hasStreak(mode) ? best : 0, right, points, ...(used ? { hints: used, hintCost: paid } : {}), end, entries };
 }

@@ -1,18 +1,19 @@
 import type { Mode } from '../../shared/types';
 import { deskLadder, rankFor } from '../../shared/game';
+import type { Edition } from '../../shared/types';
 import { MODES } from '../game/modes';
 import type { Results } from '../lib/results';
 
-/** The three sections, each with today's desk title and a bar toward running that desk. */
-export function SectionTabs({ current, results, points, onOpen }: {
-  current: Mode; results: Results; points: Record<Mode, number | null>; onOpen: (m: Mode) => void;
+/** The three sections, each with today's level and a bar up through the levels. */
+export function SectionTabs({ edition, current, results, points, onOpen }: {
+  edition: Edition; current: Mode; results: Results; points: Record<Mode, number | null>; onOpen: (m: Mode) => void;
 }) {
   return (
     <nav role="tablist" className="grid grid-cols-3 border-b border-ink [&>button:first-child]:pl-1.5 [&>button:last-child]:pr-1.5">
       {MODES.map((m) => {
         const r = results[m.id], done = r != null, sel = m.id === current;
-        const pts = points[m.id] ?? 0, ladder = deskLadder(m.id), title = rankFor(pts, ladder);
-        const top = ladder[0].min, i = ladder.indexOf(title);
+        const pts = points[m.id] ?? 0, ladder = deskLadder(m.id, edition), title = rankFor(pts, ladder);
+        const top = ladder[0], i = ladder.indexOf(title);
         return (
           <button
             key={m.id}
@@ -21,11 +22,12 @@ export function SectionTabs({ current, results, points, onOpen }: {
             onClick={() => !sel && onOpen(m.id)}
             className={`flex min-h-11 cursor-pointer flex-col gap-px border-r border-line px-2 pt-1 pb-1.5 text-left last:border-r-0 focus-visible:-outline-offset-3 md:px-3 md:pt-1.5 ${sel ? 'bg-field shadow-[inset_0_-4px_0_var(--color-press)]' : ''}`}
           >
-            <span className="font-serif text-[14px]/[1.15] font-extrabold text-ink sm:text-[15px] md:text-lg">{m.nm}</span>
+            <span className="font-serif text-[13px]/[1.15] font-extrabold text-ink min-[380px]:text-[14px] sm:text-[15px] md:text-lg">{m.icon} {m.nm}</span>
             {/* desk level: notched bar (one notch per title) filled up to today's points */}
-            <span className="mt-1 flex gap-[2px]" title={`${title.name} · ${pts} pts`} aria-hidden>
+            <span className="mt-1 flex gap-[2px]" title={`${title.name}${title.note ? `, ${title.note}` : ''} · ${pts} pts`} aria-hidden>
               {ladder.slice().reverse().map((x, k, all) => {
-                const lo = x.min, hi = k < all.length - 1 ? all[k + 1].min : top + 1;
+                // the top notch fills across the top title's range, full at a perfect score
+                const lo = x.min, hi = k < all.length - 1 ? all[k + 1].min : top.max != null && top.max > top.min ? top.max : top.min + 1;
                 const f = Math.max(0, Math.min(1, (pts - lo) / (hi - lo)));
                 return (
                   <i key={x.name} className="relative h-1 flex-1 overflow-hidden bg-line">
@@ -35,7 +37,7 @@ export function SectionTabs({ current, results, points, onOpen }: {
               })}
             </span>
             <span className={`truncate font-sans text-[11px] md:text-xs ${done ? 'font-semibold text-ink' : 'text-mute'}`}>
-              {r == null ? 'Unread' : <>{title.icon} <span className="hidden sm:inline">{title.name}</span><span className="sm:hidden">{title.name.replace(/^(Investigations|Trends|Data) /, '')}</span></>}
+              {r == null ? 'Unread' : <>{title.icon} {title.name}</>}
             </span>
             {done && <span className="font-sans text-[11px] text-mute md:text-xs">{r} right · {pts} pts</span>}
           </button>

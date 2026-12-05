@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { MODE_IDS, type Board, type GameScore, type LeaderRow, type Mode, type Sort } from '../../shared/types';
 import { PERFECT_BONUS, deskLadder, rankFor } from '../../shared/game';
 import { fmt } from '../../shared/format';
-import { leaderboardQuery, type StandingsParams } from '../lib/api';
+import { editionQuery, leaderboardQuery, type StandingsParams } from '../lib/api';
 import { usePlayer } from '../lib/player';
-import { BOARD_NAME, modeInfo } from '../game/modes';
+import { BOARD_NAME, MODES, modeInfo } from '../game/modes';
 import { AdSlot } from '../components/AdSlot';
 
 const pick = <T extends string>(v: unknown, allowed: readonly T[]): T | undefined =>
@@ -21,8 +21,11 @@ export const Route = createFileRoute('/leaderboard')({
   component: Leaderboard,
 });
 
-/** A section's desk title for that many points. */
-const level = (m: Mode, pts: number) => rankFor(pts, deskLadder(m));
+/** A section's level for that many points, on today's edition (a full day's until it's loaded). */
+function useLevel() {
+  const { data: edition } = useQuery(editionQuery);
+  return (m: Mode, pts: number) => rankFor(pts, deskLadder(m, edition && !edition.practice ? edition : undefined));
+}
 
 function Leaderboard() {
   const raw = Route.useSearch();
@@ -67,18 +70,18 @@ function Leaderboard() {
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
             {/* column headers double as the sort control */}
-            <div className="grid grid-cols-[34px_minmax(0,1fr)_64px_52px_18px] items-end border-b-2 border-ink pb-1 font-sans text-[10px] font-semibold tracking-[.12em] text-mute uppercase">
+            <div className="-mx-2.5 grid grid-cols-[32px_minmax(0,1fr)_58px_48px_14px] items-end border-b-2 border-ink px-2.5 pb-1 font-sans text-[9px] font-semibold tracking-[.12em] text-mute uppercase">
               <span>#</span>
               <span>Player</span>
               <SortHead active={search.sort === 'points'} onClick={() => set({ sort: 'points' })}>Points</SortHead>
               <SortHead active={search.sort === 'streak'} onClick={() => set({ sort: 'streak' })}>Streak</SortHead>
               <span />
             </div>
-            <ol className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0">
+            <ol className="-mx-2.5 mb-0 mt-0 min-h-0 flex-1 list-none overflow-y-auto p-0">
               {data.rows.map((r) => <Row key={r.username} {...rowProps(r)} />)}
             </ol>
             {me && !meVisible && (
-              <div className="border-t-2 border-ink bg-paper"><Row {...rowProps(me)} /></div>
+              <div className="-mx-2.5 border-t-2 border-ink bg-paper"><Row {...rowProps(me)} /></div>
             )}
             {!me && player && <p className="mt-3 mb-0 font-sans text-xs text-mute">File a section today to get on the board.</p>}
             {!player && <p className="mt-3 mb-0 font-sans text-xs text-mute"><Link to="/account" className="text-inherit">Create a byline</Link> to get on the board. Anything you've played today comes with you.</p>}
@@ -94,7 +97,7 @@ function Leaderboard() {
 }
 
 /**
- * A player's day as four squares: each section's points, rank and desk title, then the total.
+ * A player's day as four squares: each section's points, rank and level, then the total.
  * Under the title it's your day and doubles as the board picker (tap a square; the one showing is
  * highlighted like a tab). In an opened row it's that player's day, read-only.
  */
@@ -118,10 +121,11 @@ function DaySquares({ row, board, players, onPick, className = '' }: { row: Lead
 }
 
 function GameCell({ m, g }: { m: Mode; g: GameScore | undefined }) {
+  const level = useLevel();
   const t = g ? level(m, g.points) : null;
   return (
     <>
-      <div className="truncate font-sans text-[10px] font-semibold tracking-[.1em] text-mute uppercase">{modeInfo(m).nm}</div>
+      <div className="truncate font-sans text-[10px] font-semibold tracking-[.1em] text-mute uppercase">{modeInfo(m).icon} {modeInfo(m).nm}</div>
       <div className="font-display text-[18px] leading-tight font-black tabular-nums">
         {g ? fmt(g.points) : '—'}{g && <span className="ml-1 font-sans text-[11px] font-semibold text-mute">#{g.rank}<span className="font-normal">/{fmt(g.players)}</span></span>}
       </div>
@@ -133,7 +137,7 @@ function GameCell({ m, g }: { m: Mode; g: GameScore | undefined }) {
 function SortHead({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button onClick={onClick} aria-pressed={active}
-      className={`cursor-pointer text-right font-sans text-[10px] font-semibold tracking-[.12em] uppercase ${active ? 'text-ink' : 'text-mute hover:text-ink'}`}>
+      className={`cursor-pointer text-right font-sans text-[9px] font-semibold tracking-[.12em] uppercase ${active ? 'text-ink' : 'text-mute hover:text-ink'}`}>
       {children}{active ? ' ▾' : ''}
     </button>
   );
@@ -142,14 +146,20 @@ function SortHead({ active, onClick, children }: { active: boolean; onClick: () 
 function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderRow; me: boolean; sort: Sort; lead: number; open: boolean; onToggle: () => void; board: Board; players: number }) {
   const share = Math.max(0.02, Math.min(1, r[sort] / (lead || 1)));
   const podium = r.rank <= 3;
+  const played = MODES.filter((m) => r.games[m.id]);
   return (
     <li className={`border-b border-line ${me ? 'bg-field' : ''}`}>
       <button type="button" aria-expanded={open} onClick={onToggle}
-        className="grid w-full cursor-pointer grid-cols-[34px_minmax(0,1fr)_64px_52px_18px] items-center py-2 text-left text-ink hover:bg-line/30">
+        className="grid w-full cursor-pointer grid-cols-[32px_minmax(0,1fr)_58px_48px_14px] items-center px-2.5 py-2 text-left text-ink hover:bg-line/30">
         <span className={`font-display leading-none font-black tabular-nums ${podium ? 'text-xl text-press' : 'text-base text-mute'}`}>{r.rank}</span>
         <span className="min-w-0 pr-3">
-          <span className={`block truncate font-serif text-[15px] ${me ? 'font-bold' : ''}`}>
-            @{r.username}{me && <span className="ml-1.5 font-sans text-[10px] font-semibold tracking-wider text-press uppercase">you</span>}
+          <span className="flex min-w-0 items-baseline gap-1.5">
+            <span className={`truncate font-serif text-[15px] ${me ? 'font-bold' : ''}`}>@{r.username}</span>
+            {/* the sections they filed today, at a glance */}
+            <span className="shrink-0 text-[11px]" aria-label={`Played ${played.map((m) => m.nm).join(', ')}`}>
+              {played.map((m, k) => <span key={m.id}>{k > 0 && <span className="mx-0.5 font-sans text-mute">·</span>}{m.icon}</span>)}
+            </span>
+            {me && <span className="shrink-0 font-sans text-[10px] font-semibold tracking-wider text-press uppercase">you</span>}
           </span>
           {/* share of the leader's score: a quick visual of the gap */}
           <span className="mt-1 block h-[3px] bg-line">
@@ -160,7 +170,7 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
         <span className={`text-right font-sans text-[15px] tabular-nums ${sort === 'streak' ? 'font-bold' : 'text-mute'}`}>{r.streak}</span>
         <span aria-hidden className={`text-right font-sans text-xs text-mute transition-transform ${open ? 'rotate-180' : ''}`}>▾</span>
       </button>
-      {open && <DaySquares row={r} board={board} players={players} className="-mx-2.5 border-t border-line bg-field/60" />}
+      {open && <DaySquares row={r} board={board} players={players} className="border-t border-line bg-field/60" />}
     </li>
   );
 }

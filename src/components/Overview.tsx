@@ -4,8 +4,8 @@
 //     a tier-shaded marker, a dashed trend line through the run, and today's average as a dotted reference.
 //     For the whole edition the three sections sit side by side as shaded "seasons".
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MODE_IDS, type Distribution, type Mode, type RunEntry, type RunOption } from '../../shared/types';
-import { HINT_COST, PERFECT_BONUS, PERFECT_SECTION, TIERS, deskLadder, hasStreak, maxPoints, partOf, rankFor, rankRange, tierFor, tierRule, tiersFor, typoOf, type Tier } from '../../shared/game';
+import { MODE_IDS, type Distribution, type Edition, type Mode, type RunEntry, type RunOption } from '../../shared/types';
+import { HINT_COST, PERFECT_BONUS, TIERS, deskLadder, hasStreak, maxPoints, partOf, rankFor, rankRange, tierFor, tierRule, tiersFor, typoOf, type Tier } from '../../shared/game';
 import { fmt, norm, plural } from '../../shared/format';
 import { useSize } from './useSize';
 
@@ -233,12 +233,12 @@ export function KeyTable({ title, rows, wide, big, fold, className = '' }: { tit
   );
 }
 
-/** The section's desk titles and the points each takes, yours marked. */
-export function LevelKey({ mode, points, fold, className = '' }: { mode: Mode; points: number; fold?: Fold; className?: string }) {
-  const ladder = deskLadder(mode), mine = rankFor(points, ladder);
+/** The section's levels on that day's edition and the points each takes, yours marked. */
+export function LevelKey({ mode, points, edition, fold, className = '' }: { mode: Mode; points: number; edition: Edition; fold?: Fold; className?: string }) {
+  const ladder = deskLadder(mode, edition), mine = rankFor(points, ladder);
   return (
     <KeyTable title="Levels" wide fold={fold} className={className}
-      rows={ladder.slice().reverse().map((r) => ({ icon: r.icon, value: rankRange(r, ladder), text: r.name, on: r === mine }))} />
+      rows={ladder.slice().reverse().map((r) => ({ icon: r.icon, value: rankRange(r, ladder), text: r.note ? <>{r.name} – <i>{r.note}</i></> : r.name, on: r === mine }))} />
   );
 }
 
@@ -250,7 +250,6 @@ export function ScoringKey({ mode, brief, fold, className = '' }: { mode: Mode; 
       ...tiers,
       { icon: '❌', value: 0, text: hasStreak(mode) ? 'Miss (resets your streak)' : 'Miss' },
       ...(mode === 'spike' ? [{ icon: '💡', value: `−${HINT_COST}`, text: 'Each hint (never below 0)' }] : []),
-      { icon: '⭐', value: `+${PERFECT_SECTION}`, text: 'Perfect section' },
       { icon: '🗞️', value: `+${PERFECT_BONUS}`, text: 'Every question right today' },
     ]} />
   );

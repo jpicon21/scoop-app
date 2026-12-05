@@ -128,7 +128,7 @@ export function Example({ mode, onPlay, onClose }: { mode: Mode; onPlay: (() => 
       <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 md:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <Kicker>{modeInfo(mode).nm} · Example</Kicker>
+            <Kicker>{modeInfo(mode).icon} {modeInfo(mode).nm} · Example</Kicker>
             <h2 id="example-title" className="m-0 mt-0.5 font-serif text-[clamp(22px,5.4vw,28px)]/[1.1] font-extrabold">How one question works</h2>
           </div>
           <button type="button" onClick={() => dialog.current?.close()} aria-label="Close" className="-mt-2 -mr-2 grid size-10 shrink-0 cursor-pointer place-items-center font-sans text-[28px] leading-none hover:text-press">×</button>

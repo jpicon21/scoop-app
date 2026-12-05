@@ -256,7 +256,7 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
               <div className="sheet-ink">
                 {/* Running head */}
                 <div className="flex items-baseline justify-between gap-3 border-b-[3px] border-double border-ink pb-1.5 font-sans text-[11px] font-semibold tracking-wider uppercase">
-                  <span className="truncate"><span className="font-display text-[17px] font-black tracking-normal normal-case">Daily Scoop<span className="text-press">.</span></span> <span className="text-press">{md.nm}</span></span>
+                  <span className="truncate"><span className="font-display text-[17px] font-black tracking-normal normal-case">Daily Scoop<span className="text-press">.</span></span> <span className="text-press">{md.icon} {md.nm}</span></span>
                   <span className="shrink-0 tabular-nums">No. {Math.min(q, cap)}</span>
                 </div>
 

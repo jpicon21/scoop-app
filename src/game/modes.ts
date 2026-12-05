@@ -1,10 +1,11 @@
 import type { Mode } from '../../shared/types';
 import { CAPS, HINT_COST, HINT_MAX } from '../../shared/game';
 
-export const MODES: { id: Mode; sec: string; nm: string; letter: string }[] = [
-  { id: 'hot', sec: 'Section A', nm: "What's Hot", letter: 'A' },
-  { id: 'pulse', sec: 'Section B', nm: 'Pulse', letter: 'B' },
-  { id: 'spike', sec: 'Section C', nm: 'Spike Watch', letter: 'C' },
+/** Each section's name, letter and icon (shown beside its name, and on the leaderboard for the sections a player filed). */
+export const MODES: { id: Mode; sec: string; nm: string; letter: string; icon: string }[] = [
+  { id: 'hot', sec: 'Section A', nm: "What's Hot", letter: 'A', icon: '🔥' },
+  { id: 'pulse', sec: 'Section B', nm: 'Pulse', letter: 'B', icon: '💓' },
+  { id: 'spike', sec: 'Section C', nm: 'Spike Watch', letter: 'C', icon: '🔭' },
 ];
 /** The day's leaderboard's name on its page (the menu just says Leaderboard). */
 export const BOARD_NAME = 'Top Bylines';

@@ -18,19 +18,19 @@ describe('share text', () => {
       'The Daily Scoop · Dec 4',
       "Today's edition · 95 pts",
       '',
-      'Spike Watch · 85 pts',
+      '🔭 Spike Watch · 85 pts',
       '🚨  ❌  📡',
       '',
-      'Pulse · 🔥 2 in a row · 10 pts',
+      '💓 Pulse · 🔥 2 in a row · 10 pts',
       '',
       'https://dailyscoop.app',
     ].join('\n'));
     // the same lines a single section's share has
-    expect(sectionShareText('spike', spike)).toContain('Spike Watch · 85 pts\n\n🚨  ❌  📡');
+    expect(sectionShareText('spike', spike)).toContain('🔭 Spike Watch · 85 pts\n\n🚨  ❌  📡');
   });
 
   it('a Spike run with hints says how many were taken', () => {
-    expect(sectionShareText('spike', { ...log('spike', 81, 0, [50, 35]), hints: 2 })).toContain('Spike Watch · 81 pts · 💡 2\n\n🚨  📡');
+    expect(sectionShareText('spike', { ...log('spike', 81, 0, [50, 35]), hints: 2 })).toContain('🔭 Spike Watch · 81 pts · 💡 2\n\n🚨  📡');
   });
 
   it('shows the Front Page bonus when every question was right', () => {
