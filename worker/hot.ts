@@ -5,6 +5,7 @@ import { hotStart, keyBucket, matchKeys } from '../shared/game';
 import { norm } from '../shared/format';
 import { DATE, error, isAdmin, json, type Env } from './http';
 import { forget, memo } from './memo';
+import { releasedDate } from '../shared/day';
 
 const CAT = /^[a-z]{2,12}$/;
 /** Days of key buckets to keep. Only the two newest editions take runs; the rest is slack. */
@@ -31,6 +32,7 @@ export async function findHot(env: Env, date: string, cat: string, input: string
 export async function hotList(url: URL, env: Env) {
   const date = url.searchParams.get('date') ?? '', cat = url.searchParams.get('cat') ?? '';
   if (!DATE.test(date) || !CAT.test(cat)) return error(400, 'bad list');
+  if (date > releasedDate()) return error(404, 'not out yet'); // no peeking at a day before 3:15 AM Eastern
   // Cleared with the category's buckets when the nightly job re-uploads them (the `hot:date:cat:` prefix).
   const body = await memo(`hot:${date}:${cat}:list`, 10 * 60e3, async () => {
     const { results } = await env.DB.prepare('SELECT data FROM hot_keys WHERE date = ? AND cat = ?').bind(date, cat).all<{ data: string }>();
@@ -44,6 +46,7 @@ export async function hotList(url: URL, env: Env) {
 export async function checkHot(url: URL, env: Env) {
   const date = url.searchParams.get('date') ?? '', cat = url.searchParams.get('cat') ?? '', q = url.searchParams.get('q') ?? '';
   if (!DATE.test(date) || !CAT.test(cat) || q.length > 120) return error(400, 'bad check');
+  if (date > releasedDate()) return error(404, 'not out yet');
   return json({ match: await findHot(env, date, cat, q) }, { headers: { 'cache-control': 'public, max-age=3600' } });
 }
 

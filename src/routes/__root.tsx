@@ -1,5 +1,7 @@
 import { createRootRouteWithContext, Outlet } from '@tanstack/react-router';
-import type { QueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { nextRelease } from '../../shared/day';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 import { Masthead } from '../components/Masthead';
@@ -10,7 +12,21 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   component: Root,
 });
 
+/** At 3:15 AM Eastern the new day goes live: a page left open fetches it then (a few seconds after, for clock drift). */
+function useNewDay() {
+  const qc = useQueryClient();
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      t = setTimeout(() => { for (const k of ['edition', 'leaderboard', 'stats']) qc.invalidateQueries({ queryKey: [k] }); arm(); }, Math.min(nextRelease() - Date.now() + 5000, 2 ** 31 - 1));
+    };
+    arm();
+    return () => clearTimeout(t);
+  }, [qc]);
+}
+
 function Root() {
+  useNewDay();
   return (
     <>
       <DeskDecor />
