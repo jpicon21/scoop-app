@@ -27,7 +27,10 @@ const ENT: Record<string, [string, string, string[], string[], string[]]> = {
 const byQ = Object.fromEntries(Object.entries(ENT).map(([t, [q, l, p31, p106, al]]) => [q, { t, l, p31, p106, al }]));
 const claim = (ids: string[]) => ids.map((id) => ({ mainsnak: { datavalue: { value: { id } } } }));
 
-function fakeWikimedia() {
+/** A month of daily views by title: flat for Cat (no spike), a jump in the last few days for everything else. */
+const SPIKY = (t: string) => Array.from({ length: 31 }, (_, i) => (t === 'Cat' ? 1000 : i > 26 ? 50000 : 500));
+
+function fakeWikimedia(month: (title: string) => number[] = SPIKY) {
   const calls: string[] = [];
   vi.stubGlobal('fetch', async (input: string | URL) => {
     const url = String(input);
@@ -36,8 +39,7 @@ function fakeWikimedia() {
     if (url.includes('/top/')) return ok({ items: [{ articles: TOP.map(([article, views]) => ({ article, views })) }] });
     if (url.includes('/per-article/')) {
       const t = decodeURIComponent(url.split('/user/')[1].split('/')[0]);
-      // Flat for Cat (no spike), a jump in the last few days for everything else.
-      return ok({ items: Array.from({ length: 31 }, (_, i) => ({ views: t === 'Cat' ? 1000 : i > 26 ? 50000 : 500 })) });
+      return ok({ items: month(t).map((views) => ({ views })) });
     }
     if (url.includes('en.wikipedia.org/w/api.php')) {
       const titles = decodeURIComponent(new URL(url).searchParams.get('titles')!).split('|');
@@ -86,6 +88,31 @@ describe('buildEdition with Google Trends', () => {
     fakeWikimedia();
     const b = await buildEdition(new Date('2026-12-02T00:00:00Z'), 'test', Infinity, { trending: new Set() });
     expect(b.edition.spike.map((s) => s.n)).toEqual(a.edition.spike.map((s) => s.n));
+  });
+});
+
+describe('buildEdition on a quiet day', () => {
+  // Only GTA VI and Haloti Ngata spike clearly; the others rise a little, Cat least, Taylor Swift most.
+  const rise: Record<string, number> = { Grand_Theft_Auto_VI: 20, Haloti_Ngata: 10, Taylor_Swift: 3, Chuck_Schumer: 2.5, Slow_Horses: 2, Cat: 1.2 };
+  const quiet = (t: string) => Array.from({ length: 31 }, (_, i) => (i > 26 ? 1000 * (rise[t] ?? 1.5) : 1000));
+  it('still asks 6 spikes: the clear ones, then the sharpest', async () => {
+    fakeWikimedia(quiet);
+    const { edition } = await buildEdition(new Date('2026-12-02T00:00:00Z'), 'test', Infinity);
+    const names = edition.spike.map((s) => s.n);
+    expect(names.length).toBe(6);
+    expect(names.slice(0, 2).sort()).toEqual(['Grand Theft Auto VI', 'Haloti Ngata']);
+    expect(names.slice(2, 5)).toEqual(['Taylor Swift', 'Chuck Schumer', 'Slow Horses']);
+    expect(names).not.toContain('Cat');
+  });
+  it('takes a recent edition\'s story only when nothing else is left', async () => {
+    fakeWikimedia();
+    // Every usable story but 4 was a spike in the last week.
+    const avoid = new Set(['Warren_Buffett', 'Michael_Caine', 'Avengers:_Doomsday', 'The_Beach_Boys', 'Grand_Theft_Auto_VI', 'Chuck_Schumer']);
+    const { edition } = await buildEdition(new Date('2026-12-02T00:00:00Z'), 'test', Infinity, { avoid });
+    const names = edition.spike.map((s) => s.n);
+    expect(names.length).toBe(6);
+    expect(names.slice(0, 4).sort()).toEqual(['Cat', 'Haloti Ngata', 'Slow Horses', 'Taylor Swift']); // fresh first, even flat Cat
+    expect(names.slice(4).every((n) => [...avoid].some((t) => t.replace(/_/g, ' ') === n))).toBe(true);
   });
 });
 

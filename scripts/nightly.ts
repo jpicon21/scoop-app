@@ -33,7 +33,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { addDays, buildEdition, classify, eligibleTitle, ymd, type Cat } from '../worker/build';
-import { HOT_QUESTIONS, hotKeyBuckets, prepHot } from '../shared/game';
+import { CAPS, HOT_QUESTIONS, hotKeyBuckets, prepHot } from '../shared/game';
 import { CATEGORIES, MIN_LIST, NOT_LISTED, REPEAT_DAYS, REPEAT_TOP, SEASON_TAGS, SURGE, newsCatsOf, parentOf, pickCategories, repeatsOf, surgeOf } from '../shared/categories';
 import { norm } from '../shared/format';
 import { makeRng } from '../shared/rng';
@@ -774,6 +774,7 @@ async function main() {
   log('building Pulse, Spike and the day list');
   const { edition, calls } = await buildEdition(day, UA, Infinity, { trending: new Set(google.keys()), avoid: recent.spikes });
   log(`builder made ${calls} requests`);
+  if (edition.spike.length < CAPS.spike) log(`WARNING: only ${edition.spike.length} of ${CAPS.spike} spikes (Wikimedia's daily views didn't load for enough stories)`);
 
   // Today's 8 What's Hot categories: a seasonal one in season, what's surging, then the ones asked longest ago. One
   // whose top answers were top answers in the last REPEAT_DAYS days, or are today's or a recent Spike answer, waits.
