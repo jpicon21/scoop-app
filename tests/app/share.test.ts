@@ -34,6 +34,6 @@ describe('share text', () => {
   });
 
   it('shows the Front Page bonus when every question was right', () => {
-    expect(editionShareText([], 1352, 150).split('\n')[1]).toBe("Today's edition · 1352 pts · 📣 +150");
+    expect(editionShareText([], 1352, 150).split('\n')[1]).toBe("Today's edition · 1352 pts · 🗞️ +150");
   });
 });

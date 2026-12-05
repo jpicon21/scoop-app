@@ -29,7 +29,7 @@ import { CATEGORIES } from './categories';
  * the exact story in Spike and the 10th right in a row in Pulse.
  */
 export const TIERS = [
-  { min: 75, icon: '🔥', name: 'The Scoop', hot: 0, spike: -1, run: 10 },
+  { min: 75, icon: '📣', name: 'The Scoop', hot: 0, spike: -1, run: 10 },
   { min: 50, icon: '🚨', name: 'Breaking', hot: 0.001, spike: 3, run: 8 },
   { min: 35, icon: '📡', name: 'Exclusive', hot: 0.01, spike: 10, run: 5 },
   { min: 25, icon: '📺', name: 'Headline', hot: 0.2, spike: 25, run: 4 },

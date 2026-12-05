@@ -28,7 +28,7 @@ export function sectionShareText(mode: Mode, log: RunLog | null) {
  * under the edition's total: a quicker way than sharing them one by one.
  */
 export function editionShareText(played: { mode: Mode; log: RunLog | null }[], points: number, bonus: number) {
-  const total = ["Today's edition", plural(points, 'pt'), bonus ? `📣 +${bonus}` : null].filter(Boolean).join(' · ');
+  const total = ["Today's edition", plural(points, 'pt'), bonus ? `🗞️ +${bonus}` : null].filter(Boolean).join(' · ');
   const sections = played.flatMap(({ mode, log }) => {
     const row = answerRow(mode, log);
     return [sectionLine(mode, log), ...(row ? [row] : []), ''];
