@@ -28,7 +28,7 @@ export function Countdown({ left, total, children }: { left: number; total: numb
   );
 }
 
-/** A nudge above the answer box (misspelled, not on the list, already used), in yellow. */
+/** A nudge above the answer box (misspelled, or not on the list), in yellow. */
 export const DockHint = ({ children }: { children: ReactNode }) =>
   children ? <p role="status" className="hint-line m-0 mb-2 font-sans text-[14px] font-semibold">{children}</p> : null;
 

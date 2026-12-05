@@ -13,17 +13,16 @@ import type { RunProps } from './types';
  * is wiped, a misspelled one is corrected for you when it's 80% right or part of a longer name ("Did you mean")
  * or else gets a nudge, and
  * when time's up whatever is in the box is the answer. Under the chart, other stories big that day give
- * a lead; they're never the answer, and naming one scores nothing. Stuck: "Give me a hint", up to two about
+ * a lead; they're never the answer, and naming one scores nothing. Stuck: "Give Hint", up to two about
  * the answer itself, each 2 points off the score so far (never below 0). No scribbled copy: the score is stamped straight over the page.
  */
 export function SpikeGame({ edition, answered, points, landed, answer, hint: payHint, next }: RunProps) {
   const [order] = useState(() => spikeStart(edition));
   const cap = capFor(edition, 'spike');
   const [round, setRound] = useState(0);
-  const [used, setUsed] = useState<string[]>([]);
   const [stories, setStories] = useState<Story[]>([]);
   const [left, setLeft] = useState(SPIKE_SECONDS);
-  /** A nudge above the box: misspelled, not on the list, too far off, already used. */
+  /** A nudge above the box: misspelled, not on the list, or too far off. */
   const [hint, setHint] = useState<string | null>(null);
   /** The answered spike's result, shown until the player taps Next. */
   const [verdict, setVerdict] = useState<{ pts: number; text: string } | null>(null);
@@ -59,7 +58,6 @@ export function SpikeGame({ edition, answered, points, landed, answer, hint: pay
   };
   /** Files a named story: scored by how close it ranks to the real one. */
   const file = (raw: string, named: Topic) => {
-    setUsed((u) => [...u, named.n]);
     const { value: pts, yours, clue } = spikeScore(edition, s, named);
     const off = Math.abs(yours - real);
     settle(raw, pts, named.n === s.n
@@ -73,7 +71,7 @@ export function SpikeGame({ edition, answered, points, landed, answer, hint: pay
     const v = valueRef.current.trim();
     if (!v) return settle(TIMEOUT, 0, `Time's up. It was ${s.n} (#${real} on yesterday's list).`);
     const named = matchHot(dayTopics(edition), v);
-    if (named && !used.includes(named.n)) return file(v, named);
+    if (named) return file(v, named);
     settle(v, 0, `Time's up. It was ${s.n} (#${real} on yesterday's list).`);
   };
   const onNext = () => next(() => { setRound((r) => r + 1); setValue(''); setVerdict(null); setHint(null); setShown(0); paid.current = 0; });
@@ -101,7 +99,6 @@ export function SpikeGame({ edition, answered, points, landed, answer, hint: pay
     const v = value.trim();
     if (!v || verdict) return;
     const topics = dayTopics(edition), named = exactHot(topics, v);
-    if (named && used.includes(named.n)) { setHint(`Already used ${named.n}. Try another.`); setValue(''); return; }
     const sc = named && spikeScore(edition, s, named);
     if (named && sc?.value) return file(v, named);
     if (named && sc?.clue) { setHint(`${named.n} is a clue, not the answer. Keep guessing.`); setValue(''); return; }
@@ -110,10 +107,7 @@ export function SpikeGame({ edition, answered, points, landed, answer, hint: pay
     // filled in for them to file. Any other typo: a nudge to fix it.
     const typo = typoOf(topics, v);
     const sug = typo && suggests(v, typo.k) ? typo.it : partOf(topics, v)?.it;
-    if (sug) {
-      if (used.includes(sug.n)) { setHint(`Already used ${sug.n}. Try another.`); setValue(''); return; }
-      setValue(sug.n); setHint(`Did you mean "${sug.n}"?`); return;
-    }
+    if (sug) { setValue(sug.n); setHint(`Did you mean "${sug.n}"?`); return; }
     if (typo) { setHint(`"${v}" looks misspelled. Fix it and try again.`); return; }
     setHint(`"${v}" isn't on the list. Keep guessing.`);
     setValue('');
@@ -169,7 +163,7 @@ export function Clues({ clues, compact }: { clues: SpikeClues; compact?: boolean
 }
 
 /**
- * The hints taken on a spike, then "Give me a hint" for the next one (gone once both are out, or the spike is
+ * The hints taken on a spike, then "Give Hint" for the next one (gone once both are out, or the spike is
  * answered). Tapping it keeps the answer box focused. `compact`: smaller, for the example pop-up.
  */
 export function Hints({ hints, onHint, compact }: { hints: string[]; onHint: (() => void) | null; compact?: boolean }) {
@@ -188,9 +182,9 @@ export function Hints({ hints, onHint, compact }: { hints: string[]; onHint: (()
       )}
       {onHint && (
         <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onHint}
-          className="mt-2 inline-flex cursor-pointer items-baseline gap-1.5 rounded-[2px] border-[1.5px] border-ink bg-paper px-2.5 py-1 font-sans text-[13px] font-semibold hover:bg-ink hover:text-paper">
-          <span aria-hidden>💡</span>{hints.length ? 'Give me another hint' : 'Give me a hint'}
-          <span className="text-[11px] font-normal opacity-70">−{HINT_COST} pts</span>
+          className="group mt-2 inline-flex cursor-pointer items-baseline gap-1.5 rounded-[2px] border-[1.5px] border-ink bg-paper px-2.5 py-1 font-sans text-[13px] font-semibold hover:bg-ink hover:text-paper">
+          <span aria-hidden>💡</span>Give Hint
+          <span className="text-[12px] font-bold text-press group-hover:text-paper">(−{HINT_COST} pts)</span>
         </button>
       )}
     </div>

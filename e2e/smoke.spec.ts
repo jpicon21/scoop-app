@@ -49,6 +49,9 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   const errors = watch(page);
   const posts: number[] = [];
   page.on('response', (r) => { if (r.url().endsWith('/api/runs') && r.request().method() === 'POST') posts.push(r.status()); });
+  // Without a byline each section is also sent anonymously, for the day's averages and "Top N%".
+  const anon: { status: number; aid: string }[] = [];
+  page.on('response', (r) => { if (r.url().endsWith('/api/runs/anon')) anon.push({ status: r.status(), aid: r.request().postDataJSON().aid }); });
   await page.goto('/');
 
   // The whole front page, no sign-up first.
@@ -79,7 +82,8 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByLabel('Your answer')).toHaveValue(long.n);
   await page.getByLabel('Your answer').fill(top.n);
   await page.getByLabel('Your answer').press('Enter');
-  await expect(page.getByText(`${top.n} is #1 in`)).toBeVisible();
+  await expect(page.getByText(/^#1 in /).first()).toBeVisible(); // your answer's place, on the page
+  await expect(page.getByText(`${top.n} is #1 in`)).toHaveCount(0); // no blurb about what was popular
   await page.getByRole('button', { name: 'Leave and file this section' }).click();
 
   // The review, kept in this browser only: nothing sent yet.
@@ -118,17 +122,16 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   // Spike Watch: a hint at 0 points is free (the score never goes below 0), and the exact story stamps 75.
   await page.getByRole('tab', { name: /Spike Watch/ }).click();
   await page.getByRole('button', { name: "Let's play →" }).click();
-  await page.getByRole('button', { name: /Give me a hint/ }).click();
+  await page.getByRole('button', { name: /Give Hint/ }).click();
   await expect(page.getByText(spikeHints(spike)[0])).toBeVisible();
   await expect(page.getByRole('img', { name: 'Score: 0 points' })).toBeVisible();
   await page.getByPlaceholder('Name the story').fill(spike.n);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('img', { name: `${SPIKE_EXACT} points, Exact story` })).toBeVisible();
-  await expect(page.getByText(/cost nothing/)).toBeVisible();
   await expect(page.getByRole('img', { name: `Score: ${SPIKE_EXACT} points` })).toBeVisible();
   // The next hint costs 2; part of the name gets "Did you mean" with the whole name filled in.
   await page.getByRole('button', { name: 'Next question →' }).click();
-  await page.getByRole('button', { name: /Give me a hint/ }).click();
+  await page.getByRole('button', { name: /Give Hint/ }).click();
   await expect(page.getByRole('img', { name: `Score: ${SPIKE_EXACT - HINT_COST} points` })).toBeVisible();
   await page.getByPlaceholder('Name the story').fill(part);
   await page.keyboard.press('Enter');
@@ -150,9 +153,12 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
 
   // Create a byline: the runs played so far are filed to it.
   await page.goto('/account');
+  await expect.poll(() => anon.map((a) => a.status)).toEqual([201, 201, 201]);
   const filed = page.waitForResponse((r) => r.url().endsWith('/api/runs') && r.request().method() === 'POST');
   await createByline(page);
   expect((await filed).status()).toBe(201);
+  // ...under the day's anonymous id, which moves them from the anonymous count to the byline (no double count)
+  expect((await filed).request().postDataJSON().aid).toBe(anon[0].aid);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('scoop:outbox'))).toBeNull(); // nothing left unsent
   expect(posts).toEqual([201, 201, 201]); // the server took all three, the Spike run with its hint
 

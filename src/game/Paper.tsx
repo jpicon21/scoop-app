@@ -319,8 +319,7 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
         <div className="dock-float px-1 pt-2 pb-2">
           {verdict ? (
             <div className="grid gap-2.5" aria-live="polite">
-              {/* just where your answer placed; the score itself is stamped on the page */}
-              <DockText>{verdict.text}</DockText>
+              {/* no blurb about what was popular here: the score is stamped on the page, and the rankings wait for the review */}
               {ready
                 ? <Button tone="primary" autoFocus onClick={onNext!}>{verdict.last ? 'File section →' : 'Next question →'}</Button>
                 : copy ? <DockText muted center>{verdict.pts ? 'Writing…' : 'Sharpening…'}</DockText> : <div className="min-h-[42px]" />}

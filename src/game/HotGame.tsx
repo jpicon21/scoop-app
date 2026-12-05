@@ -20,7 +20,7 @@ export function HotGame({ edition, answered, points, landed, answer, next }: Run
   const [round, setRound] = useState(0);
   const [got, setGot] = useState<(Story & { n: string })[]>([]);
   const [left, setLeft] = useState(HOT_SECONDS);
-  /** A nudge above the box: misspelled, not on the list, already used. */
+  /** A nudge above the box: misspelled, or not on the list. */
   const [hint, setHint] = useState<string | null>(null);
   /** The answered question's result, shown until the player taps Next. */
   const [verdict, setVerdict] = useState<{ pts: number; text: string } | null>(null);
@@ -35,7 +35,6 @@ export function HotGame({ edition, answered, points, landed, answer, next }: Run
 
   const valueRef = useRef('');
   valueRef.current = value;
-  const usedAlready = (n: string) => got.some((g) => g.pts > 0 && g.n === n);
 
   /** Set once the question is answered, so a slow check and the clock can't both file it. */
   const settled = useRef(false);
@@ -58,8 +57,8 @@ export function HotGame({ edition, answered, points, landed, answer, next }: Run
     const v = valueRef.current.trim();
     if (!v) return settle(TIMEOUT, 'Time ran out', 0, `Time's up. Top answers were ${top3}.`);
     const it = await checkHot(edition, cat, v).catch(() => null);
-    if (it && !usedAlready(it.n)) return score(v, it);
-    settle(v, v, 0, `Time's up. "${v}" ${it ? 'was already used' : `wasn't ${hotListName(cat)}`}. Top answers were ${top3}.`);
+    if (it) return score(v, it);
+    settle(v, v, 0, `Time's up. "${v}" wasn't ${hotListName(cat)}. Top answers were ${top3}.`);
   };
   const onNext = () => next(() => { settled.current = false; setRound((r) => r + 1); setValue(''); setVerdict(null); setHint(null); });
 
@@ -90,16 +89,12 @@ export function HotGame({ edition, answered, points, landed, answer, next }: Run
     if (settled.current) return; // the clock ran out while we checked
     if (m === undefined) { setHint("Couldn't check that one. Try again."); return; }
     const it = m?.exact ? m : null;
-    if (it && usedAlready(it.n)) { setHint(`Already used ${it.n}. Try another.`); setValue(''); return; }
     if (it) return score(v, it);
     // At least 80% right, or part of a longer name in the category: the name is filled in for them to file. The server
     // only sees typos after the first two letters; the whole list catches the rest. Any other typo: a nudge.
     const typo = m && suggests(v, m.k) ? null : typoOf(all, v);
     const sug = m && suggests(v, m.k) ? m.n : typo && suggests(v, typo.k) ? typo.it.n : partOf(all, v)?.it.n;
-    if (sug) {
-      if (usedAlready(sug)) { setHint(`Already used ${sug}. Try another.`); setValue(''); return; }
-      setValue(sug); setHint(`Did you mean "${sug}"?`); return;
-    }
+    if (sug) { setValue(sug); setHint(`Did you mean "${sug}"?`); return; }
     if (m || typo) { setHint(`"${v}" looks misspelled. Fix it and try again.`); return; }
     setHint(`"${v}" isn't on the list. Keep guessing.`);
     setValue('');
