@@ -52,6 +52,12 @@ export interface Category {
    * subjects is in `tags` (people never do: a horror director isn't a horror movie).
    */
   season?: { from: string; to: string; every?: number; tags: string[] };
+  /**
+   * In the news: ranked by how many news articles named each answer yesterday (GDELT, scripts/news.ts), not by
+   * Wikipedia reads. Answers are the day's items in the `of` categories (with their sub-categories) that the news
+   * named. A day doesn't also ask the categories in `blocks` (the same answers ranked another way).
+   */
+  news?: { of: string[]; blocks?: string[] };
 }
 
 export const CATEGORIES: Record<string, Category> = {
@@ -338,15 +344,48 @@ export const CATEGORIES: Record<string, Category> = {
     },
   },
 
+  // ---------------------------------------------------------------- in the news (GDELT: articles that named them yesterday)
+  news: {
+    q: 'Name a person in the news', help: 'Anyone news stories named yesterday: politicians, celebrities, athletes, business leaders.',
+    noun: 'people in the news', kind: 'person', tag: 'News', people: true,
+    news: { of: ['actor', 'comedian', 'director', 'host', 'creator', 'model', 'music', 'sport', 'pol', 'royal', 'exec', 'author'], blocks: ['newsPol', 'newsSport', 'newsStar'] },
+  },
+  newsPol: {
+    q: 'Name a politician in the news', help: 'Presidents, lawmakers, officials and royals, any country.',
+    noun: 'politicians in the news', kind: 'political figure', tag: 'Politics', people: true,
+    news: { of: ['pol', 'royal'], blocks: ['pol', 'royal'] },
+  },
+  newsSport: {
+    q: 'Name an athlete or coach in the news', help: 'Any sport, any league.',
+    noun: 'athletes in the news', kind: 'athlete', tag: 'Sports', people: true,
+    news: { of: ['sport'], blocks: ['sport'] },
+  },
+  newsStar: {
+    q: 'Name a celebrity in the news', help: 'Actors, musicians, comedians, TV hosts, directors, models, influencers.',
+    noun: 'celebrities in the news', kind: 'celebrity', tag: 'Celebrity', people: true,
+    news: { of: ['actor', 'comedian', 'director', 'host', 'creator', 'model', 'music'] },
+  },
+  newsBiz: {
+    q: 'Name a company or business leader in the news', help: 'Companies, brands, apps, CEOs, founders and investors.',
+    noun: 'business in the news', kind: 'business', tag: 'Business',
+    news: { of: ['exec', 'company', 'app'], blocks: ['exec', 'company', 'app'] },
+  },
+
   // ---------------------------------------------------------------- retired (older editions)
   tech: { q: 'Name a company, app or game in the news', noun: 'tech', kind: 'company, app or game', tag: 'Tech', retired: true },
   biz: { q: 'Name a business leader or creator in the news', noun: 'business', kind: 'business leader or creator', tag: 'Business', people: true, retired: true },
 };
 
 /** Categories things are sorted into and asked from, in rotation. */
-export const ACTIVE_CATS = Object.keys(CATEGORIES).filter((k) => !CATEGORIES[k].retired && !CATEGORIES[k].season);
+export const ACTIVE_CATS = Object.keys(CATEGORIES).filter((k) => !CATEGORIES[k].retired && !CATEGORIES[k].season && !CATEGORIES[k].news);
 /** Seasonal categories: asked in their season, ahead of the rotation. */
 export const SEASONAL = Object.keys(CATEGORIES).filter((k) => CATEGORIES[k].season);
+/** In-the-news categories: NEWS_PER_DAY of them every day. */
+export const NEWS_CATS = Object.keys(CATEGORIES).filter((k) => CATEGORIES[k].news && !CATEGORIES[k].retired);
+/** The in-the-news categories an item can be an answer to, by its own category (a soccer player: athletes, people). */
+export function newsCatsOf(cat: string): string[] {
+  return NEWS_CATS.filter((n) => CATEGORIES[n].news!.of.some((o) => o === cat || o === parentOf(cat)));
+}
 /** The category a question asks about (its wording now or before). */
 export function categoryOfQuestion(q: string): string | undefined {
   return Object.keys(CATEGORIES).find((k) => CATEGORIES[k].q === q || CATEGORIES[k].was?.includes(q));
@@ -408,6 +447,8 @@ export const MIN_LIST = 800;
 export const MIN_SEASONAL = MIN_LIST;
 /** A category surges when its top answers got this many times their usual views (a final, an awards night, a death). */
 export const SURGE = 1.6;
+/** In-the-news questions a day. */
+export const NEWS_PER_DAY = 2;
 /** At most this many surging categories jump the rotation a day. */
 export const MAX_SURGING = 2;
 /** Days of history a category needs before it can surge. */
@@ -434,24 +475,31 @@ export interface PickOptions {
 /**
  * The day's What's Hot categories, HOT_PER_DAY of them, at most one per family:
  *   1. a seasonal category in season (with MIN_SEASONAL entries), unless asked within its `every` days;
- *   2. up to MAX_SURGING categories surging today (SURGE+, biggest first), unless asked yesterday: the day's news;
- *   3. the rest by rotation: of those with MIN_LIST entries, the ones asked longest ago first (`lastAsked`: days since
+ *   2. NEWS_PER_DAY in-the-news categories (MIN_LIST entries), the ones asked longest ago first; each also keeps
+ *      the categories it `blocks` out of the day;
+ *   3. up to MAX_SURGING categories surging today (SURGE+, biggest first), unless asked yesterday;
+ *   4. the rest by rotation: of those with MIN_LIST entries, the ones asked longest ago first (`lastAsked`: days since
  *      each was last asked; never = first of all), ties in a shuffled order.
  * If that leaves too few, the family rule is dropped.
  */
 export function pickCategories(sizes: Record<string, number>, lastAsked: Record<string, number>, shuffle: <T>(a: T[]) => T[], opts: PickOptions = {}): string[] {
   const ago = (c: string) => lastAsked[c] ?? NEVER;
   const out: string[] = [], families = new Set<string>();
+  const blocks = (c: string) => (CATEGORIES[c].news?.blocks ?? []).map(familyOf);
   const add = (c: string) => {
-    if (out.length >= HOT_PER_DAY || out.includes(c) || families.has(familyOf(c))) return false;
+    if (out.length >= HOT_PER_DAY || out.includes(c) || families.has(familyOf(c)) || blocks(c).some((f) => families.has(f))) return false;
     out.push(c);
-    families.add(familyOf(c));
+    for (const f of [familyOf(c), ...blocks(c)]) families.add(f);
     return true;
   };
   if (opts.date) {
     for (const c of SEASONAL) {
       if (inSeason(c, opts.date) && (sizes[c] ?? 0) >= MIN_SEASONAL && ago(c) >= (CATEGORIES[c].season!.every ?? 2)) add(c);
     }
+  }
+  let news = 0;
+  for (const c of shuffle(NEWS_CATS.filter((c) => (sizes[c] ?? 0) >= MIN_LIST)).sort((a, b) => ago(b) - ago(a))) {
+    if (news < NEWS_PER_DAY && add(c)) news++;
   }
   const ready = shuffle(ACTIVE_CATS.filter((c) => (sizes[c] ?? 0) >= MIN_LIST));
   const surging = ready.filter((c) => (opts.surge?.[c] ?? 0) >= SURGE && ago(c) >= 2).sort((a, b) => opts.surge![b] - opts.surge![a]);

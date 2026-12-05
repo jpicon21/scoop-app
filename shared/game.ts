@@ -165,10 +165,14 @@ export const HOT_SECONDS = 25;
 /** What's Hot categories (shared/categories.ts), as a short plural for "#1 in movies". */
 export const HOT_NOUNS: Record<string, string> = Object.fromEntries(Object.entries(CATEGORIES).map(([k, c]) => [k, c.noun]));
 /** Each What's Hot category's question. */
+/** Where a category's answers come from, for "\"X\" wasn't ___". */
+export const hotListName = (cat: string) => (CATEGORIES[cat]?.news ? "in yesterday's news" : "on yesterday's most-read list");
 export const HOT_QUESTIONS: Record<string, string> = Object.fromEntries(Object.entries(CATEGORIES).map(([k, c]) => [k, c.q]));
 /** Under each category's question while it's open: what counts as an answer, and what scores. */
 export const HOT_HELP: Record<string, string | undefined> = Object.fromEntries(Object.entries(CATEGORIES).map(([k, c]) => [
-  k, c.help && `${c.help} The more people read about ${c.people ? 'them' : 'it'} yesterday, the more points.`,
+  k, c.help && (c.news
+    ? `${c.help} The more news stories named them yesterday, the more points.`
+    : `${c.help} The more people read about ${c.people ? 'them' : 'it'} yesterday, the more points.`),
 ]));
 
 export interface HotEntry extends HotItem { rank: number; keys: string[] }
