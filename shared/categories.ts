@@ -399,10 +399,13 @@ export function byDescription(desc: string, cats: string[]): string | undefined 
 const NEVER = 1e6;
 /** Questions a What's Hot section asks a day. */
 export const HOT_PER_DAY = 8;
-/** A category needs this many entries that day to be asked (the tiers are shares of the list). */
-export const MIN_LIST = 300;
-/** A seasonal list needs fewer: it's smaller, and only around for a few weeks. */
-export const MIN_SEASONAL = 150;
+/**
+ * A category needs this many entries that day to be asked: fewer possible answers isn't much fun, and the tiers
+ * (shares of the list) get coarse.
+ */
+export const MIN_LIST = 800;
+/** The same for a seasonal list. */
+export const MIN_SEASONAL = MIN_LIST;
 /** A category surges when its top answers got this many times their usual views (a final, an awards night, a death). */
 export const SURGE = 1.6;
 /** At most this many surging categories jump the rotation a day. */

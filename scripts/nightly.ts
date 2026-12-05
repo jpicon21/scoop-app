@@ -43,8 +43,13 @@ const HEAT_TOP = 10;
 const HEAT_DAYS = 28;
 /** How far back the job looks for when each category was last asked. */
 const ASKED_DAYS = 7;
-/** Most-viewed eligible titles considered each night. */
-const CANDIDATES = 250_000;
+/** Most-viewed eligible titles considered each night (down to about 17 views a day). */
+const CANDIDATES = 1_000_000;
+/**
+ * New lookups a night of each kind (titles, items, labels), most-read first: a bigger pool or a rules change fills
+ * over a few nights instead of one run longer than the job's time limit. What's left waits for the next night.
+ */
+const LOOKUPS_PER_NIGHT = 150_000;
 /** Articles with fewer views than this aren't kept while reading the dump (saves memory). */
 const MIN_VIEWS = 5;
 /** Top answers per category sent to the app (for review and "top answers were ..."). */
@@ -217,8 +222,9 @@ async function readDump(file: string): Promise<Map<string, number>> {
 // ---------------------------------------------------------------- 2. Wikidata
 /** Titles -> QIDs through the Wikipedia API (following redirects), for titles not cached. */
 async function lookupPages(titles: string[], cache: Cache) {
-  const todo = titles.filter((t) => { const c = cache.pages[t]; return !c || (!c[0] && today - c[1] > PAGE_TTL); });
-  log(`titles to look up: ${todo.length} of ${titles.length}`);
+  const due = titles.filter((t) => { const c = cache.pages[t]; return !c || (!c[0] && today - c[1] > PAGE_TTL); });
+  const todo = due.slice(0, LOOKUPS_PER_NIGHT);
+  log(`titles to look up: ${todo.length} of ${titles.length}${due.length > todo.length ? ` (${due.length - todo.length} left for later nights)` : ''}`);
   let done = 0;
   await pool(chunks(todo, 50), 2, async (batch) => {
     const j = await mw('https://en.wikipedia.org/w/api.php', { action: 'query', prop: 'pageprops', ppprop: 'wikibase_item', redirects: '1', titles: batch.map((t) => t.replace(/_/g, ' ')).join('|') });
@@ -246,8 +252,9 @@ const SEASON_IDS = Object.keys(SEASON_TAGS).map((t) => `wd:${t}`).join(', ');
 async function lookupEntities(ids: string[], cache: Cache) {
   // Each item's re-check day is spread by its id, so a night only re-checks a slice of them.
   const ttl = (q: string) => ENT_TTL + (Number(q.slice(1)) % ENT_SPREAD);
-  const todo = ids.filter((q) => { const e = cache.ents[q]; return !e || today - e.d > ttl(q); });
-  log(`items to classify: ${todo.length} of ${ids.length}`);
+  const due = ids.filter((q) => { const e = cache.ents[q]; return !e || today - e.d > ttl(q); });
+  const todo = due.slice(0, LOOKUPS_PER_NIGHT);
+  log(`items to classify: ${todo.length} of ${ids.length}${due.length > todo.length ? ` (${due.length - todo.length} left for later nights)` : ''}`);
   let done = 0;
   await pool(chunks(todo, 400), 1, async (batch) => {
     // Genres and main subjects only as far as a seasonal category needs them (Christmas film, horror film, ...).
@@ -277,8 +284,9 @@ async function lookupEntities(ids: string[], cache: Cache) {
 
 /** English labels and aliases for items in a category that don't have them yet (query service, 200 at a time). */
 async function lookupLabels(ids: string[], cache: Cache) {
-  const todo = ids.filter((q) => cache.ents[q].l == null);
-  log(`labels to fetch: ${todo.length}`);
+  const due = ids.filter((q) => cache.ents[q].l == null);
+  const todo = due.slice(0, LOOKUPS_PER_NIGHT);
+  log(`labels to fetch: ${todo.length}${due.length > todo.length ? ` (${due.length - todo.length} left for later nights)` : ''}`);
   let done = 0;
   await pool(chunks(todo, 200), 1, async (batch) => {
     const query = `SELECT ?i (SAMPLE(?l) AS ?label) (GROUP_CONCAT(DISTINCT ?a; SEPARATOR="\\u001f") AS ?as) WHERE {

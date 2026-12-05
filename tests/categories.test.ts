@@ -120,7 +120,7 @@ describe('the day\'s categories', () => {
     expect(seen.size).toBeGreaterThanOrEqual(30); // nearly every category within a week
   });
   it(`skips lists under ${MIN_LIST} entries, and drops the family rule rather than ask fewer than ${HOT_PER_DAY}`, () => {
-    const sizes = { ...Object.fromEntries(ACTIVE_CATS.map((c) => [c, 10])), sport: 5000, soccer: 5000, football: 5000, basketball: 5000, baseball: 5000, fighter: 5000, music: 5000, band: 600 };
+    const sizes = { ...Object.fromEntries(ACTIVE_CATS.map((c) => [c, 10])), sport: 5000, soccer: 5000, football: 5000, basketball: 5000, baseball: 5000, fighter: 5000, music: 5000, band: MIN_LIST };
     const day = pickCategories(sizes, {}, shuffle);
     expect(day.length).toBe(HOT_PER_DAY);
     expect(day.every((c) => sizes[c as keyof typeof sizes] >= MIN_LIST)).toBe(true);
