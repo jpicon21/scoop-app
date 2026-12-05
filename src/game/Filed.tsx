@@ -108,9 +108,9 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
           </div>
         )}
 
-        {/* the levels (open) and the scoring legend (closed) under the charts; folding them up gives the charts the room */}
-        <LevelKey mode={mode} points={points} edition={edition} fold="open" className="mt-1 shrink-0" />
-        <ScoringKey mode={mode} fold="closed" className="shrink-0" />
+        {/* the levels and the scoring legend under the charts, always open */}
+        <LevelKey mode={mode} points={points} edition={edition} className="mt-1 shrink-0" />
+        <ScoringKey mode={mode} className="mt-1.5 shrink-0" />
       </div>
     </div>
   );

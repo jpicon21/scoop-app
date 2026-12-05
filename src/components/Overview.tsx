@@ -5,7 +5,7 @@
 //     For the whole edition the three sections sit side by side as shaded "seasons".
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MODE_IDS, type Distribution, type Edition, type Mode, type RunEntry, type RunOption } from '../../shared/types';
-import { HINT_COST, PERFECT_BONUS, TIERS, deskLadder, hasStreak, maxPoints, partOf, rankFor, rankRange, tierFor, tierRule, tiersFor, typoOf, type Tier } from '../../shared/game';
+import { HINT_COST, PERFECT_BONUS, TIERS, deskLadder, maxPoints, partOf, rankFor, rankRange, tierFor, tierRule, tiersFor, typoOf, type Tier } from '../../shared/game';
 import { fmt, norm, plural } from '../../shared/format';
 import { useSize } from './useSize';
 
@@ -200,55 +200,40 @@ export function TrendChart({ segments, avg, className = 'h-[200px] md:h-[240px]'
 interface KeyRow { icon: React.ReactNode; value: React.ReactNode; text: React.ReactNode; on?: boolean }
 
 /**
- * A small titled key (Levels, Scoring): icon, number, meaning, one per line. `wide` makes room for ranges
- * ("140–219"); `big` is the readable size for a section's intro (the review's keys are small print).
+ * A small titled key (Levels, Scoring): icon, number, meaning, one per line, always open. `wide` makes room for
+ * ranges ("499–600"); `big` is the readable size for a section's intro (the review's keys are small print).
  */
-/** Whether a key folds up under its title, and how it starts. */
-export type Fold = 'open' | 'closed';
-
-export function KeyTable({ title, rows, wide, big, fold, className = '' }: { title: string; rows: KeyRow[]; wide?: boolean; big?: boolean; fold?: Fold; className?: string }) {
-  // `big`: the intro's legend. Otherwise the review's keys: a size smaller, still roomy (ranges like 220–299 fit their column).
-  const cols = big ? (wide ? 'grid-cols-[20px_64px_minmax(0,1fr)]' : 'grid-cols-[20px_32px_minmax(0,1fr)]') : wide ? 'grid-cols-[18px_62px_minmax(0,1fr)]' : 'grid-cols-[18px_40px_minmax(0,1fr)]';
-  const heading = <h3 className={`m-0 font-sans font-semibold tracking-[.12em] text-mute uppercase ${big ? 'text-[10px]' : 'text-[9.5px]'}`}>{title}</h3>;
+export function KeyTable({ title, rows, wide, big, className = '' }: { title: string; rows: KeyRow[]; wide?: boolean; big?: boolean; className?: string }) {
+  // `big`: the intro's legend. Otherwise the review's keys: small print (ranges like 499–600 still fit their column).
+  const cols = big ? (wide ? 'grid-cols-[20px_64px_minmax(0,1fr)]' : 'grid-cols-[20px_32px_minmax(0,1fr)]') : wide ? 'grid-cols-[16px_54px_minmax(0,1fr)]' : 'grid-cols-[16px_34px_minmax(0,1fr)]';
+  const heading = <h3 className={`m-0 font-sans font-semibold tracking-[.12em] text-mute uppercase ${big ? 'text-[10px]' : 'text-[9px]'}`}>{title}</h3>;
   const list = (
     <ul className="m-0 list-none p-0">
       {rows.map((r, i) => (
-        <li key={i} className={`grid items-baseline gap-x-4 border-b border-line last:border-b-0 ${big ? 'py-1' : 'py-[3px]'} ${cols} ${r.on ? 'font-semibold text-press' : ''}`}>
+        <li key={i} className={`grid items-baseline border-b border-line last:border-b-0 ${big ? 'gap-x-4 py-1' : 'gap-x-3 py-[2px]'} ${cols} ${r.on ? 'font-semibold text-press' : ''}`}>
           <span>{r.icon}</span><b className="tabular-nums">{r.value}</b><span>{r.text}{r.on && ' · you'}</span>
         </li>
       ))}
     </ul>
   );
-  const font = `font-sans text-ink ${big ? 'text-[14px]' : 'text-[13px]'} ${className}`;
-  if (!fold) return <div className={font}><div className="mb-0.5">{heading}</div>{list}</div>;
-  // A folding key: the title row opens and closes it (the chevron turns when it's open).
-  return (
-    <details open={fold === 'open'} className={`group ${font}`}>
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 py-1 [&::-webkit-details-marker]:hidden">
-        {heading}
-        <span aria-hidden className="text-[10px] leading-none text-mute transition-transform group-open:rotate-180">▾</span>
-      </summary>
-      {list}
-    </details>
-  );
+  return <div className={`font-sans text-ink ${big ? 'text-[14px]' : 'text-[11.5px]'} ${className}`}><div className="mb-0.5">{heading}</div>{list}</div>;
 }
 
 /** The section's levels on that day's edition and the points each takes, yours marked. */
-export function LevelKey({ mode, points, edition, fold, className = '' }: { mode: Mode; points: number; edition: Edition; fold?: Fold; className?: string }) {
+export function LevelKey({ mode, points, edition, className = '' }: { mode: Mode; points: number; edition: Edition; className?: string }) {
   const ladder = deskLadder(mode, edition), mine = rankFor(points, ladder);
   return (
-    <KeyTable title="Levels" wide fold={fold} className={className}
+    <KeyTable title="Levels" wide className={className}
       rows={ladder.slice().reverse().map((r) => ({ icon: r.icon, value: rankRange(r, ladder), text: r.note ? <>{r.name} – <i>{r.note}</i></> : r.name, on: r === mine }))} />
   );
 }
 
-/** What each answer is worth in a section. `brief`: just the values, big (a section's intro); else small, with misses and bonuses (the review). */
-export function ScoringKey({ mode, brief, fold, className = '' }: { mode: Mode; brief?: boolean; fold?: Fold; className?: string }) {
+/** What each answer is worth in a section. `brief`: just the values, big (a section's intro); else small, with hints and the bonus (the review). */
+export function ScoringKey({ mode, brief, className = '' }: { mode: Mode; brief?: boolean; className?: string }) {
   const tiers = tiersFor(mode).map((t) => { const r = tierRule(mode, t); return { icon: t.icon, value: t.min, text: r[0].toUpperCase() + r.slice(1) }; });
   return (
-    <KeyTable title="Scoring" big={brief} fold={fold} className={className} rows={brief ? tiers : [
+    <KeyTable title="Scoring" big={brief} className={className} rows={brief ? tiers : [
       ...tiers,
-      { icon: '❌', value: 0, text: hasStreak(mode) ? 'Miss (resets your streak)' : 'Miss' },
       ...(mode === 'spike' ? [{ icon: '💡', value: `−${HINT_COST}`, text: 'Each hint (never below 0)' }] : []),
       { icon: '🗞️', value: `+${PERFECT_BONUS}`, text: 'Every question right today' },
     ]} />

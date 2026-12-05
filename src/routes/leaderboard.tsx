@@ -104,7 +104,7 @@ function Leaderboard() {
 function DaySquares({ row, board, players, onPick, className = '' }: { row: LeaderRow | null; board: Board; players: number; onPick?: (b: Board) => void; className?: string }) {
   const total = board === 'edition' && row ? row.points : MODE_IDS.reduce((s, m) => s + (row?.games[m]?.points ?? 0), 0);
   const cell = (b: Board, i: number) =>
-    `min-w-0 px-2.5 py-1.5 text-left text-ink ${i % 2 ? 'border-l border-line' : ''} ${i >= 2 ? 'border-t border-line' : ''} ${onPick ? `cursor-pointer hover:bg-line/30 ${board === b ? 'bg-field shadow-[inset_0_-3px_0_var(--color-press)]' : ''}` : ''}`;
+    `@container min-w-0 px-2.5 py-1.5 text-left text-ink ${i % 2 ? 'border-l border-line' : ''} ${i >= 2 ? 'border-t border-line' : ''} ${onPick ? `cursor-pointer hover:bg-line/30 ${board === b ? 'bg-field shadow-[inset_0_-3px_0_var(--color-press)]' : ''}` : ''}`;
   const Square = ({ b, i, children }: { b: Board; i: number; children: React.ReactNode }) => onPick
     ? <button type="button" role="tab" aria-selected={board === b} onClick={() => onPick(b)} className={cell(b, i)}>{children}</button>
     : <div className={cell(b, i)}>{children}</div>;
@@ -125,11 +125,12 @@ function GameCell({ m, g }: { m: Mode; g: GameScore | undefined }) {
   const t = g ? level(m, g.points) : null;
   return (
     <>
-      <div className="truncate font-sans text-[10px] font-semibold tracking-[.1em] text-mute uppercase">{modeInfo(m).icon} {modeInfo(m).nm}</div>
+      <div className="truncate font-sans text-[10px] font-semibold tracking-[.1em] text-mute uppercase"><span className="emoji-shadow">{modeInfo(m).icon}</span> {modeInfo(m).nm}</div>
       <div className="font-display text-[18px] leading-tight font-black tabular-nums">
-        {g ? fmt(g.points) : '—'}{g && <span className="ml-1 font-sans text-[11px] font-semibold text-mute">#{g.rank}<span className="font-normal">/{fmt(g.players)}</span></span>}
+        {g ? fmt(g.points) : '—'}{g && <span className="ml-1 font-sans text-[11px] font-semibold text-mute"><span className="font-normal">– </span>#{g.rank}<span className="font-normal">/{fmt(g.players)}</span></span>}
       </div>
-      <div className="truncate font-sans text-[11px] text-mute">{t ? <>{t.icon} {t.name} · {g!.right} right</> : 'Not filed'}</div>
+      {/* one line always: the size follows the square's width (the longest, "Jameson – Editor-in-Chief · 10 right", just fits) */}
+      <div className="font-sans text-[length:min(10.5px,6.2cqi)]/[1.3] tracking-[-.01em] whitespace-nowrap text-mute">{t ? <>{t.name}{t.note && <> – <i>{t.note}</i></>} · {g!.right} right</> : 'Not filed'}</div>
     </>
   );
 }
@@ -157,7 +158,7 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
             <span className={`truncate font-serif text-[15px] ${me ? 'font-bold' : ''}`}>@{r.username}</span>
             {/* the sections they filed today, at a glance */}
             <span className="shrink-0 text-[11px]" aria-label={`Played ${played.map((m) => m.nm).join(', ')}`}>
-              {played.map((m, k) => <span key={m.id}>{k > 0 && <span className="mx-0.5 font-sans text-mute">·</span>}{m.icon}</span>)}
+              {played.map((m, k) => <span key={m.id}>{k > 0 && <span className="mx-0.5 font-sans text-mute">·</span>}<span className="emoji-shadow">{m.icon}</span></span>)}
             </span>
             {me && <span className="shrink-0 font-sans text-[10px] font-semibold tracking-wider text-press uppercase">you</span>}
           </span>

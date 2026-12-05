@@ -54,6 +54,8 @@
 }
 
 @layer components {
+  /* Small emoji on the paper (the leaderboard's): a soft shadow behind, so light ones stand out. */
+  .emoji-shadow { filter: drop-shadow(0 1px 1.5px rgb(28 26 22 / .5)); }
   /* The sheet: a stack of newsprint with a rounded fold at the spine. */
   .page {
     position: relative;

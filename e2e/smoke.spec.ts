@@ -87,9 +87,8 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByText('to keep your score and get on Top Bylines.')).toBeVisible();
   await expect(page.getByLabel(/^Your score: \d+ points$/)).toBeVisible(); // the score, in red over the tabs
   await expect(page.getByRole('heading', { name: 'Levels' })).toBeVisible(); // the desk titles and their ranges
-  await expect(page.getByText(/ · you$/)).toBeVisible(); // Levels starts open, your level marked…
-  await expect(page.getByText('Every question right today')).toBeHidden(); // …and Scoring folded, until its title is tapped
-  await page.getByText('Scoring', { exact: true }).click();
+  await expect(page.getByText(/ · you$/)).toBeVisible(); // your level marked
+  await expect(page.getByRole('heading', { name: 'Scoring' })).toBeVisible(); // both keys always open
   await expect(page.getByText('Every question right today')).toBeVisible();
   await page.getByRole('tab', { name: 'questions' }).click();
   await expect(page.getByText(top.n).first()).toBeVisible();
