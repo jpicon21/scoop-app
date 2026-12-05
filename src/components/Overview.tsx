@@ -11,7 +11,7 @@ import { useSize } from './useSize';
 
 const FONT = 'Libre Franklin,system-ui,sans-serif';
 export const TIER_COLOR: Record<Tier['name'], string> = {
-  'The Scoop': '#c8141c', Breaking: '#c8141c', Exclusive: '#1c1a16', Headline: '#4d473b', Bulletin: '#857d6c', Brief: '#aaa290',
+  'The Scoop': '#c8141c', Breaking: '#c8141c', Exclusive: '#1c1a16', Headline: '#4d473b', Bulletin: '#857d6c',
 };
 
 /* ---------------------------------------------------------------- ticker strip */

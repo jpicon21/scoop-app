@@ -38,7 +38,7 @@ function HotCard({ edition, entry: e, n, open, onToggle }: { edition: Edition; e
 }
 
 /**
- * A Spike question's card: every story within reach of the real one on the day's list (100 ranks either side), with
+ * A Spike question's card: every story within reach of the real one on the day's list (150 ranks either side), with
  * what naming each was worth, most points first (the real story at the top); searchable. Under your answer, the
  * spike's peak in place of the question, which is the same for every spike.
  */
