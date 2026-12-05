@@ -97,7 +97,7 @@ jobs:
 
       - name: Build and publish
         if: ${{ !inputs.claude_check }}
-        run: npm run nightly -- ${{ inputs.publish != false && '--upload' || '' }} --wait 120 ${{ inputs.date && format('--date {0}', inputs.date) || '' }} ${{ inputs.force && '--force' || '' }} ${{ inputs.lookups && format('--lookups {0}', inputs.lookups) || '' }} ${{ inputs.rebuild && '--rebuild' || '' }}
+        run: npm run nightly -- ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && '--upload' || '' }} --wait 120 ${{ inputs.date && format('--date {0}', inputs.date) || '' }} ${{ inputs.force && '--force' || '' }} ${{ inputs.lookups && format('--lookups {0}', inputs.lookups) || '' }} ${{ inputs.rebuild && '--rebuild' || '' }}
         env:
           # The day's dump is counted in memory: past Node's default heap (about 2 GB) on a busy day. The runner has more.
           NODE_OPTIONS: --max-old-space-size=6144
