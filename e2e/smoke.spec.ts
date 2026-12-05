@@ -4,6 +4,7 @@
 //    then creates a byline in Account: the runs they played are filed to it and they're on the leaderboard.
 //  - When the edition can't be loaded, a practice paper that says so.
 //  - A byline with a PIN, signed into again from a browser that has nothing saved.
+//  - A new byline adds the first one as a friend on Account, and sees them on Top Bylines' Friends board.
 // Any uncaught error on the page fails a test.
 import { expect, test, type Page } from '@playwright/test';
 import sample from '../src/lib/sample-edition.json' with { type: 'json' };
@@ -26,6 +27,9 @@ function watch(page: Page) {
   page.on('dialog', (d) => d.accept());
   return errors;
 }
+
+/** The byline the first test files its runs under, for the friends test (per project: phone, desktop). */
+const played: Record<string, string> = {};
 
 const byline = () => `e2e_${Date.now().toString(36)}${test.info().project.name[0]}`;
 
@@ -119,7 +123,7 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await page.goto('/account');
   await expect.poll(() => anon.map((a) => a.status)).toEqual([201, 201]);
   const filed = page.waitForResponse((r) => r.url().endsWith('/api/runs') && r.request().method() === 'POST');
-  await createByline(page);
+  played[test.info().project.name] = await createByline(page);
   expect((await filed).status()).toBe(201);
   // ...under the day's anonymous id, which moves them from the anonymous count to the byline (no double count)
   expect((await filed).request().postDataJSON().aid).toBe(anon[0].aid);
@@ -164,5 +168,43 @@ test('a byline with a PIN can be signed into from another device', async ({ page
 
   await expect(page.getByPlaceholder('e.g. front_page_fan')).toHaveValue(name);
   await expect(page.getByText('PIN set.')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a byline adds a friend by username and sees them on the Friends board', async ({ page }) => {
+  const errors = watch(page);
+  const friend = played[test.info().project.name];
+  await page.goto('/account');
+  await expect(page.getByRole('heading', { name: 'Friends' })).toHaveCount(0); // nothing to add friends to yet
+  const name = await createByline(page);
+  await expect(page.getByText('No friends added yet.')).toBeVisible();
+
+  // Nobody by that name, then yourself, then the byline that played today (any case, with or without the @).
+  const box = page.getByLabel("Friend's username"), add = page.getByRole('button', { name: 'Add friend' });
+  await box.fill('nobody_by_this_name');
+  await add.click();
+  await expect(page.getByText('No byline by that name.')).toBeVisible();
+  await box.fill(name);
+  await add.click();
+  await expect(page.getByText("That's you.")).toBeVisible();
+  await box.fill(`@${friend.toUpperCase()}`);
+  await add.click();
+  await expect(page.getByRole('list', { name: 'Your friends' }).getByText(`@${friend}`)).toBeVisible();
+
+  // Top Bylines: the Friends square opens the board of just you and your friends.
+  await page.goto('/leaderboard');
+  const tab = page.getByRole('tab', { name: /Friends/ });
+  await expect(tab).toContainText('1 friend · not filed'); // you haven't played today
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('listitem').filter({ hasText: friend })).toHaveCount(1);
+  await expect(page.getByRole('listitem')).toHaveCount(1); // nobody else, whoever else filed today
+
+  // Taking them off empties it.
+  await page.goto('/account');
+  await page.getByRole('button', { name: `Remove ${friend}` }).click();
+  await expect(page.getByText('No friends added yet.')).toBeVisible();
+  await page.goto('/leaderboard?who=friends');
+  await expect(page.getByText('No friends yet.')).toBeVisible();
   expect(errors).toEqual([]);
 });

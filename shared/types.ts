@@ -87,6 +87,15 @@ export interface HistoryResponse {
 /** "edition" = all three sections together. */
 export type Board = Mode | 'edition';
 export type Sort = 'points' | 'streak';
+/** Whose scores a board lists: everyone who filed today, or just me and my friends. */
+export type Who = 'all' | 'friends';
+/** My friends' bylines, A to Z (`/api/friends`). */
+export interface FriendsResponse { friends: string[] }
+/**
+ * Me among my friends today: `count` friends in all; `players` of us (me included) filed today; `rank`, mine among
+ * those by the day's total (null until I file).
+ */
+export interface FriendsStanding { count: number; players: number; rank: number | null }
 /** One section's run on the day's board, with its rank among that section's players. */
 export interface GameScore { points: number; right: number; streak: number; rank: number; players: number }
 /** A player on the day's board: totals for the board, plus each section they played. */
@@ -96,8 +105,11 @@ export interface LeaderRow {
   total: { points: number; rank: number; players: number };
 }
 export interface LeaderboardResponse {
-  date: string | null; board: Board; sort: Sort;
+  date: string | null; board: Board; sort: Sort; who: Who;
+  /** `rows` and each row's `rank` are among the board's players: everyone, or (who=friends) me and my friends. */
   players: number; rows: LeaderRow[]; me: LeaderRow | null;
+  /** Signed in: where I stand among my friends, on every board. */
+  friends: FriendsStanding | null;
 }
 
 /** Today's score distributions: `bins[i]` = players who scored [i*binSize, (i+1)*binSize) points. */
