@@ -123,7 +123,7 @@ Shown as a notched bar under each section tab (live as you play) with today's le
 
 Shares are spoiler-free (everyone plays the same edition): right answers, best streak, points, and one mark per question, `icon·points` when right (e.g. `🚨·50`) and ❌ when wrong. No questions or answers.
 
-The leaderboard (Top Bylines) is today's only: you have to play today to be on it. It ranks by total points (ties broken by streak) or by longest Pulse streak, for all three sections together or one at a time. Beside each name are the icons of the sections that player filed today (🔥 · 💓 · 🔎), traced in ink with a soft shadow (`.emoji-trace`) so light ones stand out on the paper. Changing the formula changes past scores only for runs filed afterwards, since points are stored when a run is filed.
+The leaderboard (Top Bylines) is today's only: you have to play today to be on it. It ranks by total points (ties broken by streak) or by longest Pulse streak, for all three sections together or one at a time. Beside each name are the icons of the sections that player filed today (🔥 · 💓 · 🔎), with a soft shadow behind them (`.emoji-shadow`) so light ones stand out on the paper. Changing the formula changes past scores only for runs filed afterwards, since points are stored when a run is filed.
 
 If the edition can't be loaded (none published yet, or the request still fails after three tries), the app shows a **practice paper**: the built-in Dec 2, 2026 sample (`src/lib/sample-edition.json`, its own lazy chunk), marked as practice with a notice and a "Try again" button, and its runs aren't filed. So it never shows a blank page. The same sample is the browser tests' edition.
 
