@@ -100,7 +100,7 @@ function PulseExample() {
       <Step n={2} title="You answer" text={<>Did {B.n} get more views? You think so: Higher.</>}>
         <div className="pointer-events-none" aria-hidden><Choices first={{ label: '▲ Higher', onClick: () => {} }} second={{ label: '▼ Lower', onClick: () => {} }} /></div>
       </Step>
-      <Step n={3} title="You score" text={<>{B.n} had {fmt(B.v)} views, {short(B.v - A.v)} more: right, <b>{pts} points</b>. Every right guess in a row is worth more, and the 10th is The Scoop, worth 75; a miss starts the streak again.</>}>
+      <Step n={3} title="You score" text={<>{B.n} had {fmt(B.v)} views, {short(B.v - A.v)} more: right, <b>{pts} points</b>. Every right guess in a row is worth more, and from the 8th on each is The Scoop, worth 75; a miss starts the streak again.</>}>
         <div className="py-2 pl-3"><ScoreStamp mini story={{ label: B.n, pts, stamp: 'Streak ×1' }} /></div>
       </Step>
     </>

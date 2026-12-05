@@ -11,6 +11,8 @@ const SPIKE_POOL = 100;
  * one kind of story (game days trend a lot) can't take the whole section.
  */
 const TRENDING_SPIKES = 3;
+/** A clear spike: the month's peak at least this many times its first 10 days' median. */
+const SPIKE_SHARP = 4;
 
 import type { Edition, HotItem, PulseItem, SpikeItem } from '../shared/types';
 import { makeRng } from '../shared/rng';
@@ -185,28 +187,50 @@ export async function buildEdition(day: Date, ua: string, budget = SUBREQUESTS, 
   // 4. Spike Watch: stories from the day's top list (players name them and score by how near their
   //    answer ranks), shuffled so their ranks spread out; keep the ones with a clear spike in the month.
   //    Stories trending on Google go first (from anywhere on the list), up to TRENDING_SPIKES of them.
-  const usable = (a: Article) => !info(a.article).grim && q.has(a.article) && !opts.avoid?.has(a.article);
+  //    There's always news, so a day always gets SPIKES_WANTED: short of clear spikes, the rest of the list is
+  //    tried, then the sharpest spikes found fill in, then (last) stories from recent editions.
+  const fresh = (a: Article) => !opts.avoid?.has(a.article);
+  const usable = (a: Article) => !info(a.article).grim && q.has(a.article);
   const trending = opts.trending ?? new Set<string>();
   const rng = makeRng(ymd(day) + 'spikes');
-  const searched = rng.shuffle(pool.filter((a) => trending.has(a.article) && usable(a)));
-  const cands = rng.shuffle(pool.slice(0, SPIKE_POOL).filter(usable));
+  const searched = rng.shuffle(pool.filter((a) => trending.has(a.article) && usable(a) && fresh(a)));
+  const cands = rng.shuffle(pool.slice(0, SPIKE_POOL).filter((a) => usable(a) && fresh(a)));
+  const deeper = rng.shuffle(pool.slice(SPIKE_POOL).filter((a) => usable(a) && fresh(a)));
+  const recent = rng.shuffle(pool.filter((a) => usable(a) && !fresh(a)));
   const spike: SpikeItem[] = [];
   const tried = new Set<string>();
+  /** Every month of views looked at, with how sharp its spike is (peak over the first 10 days' median). */
+  const seen: { a: Article; d: number[]; sharp: number }[] = [];
+  const add = (a: Article, d: number[]) => spike.push({ n: display(a.article, info(a.article).e), s: a.article, d, v: a.views });
   // Each candidate costs one request (two on a retry): keep going until there are enough spikes or the budget is spent.
-  const tryAll = async (list: Article[], want: number) => {
+  const tryAll = async (list: Article[], want: number, sharp = SPIKE_SHARP) => {
     for (const a of list) {
       if (spike.length >= want || f.calls + 2 > budget) break;
       if (tried.has(a.article)) continue;
       tried.add(a.article);
       const d = await series(f, a.article, start, day);
       if (!d || d.length < 25) continue;
-      const peak = Math.max(...d);
-      const base = median(d.slice(0, 10));
-      if (peak / base >= 4) spike.push({ n: display(a.article, info(a.article).e), s: a.article, d, v: a.views });
+      const x = { a, d, sharp: Math.max(...d) / median(d.slice(0, 10)) };
+      seen.push(x);
+      if (x.sharp >= sharp) add(a, d);
+    }
+  };
+  /** Short of clear spikes: the sharpest of those looked at fill in. */
+  const fill = (from: (a: Article) => boolean) => {
+    const picked = new Set(spike.map((x) => x.s));
+    for (const x of seen.filter((x) => !picked.has(x.a.article) && from(x.a)).sort((p, r) => r.sharp - p.sharp)) {
+      if (spike.length >= SPIKES_WANTED) break;
+      add(x.a, x.d);
     }
   };
   await tryAll(searched, Math.min(TRENDING_SPIKES, SPIKES_WANTED));
   await tryAll(cands, SPIKES_WANTED);
+  await tryAll(deeper, SPIKES_WANTED);
+  fill(fresh);
+  if (spike.length < SPIKES_WANTED) {
+    await tryAll(recent, SPIKES_WANTED, Infinity); // looked at only, for fill
+    fill(() => true);
+  }
 
   const first = pool[0];
   const edition: Edition = {

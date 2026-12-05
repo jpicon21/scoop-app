@@ -111,7 +111,7 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByRole('heading', { name: 'Save your runs?' })).toHaveCount(0);
   // Pulse: the stamp lands straight away (no pencil) and the coffee shows the streak.
   await page.getByRole('button', { name: '▲ Higher' }).click();
-  await expect(page.getByRole('img', { name: /^(5 points, Streak ×1|No points)$/ })).toBeVisible();
+  await expect(page.getByRole('img', { name: /^(10 points, Streak ×1|No points)$/ })).toBeVisible();
   await expect(page.getByRole('img', { name: /^Streak: [01] in a row$/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
   await page.getByRole('button', { name: 'Leave and file this section' }).click();
@@ -141,7 +141,7 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByRole('img', { name: `Score: ${2 * SPIKE_EXACT - HINT_COST} points` })).toBeVisible();
   await page.getByRole('button', { name: 'Leave and file this section' }).click();
   await expect(page.getByText(`after 💡 2 hints (−${HINT_COST})`)).toBeVisible();
-  // Its review: every story within 100 ranks of the real one, most points first (the real story, marked, on top), searchable.
+  // Its review: every story within 150 ranks of the real one, most points first (the real story, marked, on top), searchable.
   await page.getByRole('tab', { name: 'questions' }).click();
   await page.locator('details summary').first().click();
   const near = spikeOptions(sample as unknown as Edition, spike);
