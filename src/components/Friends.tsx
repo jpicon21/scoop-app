@@ -1,5 +1,6 @@
 // Your friends, on the Account page: add a byline by its username, or take one off. They're who Top Bylines'
-// Friends board lists with you. One-way: adding someone doesn't put you on their list.
+// Friends board lists with you. Mutual, with no request: adding someone makes you their friend too, and removing
+// them takes you off their list.
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -30,7 +31,7 @@ function FriendList({ playerId }: { playerId: string }) {
   return (
     <section>
       <h2 className="m-0 mb-2 font-serif text-xl font-bold">Friends</h2>
-      <Dek>Add friends by their username to see how you rank among them on <Link to="/leaderboard" search={{ who: 'friends' }} className="text-inherit">Top Bylines</Link>.</Dek>
+      <Dek>Add friends by their username to see how you rank among them on <Link to="/leaderboard" search={{ who: 'friends' }} className="text-inherit">Top Bylines</Link>. You become their friend too.</Dek>
       <form onSubmit={submit} className="grid max-w-md gap-1.5">
         <label className="grid gap-1.5">
           <span className="font-sans text-xs font-semibold">Friend's username</span>
@@ -46,7 +47,7 @@ function FriendList({ playerId }: { playerId: string }) {
           </span>
         </label>
         <span className={`min-h-5 font-sans text-[13px] ${change.isError ? 'text-press' : added ? 'text-ok' : 'text-mute'}`} aria-live="polite">
-          {change.isError ? change.error.message : added ? `Added @${added}.` : ''}
+          {change.isError ? change.error.message : added ? `You and @${added} are now friends.` : ''}
         </span>
       </form>
 
