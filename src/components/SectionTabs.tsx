@@ -20,7 +20,7 @@ export function SectionTabs({ edition, current, results, points, onOpen }: {
             role="tab"
             aria-selected={sel}
             onClick={() => !sel && onOpen(m.id)}
-            className={`flex min-h-11 cursor-pointer flex-col gap-px border-r border-line px-1.5 pt-1 pb-1.5 text-left last:border-r-0 focus-visible:-outline-offset-3 md:px-3 md:pt-1.5 ${sel ? 'bg-field shadow-[inset_0_-4px_0_var(--color-press)]' : ''}`}
+            className={`@container flex min-h-11 cursor-pointer flex-col gap-px border-r border-line px-1.5 pt-1 pb-1.5 text-left last:border-r-0 focus-visible:-outline-offset-3 md:px-3 md:pt-1.5 ${sel ? 'bg-field shadow-[inset_0_-4px_0_var(--color-press)]' : ''}`}
           >
             <span className="font-serif text-[13px]/[1.15] font-extrabold text-ink min-[380px]:text-[14px] sm:text-[15px] md:text-lg">{m.icon} {m.nm}</span>
             {/* desk level: notched bar (one notch per title) filled up to today's points */}
@@ -36,9 +36,9 @@ export function SectionTabs({ edition, current, results, points, onOpen }: {
                 );
               })}
             </span>
-            {/* today's level and its job title: one line where it fits (the longest wraps on a narrow phone rather than cut off) */}
-            <span className={`font-sans text-[10px]/[1.25] tracking-[-.02em] md:text-xs md:tracking-normal ${done ? 'font-semibold text-ink' : 'text-mute'}`}>
-              {r == null ? 'Unread' : <>{title.name}{title.note && <> – <i className="font-normal whitespace-nowrap">{title.note}</i></>}</>}
+            {/* today's level and its job title, one line always: the size follows the tab's width (the longest, "Jameson – Editor-in-Chief", just fits) */}
+            <span className={`font-sans text-[length:min(10px,8.5cqi)]/[1.25] tracking-[-.02em] whitespace-nowrap md:text-[length:min(12px,8.5cqi)] ${done ? 'font-semibold text-ink' : 'text-mute'}`}>
+              {r == null ? 'Unread' : <>{title.name}{title.note && <> – <i className="font-normal">{title.note}</i></>}</>}
             </span>
             {done && <span className="font-sans text-[11px] text-mute md:text-xs">{r} right · {pts} pts</span>}
           </button>
