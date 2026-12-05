@@ -189,6 +189,8 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
             <span className="mt-1 flex h-[4px] w-full bg-line" aria-hidden>
               {bar.map(({ id, color, share }) => <span key={id} className="block h-full" style={{ width: `${Math.min(1, share) * 100}%`, background: color }} />)}
             </span>
+            {/* all sections: the day's newsroom title for the total (RANKS, up to Editor-in-Chief at 1,400) */}
+            {board === 'edition' && (() => { const t = rankFor(r.points); return <span className="mt-0.5 block truncate font-sans text-[10px] leading-tight text-mute"><span className="emoji-shadow">{t.icon}</span> {t.name}</span>; })()}
           </span>
           {/* their day's squares: a caret pointing down, then right once open */}
           <svg aria-hidden viewBox="0 0 10 10" className={`size-2.5 shrink-0 text-mute transition-transform ${open ? '-rotate-90' : ''}`}>
