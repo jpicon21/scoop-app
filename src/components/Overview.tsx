@@ -250,7 +250,7 @@ export function ScoringKey({ mode, brief, fold, className = '' }: { mode: Mode; 
       ...tiers,
       { icon: '❌', value: 0, text: hasStreak(mode) ? 'Miss (resets your streak)' : 'Miss' },
       ...(mode === 'spike' ? [{ icon: '💡', value: `−${HINT_COST}`, text: 'Each hint (never below 0)' }] : []),
-      { icon: '🗞️', value: `+${PERFECT_BONUS}`, text: 'Every question right today' },
+      { icon: '📣', value: `+${PERFECT_BONUS}`, text: 'Every question right today' },
     ]} />
   );
 }

@@ -22,7 +22,7 @@ export function SectionTabs({ edition, current, results, points, onOpen }: {
             onClick={() => !sel && onOpen(m.id)}
             className={`flex min-h-11 cursor-pointer flex-col gap-px border-r border-line px-2 pt-1 pb-1.5 text-left last:border-r-0 focus-visible:-outline-offset-3 md:px-3 md:pt-1.5 ${sel ? 'bg-field shadow-[inset_0_-4px_0_var(--color-press)]' : ''}`}
           >
-            <span className="font-serif text-[14px]/[1.15] font-extrabold text-ink sm:text-[15px] md:text-lg">{m.nm}</span>
+            <span className="font-serif text-[13px]/[1.15] font-extrabold text-ink min-[380px]:text-[14px] sm:text-[15px] md:text-lg">{m.icon} {m.nm}</span>
             {/* desk level: notched bar (one notch per title) filled up to today's points */}
             <span className="mt-1 flex gap-[2px]" title={`${title.name}${title.note ? `, ${title.note}` : ''} · ${pts} pts`} aria-hidden>
               {ladder.slice().reverse().map((x, k, all) => {

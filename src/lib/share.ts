@@ -10,9 +10,9 @@ import { modeInfo } from '../game/modes';
 const today = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const link = () => location.origin;
 
-/** "What's Hot · 105 pts", "Pulse · 🔥 2 in a row · 10 pts" or "Spike Watch · 96 pts · 💡 2" (hints taken). */
+/** "🔥 What's Hot · 105 pts", "💓 Pulse · 🔥 2 in a row · 10 pts" or "🔭 Spike Watch · 96 pts · 💡 2" (hints taken). */
 const sectionLine = (mode: Mode, log: RunLog | null) =>
-  [modeInfo(mode).nm, hasStreak(mode) ? `🔥 ${log?.streak ?? 0} in a row` : null, plural(log?.points ?? 0, 'pt'), log?.hints ? `💡 ${log.hints}` : null].filter(Boolean).join(' · ');
+  [`${modeInfo(mode).icon} ${modeInfo(mode).nm}`, hasStreak(mode) ? `🔥 ${log?.streak ?? 0} in a row` : null, plural(log?.points ?? 0, 'pt'), log?.hints ? `💡 ${log.hints}` : null].filter(Boolean).join(' · ');
 
 /** One icon per question, ❌ for a miss: "📡  ❌  📡". None for Pulse, whose streak says it. */
 const answerRow = (mode: Mode, log: RunLog | null) =>
@@ -28,7 +28,7 @@ export function sectionShareText(mode: Mode, log: RunLog | null) {
  * under the edition's total: a quicker way than sharing them one by one.
  */
 export function editionShareText(played: { mode: Mode; log: RunLog | null }[], points: number, bonus: number) {
-  const total = ["Today's edition", plural(points, 'pt'), bonus ? `🗞️ +${bonus}` : null].filter(Boolean).join(' · ');
+  const total = ["Today's edition", plural(points, 'pt'), bonus ? `📣 +${bonus}` : null].filter(Boolean).join(' · ');
   const sections = played.flatMap(({ mode, log }) => {
     const row = answerRow(mode, log);
     return [sectionLine(mode, log), ...(row ? [row] : []), ''];

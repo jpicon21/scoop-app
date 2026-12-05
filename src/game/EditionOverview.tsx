@@ -35,7 +35,7 @@ export function EditionOverview({ edition, results, logs }: { edition: Edition; 
     <div className="-ml-2 flex min-h-[46px] items-center gap-3 py-1.5">
       <div className="min-w-0 flex-1 font-sans text-[12.5px] leading-snug">
         <b className="block font-serif text-[15px]">Today's edition</b>
-        <b className="text-press">{points} pts</b> · <span className="text-[9.5px] align-[1px]">✅</span> {right}/{cap}{bonus ? ` · 🗞️ +${PERFECT_BONUS}` : ''}{rank !== '—' ? <> · {rank}</> : null} · {filed}/3 played
+        <b className="text-press">{points} pts</b> · <span className="text-[9.5px] align-[1px]">✅</span> {right}/{cap}{bonus ? ` · 📣 +${PERFECT_BONUS}` : ''}{rank !== '—' ? <> · {rank}</> : null} · {filed}/3 played
       </div>
       <ShareButton word text={editionShareText(played, points, bonus)} label="Share today's edition" />
     </div>

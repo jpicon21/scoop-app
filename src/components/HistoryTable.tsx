@@ -62,7 +62,7 @@ export function HistoryTable() {
                   <th className="py-2 font-semibold">Edition</th>
                   {MODES.map((m) => (
                     <th key={m.id} className="py-2 text-right font-semibold">
-                      <span className="md:hidden">{m.letter}</span><span className="hidden md:inline">{m.nm}</span>
+                      <span className="md:hidden" title={m.nm}>{m.icon}</span><span className="hidden md:inline">{m.icon} {m.nm}</span>
                     </th>
                   ))}
                   <th className="py-2 text-right font-semibold text-ink">Points</th>
