@@ -460,8 +460,8 @@ export function spikeClues(edition: Edition, s: SpikeItem): SpikeClues {
 const spikeCat = (edition: Edition, s: SpikeItem) => Object.keys(edition.hot).find((c) => HOT_NOUNS[c] && edition.hot[c].some((x) => x.n === s.n));
 
 /**
- * What kind of story a spike can be, for its question: "What athlete caused this spike?" ('person': "Who caused
- * this spike?"). The nightly job's Claude pass picks one per spike (SpikeItem.k).
+ * What kind of story a spike can be. The nightly job's Claude pass picks one per spike (SpikeItem.k), for its report:
+ * the question doesn't say it (SPIKE_QUESTION), since naming the kind threw players' answers off.
  */
 export const SPIKE_KINDS = [
   'person', 'athlete', 'sports team', 'sports event', 'actor', 'musician', 'band', 'song', 'album', 'movie', 'TV show',
@@ -470,15 +470,8 @@ export const SPIKE_KINDS = [
   'comedian', 'director', 'TV host', 'rapper', 'soccer player', 'football player', 'basketball player', 'fighter',
   'anime', 'car', 'animal', 'country', 'city',
 ] as const;
-/** Without Claude's kind: the spike's What's Hot category, worded like that section's question. */
-const KIND_OF_CAT: Record<string, string> = Object.fromEntries(Object.entries(CATEGORIES).map(([k, c]) => [k, c.kind]));
-/** A spike's question: what kind of story caused it, when that's known. */
-export function spikeHeadline(edition: Edition, s: SpikeItem): string {
-  const cat = spikeCat(edition, s);
-  const kind = s.k && (SPIKE_KINDS as readonly string[]).includes(s.k) ? s.k : cat && KIND_OF_CAT[cat];
-  if (!kind) return 'Whose spike is this?';
-  return kind === 'person' ? 'Who caused this spike?' : `What ${kind} caused this spike?`;
-}
+/** Every spike's question: the same for all, never what kind of story it is. */
+export const SPIKE_QUESTION = 'What or who caused this spike?';
 
 /** Spike hints: up to HINT_MAX per spike, each taking HINT_COST points off the score so far (never below 0). */
 export const HINT_MAX = 2;

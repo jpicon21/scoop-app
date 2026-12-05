@@ -67,7 +67,7 @@ Rules: only strings that clearly mean this entry to most people; no generic word
 
 const SPIKE_SYSTEM = `You write for a daily trivia game. Players see a month of Wikipedia page views for a mystery article that spiked yesterday, and must name it. For each article (the name players must give, and the start of its Wikipedia summary), give:
 
-- kind: what kind of thing it is, from the list. The question will read "What <kind> caused this spike?". Use "person" for a person none of the other kinds fits, and "topic" when nothing else fits.
+- kind: what kind of thing it is, from the list. Use "person" for a person none of the other kinds fits, and "topic" when nothing else fits. The question players see is always "What or who caused this spike?".
 - hints: exactly ${HINT_MAX} hints for a player who's stuck. The first is a nudge: what it is and where or when it's from. The second is sharper: a detail most people would recognise (a famous work, role, team, product or moment), so a player who knows the subject can name it.
 
 Some articles come with headlines from today's news about them. When they do, the first hint can say why it's in the news, in your own words and kept general (headlines get details wrong). Without headlines, don't guess why it is in the news; you don't know.

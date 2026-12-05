@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { usePlayer } from '../lib/player';
 import type { Edition, Mode, RunEntry, RunLog } from '../../shared/types';
-import { HINT_COST, capFor, hotStart, hotValue, spikeHeadline, spikeOptions, spikePeak, spikeStart } from '../../shared/game';
+import { HINT_COST, SPIKE_QUESTION, capFor, hotStart, hotValue, spikeOptions, spikePeak, spikeStart } from '../../shared/game';
 import { useHotList } from '../lib/hotCheck';
 import { plural } from '../../shared/format';
 import { statsQuery } from '../lib/api';
@@ -50,7 +50,7 @@ function SpikeCard({ edition, entry: e, i, open, onToggle }: { edition: Edition;
   );
   return (
     <QuestionCard entry={e} n={i + 1} opts={opts} open={open} onToggle={onToggle} search={s && opts ? { total: opts.length, loading: false } : undefined}
-      question={s && spikeHeadline(edition, s)} aside={s && spikePeak(edition, s)} />
+      question={SPIKE_QUESTION} aside={s && spikePeak(edition, s)} />
   );
 }
 

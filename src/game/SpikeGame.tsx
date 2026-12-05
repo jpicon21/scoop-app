@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSize } from '../components/useSize';
-import { HINT_COST, HINT_MAX, SPIKE_SECONDS, TIMEOUT, capFor, dayTopics, exactHot, matchHot, partOf, rankOn, spikeClues, spikeHeadline, spikeHints, spikeScore, spikeStart, spikeViews, suggests, typoOf, type Spike, type SpikeClues, type Topic } from '../../shared/game';
+import { HINT_COST, HINT_MAX, SPIKE_QUESTION, SPIKE_SECONDS, TIMEOUT, capFor, dayTopics, exactHot, matchHot, partOf, rankOn, spikeClues, spikeHints, spikeScore, spikeStart, spikeViews, suggests, typoOf, type Spike, type SpikeClues, type Topic } from '../../shared/game';
 import { dayLabel as day, short } from '../../shared/format';
 import { AnswerBox, Countdown, DockHint } from './Dock';
 import { Paper, type Story } from './Paper';
 import type { RunProps } from './types';
 
 /**
- * Spike Watch plays like What's Hot: name the story behind the spike. The question says what kind of story it
- * is ("What athlete caused this spike?"). The exact story is worth 75; otherwise the closer your answer ranks to
+ * Spike Watch plays like What's Hot: name the story behind the spike ("What or who caused this spike?", the
+ * same for every story). The exact story is worth 75; otherwise the closer your answer ranks to
  * it on the day's list, the more it's worth. Keep guessing until the clock runs out: a guess that wouldn't score
  * is wiped, a misspelled one is corrected for you when it's 80% right or part of a longer name ("Did you mean")
  * or else gets a nudge, and
@@ -121,7 +121,7 @@ export function SpikeGame({ edition, answered, points, landed, answer, hint: pay
       answered={answered}
       points={points}
       stories={stories}
-      headline={spikeHeadline(edition, s)}
+      headline={SPIKE_QUESTION}
       copy={false}
       art={<>
         <SpikeChart key={round} spike={s} dayLabel={dayLabel} />

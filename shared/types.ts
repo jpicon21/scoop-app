@@ -5,7 +5,7 @@ export interface PulseItem { n: string; s: string; v: number; t: string }
 /**
  * A spike story: `d` is a month of daily views; `v` its views on the edition's day (older editions: the last of `d`).
  * Written by the nightly job's Claude pass (missing on editions built without it): `k`, what kind of story it is
- * ("athlete", "song", "event", ...: the question asks "What athlete caused this spike?"), and `h`, two hints about it.
+ * ("athlete", "song", "event", ...: for the job's report; the question doesn't name it), and `h`, two hints about it.
  */
 export interface SpikeItem { n: string; s: string; d: number[]; v?: number; k?: string; h?: string[] }
 export interface Edition {

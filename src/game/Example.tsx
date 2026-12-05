@@ -3,7 +3,7 @@
 // it gives nothing away; the points come from the real rules.
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Mode, PulseItem } from '../../shared/types';
-import { HINT_COST, HINT_MAX, SPIKE_EXACT, HOT_HELP, HOT_QUESTIONS, HOT_NOUNS, hotValue, ladderValue, spikeHints, tierFor, tierRule, type Spike } from '../../shared/game';
+import { HINT_COST, HINT_MAX, SPIKE_EXACT, SPIKE_QUESTION, HOT_HELP, HOT_QUESTIONS, HOT_NOUNS, hotValue, ladderValue, spikeHints, tierFor, tierRule, type Spike } from '../../shared/game';
 import { dayLabel, fmt, short } from '../../shared/format';
 import { Button, Kicker } from '../components/ui';
 import { modeInfo } from './modes';
@@ -67,7 +67,7 @@ function SpikeExample() {
   const pts = SPIKE_EXACT;
   return (
     <>
-      <Step n={1} title="The question" text={<><b>What {SPIKE.k} caused this spike?</b> Name the story.</>}>
+      <Step n={1} title="The question" text={<><b>{SPIKE_QUESTION}</b> Name the story.</>}>
         <SpikeChart spike={SPIKE} dayLabel={(i) => dayLabel('2026-01-08', i)} className="h-[80px]" />
         <Clues compact clues={{ topic: 'Music', list: [{ n: 'Bad Bunny', v: 412_000 }, { n: 'Billie Eilish', v: 268_000 }, { n: 'Sabrina Carpenter', v: 191_000 }] }} />
       </Step>

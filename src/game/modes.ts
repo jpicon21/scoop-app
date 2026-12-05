@@ -26,9 +26,9 @@ export const RULES: Record<Mode, { h: string; points: string[] }> = {
     ],
   },
   spike: {
-    h: 'Whose spike is this?',
+    h: 'What or who caused this spike?',
     points: [
-      'You see a month of views for a mystery story from yesterday’s most-read list, and what kind of story it is: an athlete, a song, an event…',
+      'You see a month of views for a mystery story from yesterday’s most-read list.',
       'Name it. 30 seconds, as many guesses as you like. The stories under the chart are clues, never the answer.',
       `Stuck? Tap Give Hint for one about the answer: up to ${HINT_MAX} per spike, ${HINT_COST} points off each. Your score never goes below 0.`,
       `${CAPS.spike} spikes. The closer your answer ranks to the real story, the more it’s worth:`,

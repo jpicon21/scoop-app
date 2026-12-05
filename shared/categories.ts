@@ -19,7 +19,7 @@ export interface Category {
   was?: string[];
   /** Short plural, for "#3 in movies". */
   noun: string;
-  /** For a spike's question when Claude didn't give one: "What <kind> caused this spike?". */
+  /** What one answer is, in a word or two ("athlete"): for Claude's nickname requests. */
   kind: string;
   /** Pulse's topic tag. */
   tag: string;
