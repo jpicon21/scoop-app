@@ -9,7 +9,7 @@ export function SectionTabs({ edition, current, results, points, onOpen }: {
   edition: Edition; current: Mode; results: Results; points: Record<Mode, number | null>; onOpen: (m: Mode) => void;
 }) {
   return (
-    <nav role="tablist" className="grid grid-cols-3 border-b border-ink">
+    <nav role="tablist" className="grid grid-cols-2 border-b border-ink">
       {MODES.map((m) => {
         const r = results[m.id], done = r != null, sel = m.id === current;
         const pts = points[m.id] ?? 0, ladder = deskLadder(m.id, edition), title = rankFor(pts, ladder);
