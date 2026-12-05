@@ -527,25 +527,30 @@ export const SPIKE_REACH = Math.max(...TIERS.map((t) => t.spike ?? 0));
 
 /**
  * For review: every story a spike's answer could have been, the day's list from SPIKE_REACH ranks above the real
- * story to SPIKE_REACH below (the ones that score), most read first, each with its rank and what naming it was worth.
- * Clues are on it at 0. `picked` is yours. `keys` (normalized names and aliases) make it searchable.
+ * story to SPIKE_REACH below (the ones that score), each with its rank and what naming it was worth: most points first
+ * (the story itself, then each tier down), and within a tier the nearest the real story first, then the most read.
+ * Clues are on it at 0, last. `picked` is yours. `keys` (normalized names and aliases) make it searchable.
  */
 export function spikeOptions(edition: Edition, s: SpikeItem, picked?: string): (RunOption & { keys: string[] })[] {
   const real = rankOn(edition, spikeViews(s));
   const clues = new Set(spikeClues(edition, s).list.map((c) => c.n));
-  const out: (RunOption & { keys: string[] })[] = [];
+  const out: (RunOption & { keys: string[]; off: number; rank: number })[] = [];
   for (const t of dayTopics(edition)) {
     const rank = rankOn(edition, t.v), off = Math.abs(rank - real);
     if (t.n !== s.n && off > SPIKE_REACH) continue;
     const pts = t.n === s.n ? SPIKE_EXACT : clues.has(t.n) ? 0 : spikeOffValue(off);
-    out.push({ n: t.n, note: clues.has(t.n) ? `clue · #${rank}` : `#${rank}`, pts, right: pts > 0, picked: t.n === picked, keys: t.keys });
+    out.push({ n: t.n, note: clues.has(t.n) ? `clue · #${rank}` : `#${rank}`, pts, right: pts > 0, picked: t.n === picked, keys: t.keys, off, rank });
   }
-  return out;
+  return out
+    .sort((a, b) => (b.pts ?? 0) - (a.pts ?? 0) || a.off - b.off || a.rank - b.rank)
+    .map(({ off: _off, rank: _rank, ...o }) => o);
 }
 
 /* ---------------------------------------------------------------- share wording */
 export const pulseQuestion = (a: PulseItem, b: PulseItem) => `${a.n} (${short(a.v)}) vs ${b.n}`;
 export const spikeQuestion = (edition: Edition, s: Spike) => `Peak of ${short(Math.max(...s.d))} on ${dayLabel(edition.spikeStart, s.pk)}`;
+/** A spike's peak, for its review card next to the answer: "12K Peak, Dec 2". */
+export const spikePeak = (edition: Edition, s: Spike) => `${short(Math.max(...s.d))} Peak, ${dayLabel(edition.spikeStart, s.pk)}`;
 /** The raw answer a timed section records when the clock runs out. */
 export const TIMEOUT = '';
 
