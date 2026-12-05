@@ -177,7 +177,7 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
         <span className="flex min-w-0 items-center gap-1.5 pr-2">
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-baseline gap-1.5">
-              <span className={`truncate font-serif text-[15px] ${me ? 'font-bold text-press' : ''}`}>@{r.username}</span>
+              <span className={`truncate font-serif text-[14px] ${me ? 'font-bold text-press' : ''}`}>{r.username}</span>
               {/* the sections they filed today, at a glance */}
               <span className="shrink-0 text-[11px]" aria-label={`Played ${played.map((m) => m.nm).join(', ')}`}>
                 {played.map((m, k) => <span key={m.id}>{k > 0 && <span className="mx-0.5 font-sans text-mute">·</span>}<span className="emoji-shadow">{m.icon}</span></span>)}
@@ -186,7 +186,7 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
               {perfectEdition && <span className="emoji-perfect shrink-0 text-[11px]" role="img" aria-label="Perfect edition">🗞️</span>}
             </span>
             {/* out of the top player's, in each section's color; a perfect edition all green */}
-            <span className="mt-1 flex h-[3px] w-full bg-line" aria-hidden>
+            <span className="mt-1 flex h-[4px] w-full bg-line" aria-hidden>
               {bar.map(({ id, color, share }) => <span key={id} className="block h-full" style={{ width: `${Math.min(1, share) * 100}%`, background: color }} />)}
             </span>
           </span>
