@@ -27,6 +27,9 @@ on:
         description: Replace the edition if it's already published.
         type: boolean
         default: false
+      lookups:
+        description: New lookups of each kind (default 150000). Lower for a re-run that has to finish fast; the rest wait for later nights.
+        required: false
       claude_check:
         description: Only run a quick check of the Claude pass on a few items (no edition).
         type: boolean
@@ -74,7 +77,7 @@ jobs:
 
       - name: Build and publish
         if: ${{ !inputs.claude_check }}
-        run: npm run nightly -- --upload --wait 120 ${{ inputs.date && format('--date {0}', inputs.date) || '' }} ${{ inputs.force && '--force' || '' }}
+        run: npm run nightly -- --upload --wait 120 ${{ inputs.date && format('--date {0}', inputs.date) || '' }} ${{ inputs.force && '--force' || '' }} ${{ inputs.lookups && format('--lookups {0}', inputs.lookups) || '' }}
         env:
           # The day's dump is counted in memory: past Node's default heap (about 2 GB) on a busy day. The runner has more.
           NODE_OPTIONS: --max-old-space-size=6144

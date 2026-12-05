@@ -74,6 +74,8 @@ const RULES_VERSION = 3;
 const args = process.argv.slice(2);
 const arg = (k: string) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : undefined; };
 const flag = (k: string) => args.includes(`--${k}`);
+/** `--lookups N`: fewer new lookups tonight, e.g. a re-run close to the release that has to finish fast. */
+const lookupLimit = Number(arg('lookups') ?? LOOKUPS_PER_NIGHT);
 const yesterday = () => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); return addDays(d, -1); };
 const day = arg('date') ? new Date(`${arg('date')}T00:00:00Z`) : yesterday();
 const date = ymd(day), compact = date.replace(/-/g, '');
@@ -232,7 +234,7 @@ async function readDump(file: string): Promise<Map<string, number>> {
 /** Titles -> QIDs through the Wikipedia API (following redirects), for titles not cached. */
 async function lookupPages(titles: string[], cache: Cache) {
   const due = titles.filter((t) => { const c = cache.pages[t]; return !c || (!c[0] && today - c[1] > PAGE_TTL); });
-  const todo = due.slice(0, LOOKUPS_PER_NIGHT);
+  const todo = due.slice(0, lookupLimit);
   log(`titles to look up: ${todo.length} of ${titles.length}${due.length > todo.length ? ` (${due.length - todo.length} left for later nights)` : ''}`);
   let done = 0;
   await pool(chunks(todo, 50), 2, async (batch) => {
@@ -262,7 +264,7 @@ async function lookupEntities(ids: string[], cache: Cache) {
   // Each item's re-check day is spread by its id, so a night only re-checks a slice of them.
   const ttl = (q: string) => ENT_TTL + (Number(q.slice(1)) % ENT_SPREAD);
   const due = ids.filter((q) => { const e = cache.ents[q]; return !e || today - e.d > ttl(q); });
-  const todo = due.slice(0, LOOKUPS_PER_NIGHT);
+  const todo = due.slice(0, lookupLimit);
   log(`items to classify: ${todo.length} of ${ids.length}${due.length > todo.length ? ` (${due.length - todo.length} left for later nights)` : ''}`);
   let done = 0;
   await pool(chunks(todo, 400), 1, async (batch) => {
@@ -294,7 +296,7 @@ async function lookupEntities(ids: string[], cache: Cache) {
 /** English labels and aliases for items in a category that don't have them yet (query service, 200 at a time). */
 async function lookupLabels(ids: string[], cache: Cache) {
   const due = ids.filter((q) => cache.ents[q].l == null);
-  const todo = due.slice(0, LOOKUPS_PER_NIGHT);
+  const todo = due.slice(0, lookupLimit);
   log(`labels to fetch: ${todo.length}${due.length > todo.length ? ` (${due.length - todo.length} left for later nights)` : ''}`);
   let done = 0;
   await pool(chunks(todo, 200), 1, async (batch) => {
@@ -544,7 +546,8 @@ async function main() {
     for (const t of titles) if (cache.pages[t]) cache.pages[t][2] = today;
     const qids = [...new Set(titles.map((t) => cache.pages[t]?.[0]).filter(Boolean))]; // titles over the night's lookup limit wait for a later night
     await lookupEntities(qids, cache);
-    await lookupLabels(qids.filter((q) => (catOf(cache.ents[q]) || cache.ents[q].s?.length) && catOf(cache.ents[q]) !== '!'), cache);
+    // items over the night's lookup limit aren't classified yet: they wait too
+    await lookupLabels(qids.filter((q) => cache.ents[q] && (catOf(cache.ents[q]) || cache.ents[q].s?.length) && catOf(cache.ents[q]) !== '!'), cache);
   } finally {
     pruneCache(cache);
     saveCache(cache); // keep what we learned even if a lookup failed
