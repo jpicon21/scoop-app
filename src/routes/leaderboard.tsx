@@ -108,7 +108,7 @@ function Leaderboard() {
         )}
       </div>
 
-      <p className="mt-2 mb-0 font-sans text-[11px] text-mute">
+      <p className="mt-2 mb-0 font-sans text-[10px] text-mute">
         🗞️ +{PERFECT_BONUS} for a perfect edition · Streak = longest Pulse streak
       </p>
     </section>
