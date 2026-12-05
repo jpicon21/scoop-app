@@ -1,7 +1,10 @@
 // Things on the editor's desk around the paper: a press badge on its lanyard (with your byline),
 // a mug of coffee and the ring it left, a pencil, a reporter's notepad, paper clips, and
 // crumpled-up drafts. Purely decorative, behind everything, and only where the screen has room beside the paper.
+import { useQuery } from '@tanstack/react-query';
 import { issueNo } from '../lib/format';
+import { editionQuery } from '../lib/api';
+import { releasedDate } from '../../shared/day';
 import { usePlayer } from '../lib/player';
 
 
@@ -80,7 +83,8 @@ function PaperBall({ seed, className }: { seed: number; className: string }) {
 
 export function DeskDecor() {
   const player = usePlayer();
-  const no = issueNo();
+  const { data } = useQuery(editionQuery);
+  const no = issueNo(data && !data.practice ? data.date : releasedDate());
   return (
     <div aria-hidden className="desk-decor">
       {/* ---- left of the paper ---- */}

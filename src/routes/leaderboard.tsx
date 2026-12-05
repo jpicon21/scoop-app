@@ -27,21 +27,23 @@ function useLevel() {
   return (m: Mode, pts: number) => rankFor(pts, deskLadder(m, edition && !edition.practice ? edition : undefined));
 }
 
-/**
- * A row's bar: full length is a perfect score, filled in each section's color. All sections: What's Hot, Pulse and
- * Spike side by side, out of the three perfect scores; one section: just that one; by streak: Pulse's, out of its
- * questions.
- */
-function useBar() {
+/** Whether a player got every question right in all three sections today (the +150 edition). */
+function usePerfectEdition() {
   const { data } = useQuery(editionQuery);
   const edition = data && !data.practice ? data : undefined;
-  const best = (m: Mode) => deskLadder(m, edition)[0].max ?? 1;
-  return (r: LeaderRow, board: Board, sort: Sort): { m: (typeof MODES)[number]; share: number }[] => {
-    if (sort === 'streak') return [{ m: modeInfo('pulse'), share: r.streak / (edition ? capFor(edition, 'pulse') : CAPS.pulse) }];
-    const ms = board === 'edition' ? MODES : [modeInfo(board)];
-    const total = ms.reduce((s, m) => s + best(m.id), 0);
-    return ms.map((m) => ({ m, share: (r.games[m.id]?.points ?? 0) / total }));
-  };
+  return (r: LeaderRow) => MODE_IDS.every((m) => { const g = r.games[m]; return !!g && g.right >= (edition ? capFor(edition, m) : CAPS[m]); });
+}
+
+/**
+ * A row's bar: full length is the top player's score (or streak), in each section's color: What's Hot, Pulse and
+ * Spike side by side. A perfect edition is all green, its +150 included. One section's board: just that one; by
+ * streak: Pulse's.
+ */
+function barOf(r: LeaderRow, board: Board, sort: Sort, lead: number, perfect: boolean): { id: string; color: string; share: number }[] {
+  const of = (n: number) => n / (lead || 1);
+  if (sort === 'streak') return [{ id: 'pulse', color: modeInfo('pulse').color, share: of(r.streak) }];
+  if (board === 'edition' && perfect) return [{ id: 'perfect', color: 'var(--color-ok)', share: of(r.points) }];
+  return (board === 'edition' ? MODES : [modeInfo(board)]).map((m) => ({ id: m.id, color: m.color, share: of(r.games[m.id]?.points ?? 0) }));
 }
 
 function Leaderboard() {
@@ -53,10 +55,12 @@ function Leaderboard() {
   const { data, isPending, isError, isPlaceholderData } = useQuery({ ...leaderboardQuery(search, player?.id), placeholderData: keepPreviousData });
   const [open, setOpen] = useState<string | null>(null);
 
+  // The bars' full length: the top player's score (with any +150) or streak.
+  const lead = Math.max(1, ...(data?.rows ?? []).map((r) => r[search.sort]));
   const me = data?.me ?? null;
   const meVisible = !!me && data!.rows.some((r) => r.username === me.username);
   const rowProps = (r: LeaderRow) => ({
-    r, sort: search.sort, me: r.username === player?.username, board: search.board, players: data?.players ?? 0,
+    r, sort: search.sort, lead, me: r.username === player?.username, board: search.board, players: data?.players ?? 0,
     open: open === r.username, onToggle: () => setOpen((o) => (o === r.username ? null : r.username)),
   });
 
@@ -86,7 +90,7 @@ function Leaderboard() {
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
             {/* column headers double as the sort control */}
-            <div className="-mx-2.5 grid grid-cols-[32px_minmax(0,1fr)_58px_48px_14px] items-end border-b-2 border-ink px-2.5 pb-1 font-sans text-[9px] font-semibold tracking-[.12em] text-mute uppercase">
+            <div className="-mx-2.5 grid grid-cols-[32px_minmax(0,1fr)_56px_52px_14px] items-end border-b-2 border-ink px-2.5 pb-1 font-sans text-[8px] font-medium tracking-[.12em] text-mute uppercase">
               <span>#</span>
               <span>Player</span>
               <SortHead active={search.sort === 'points'} onClick={() => set({ sort: 'points' })}>Points</SortHead>
@@ -151,41 +155,43 @@ function GameCell({ m, g }: { m: Mode; g: GameScore | undefined }) {
   );
 }
 
-/** A column header that sorts the board; the one in use is underlined in red (no arrow, so it never wraps). */
+/** A column header that sorts the board, flush right over its numbers; the one in use is bold (no arrow, so it never wraps). */
 function SortHead({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button onClick={onClick} aria-pressed={active}
-      className={`cursor-pointer text-right font-sans text-[9px] font-semibold tracking-[.12em] whitespace-nowrap uppercase ${active ? 'text-ink underline decoration-press decoration-2 underline-offset-[3px]' : 'text-mute hover:text-ink'}`}>
+      className={`-mr-[.12em] cursor-pointer justify-self-end text-right font-sans text-[8px] tracking-[.12em] whitespace-nowrap uppercase ${active ? 'font-extrabold text-ink' : 'font-medium text-mute hover:text-ink'}`}>
       {children}
     </button>
   );
 }
 
-function Row({ r, me, sort, open, onToggle, board, players }: { r: LeaderRow; me: boolean; sort: Sort; open: boolean; onToggle: () => void; board: Board; players: number }) {
-  const bar = useBar()(r, board, sort);
+function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderRow; me: boolean; sort: Sort; lead: number; open: boolean; onToggle: () => void; board: Board; players: number }) {
+  const perfectEdition = usePerfectEdition()(r);
+  const bar = barOf(r, board, sort, lead, perfectEdition);
   const podium = r.rank <= 3;
   const played = MODES.filter((m) => r.games[m.id]);
   return (
     <li className={`border-b border-line ${me ? 'bg-field' : ''}`}>
       <button type="button" aria-expanded={open} onClick={onToggle}
-        className="grid w-full cursor-pointer grid-cols-[32px_minmax(0,1fr)_58px_48px_14px] items-center px-2.5 py-2 text-left text-ink hover:bg-line/30">
+        className="grid w-full cursor-pointer grid-cols-[32px_minmax(0,1fr)_56px_52px_14px] items-center px-2.5 py-2 text-left text-ink hover:bg-line/30">
         <span className={`font-display leading-none font-black tabular-nums ${podium ? 'text-xl text-press' : 'text-base text-mute'}`}>{r.rank}</span>
         <span className="min-w-0 pr-3">
           <span className="flex min-w-0 items-baseline gap-1.5">
-            <span className={`truncate font-serif text-[15px] ${me ? 'font-bold' : ''}`}>@{r.username}</span>
+            <span className={`truncate font-serif text-[15px] ${me ? 'font-bold text-press' : ''}`}>@{r.username}</span>
             {/* the sections they filed today, at a glance */}
             <span className="shrink-0 text-[11px]" aria-label={`Played ${played.map((m) => m.nm).join(', ')}`}>
               {played.map((m, k) => <span key={m.id}>{k > 0 && <span className="mx-0.5 font-sans text-mute">·</span>}<span className="emoji-shadow">{m.icon}</span></span>)}
             </span>
-            {me && <span className="shrink-0 font-sans text-[10px] font-semibold tracking-wider text-press uppercase">you</span>}
+            {/* every question right in all three: the perfect edition's 🗞️, glowing green */}
+            {perfectEdition && <span className="emoji-perfect shrink-0 text-[11px]" role="img" aria-label="Perfect edition">🗞️</span>}
           </span>
-          {/* out of a perfect score, in each section's color */}
-          <span className="mt-1 flex h-[3px] w-full max-w-[140px] bg-line" aria-hidden>
-            {bar.map(({ m, share }) => <span key={m.id} className="block h-full" style={{ width: `${Math.min(1, share) * 100}%`, background: m.color }} />)}
+          {/* out of the top player's, in each section's color; a perfect edition all green */}
+          <span className="mt-1 flex h-[3px] w-full max-w-[184px] bg-line" aria-hidden>
+            {bar.map(({ id, color, share }) => <span key={id} className="block h-full" style={{ width: `${Math.min(1, share) * 100}%`, background: color }} />)}
           </span>
         </span>
-        <span className={`text-right font-sans text-[15px] tabular-nums ${sort === 'points' ? 'font-bold' : 'text-mute'}`}>{fmt(r.points)}</span>
-        <span className={`text-right font-sans text-[15px] tabular-nums ${sort === 'streak' ? 'font-bold' : 'text-mute'}`}>{r.streak}</span>
+        <span className={`text-right font-sans text-[13px] tabular-nums ${sort === 'points' ? 'font-bold' : 'text-mute'}`}>{fmt(r.points)}</span>
+        <span className={`text-right font-sans text-[13px] tabular-nums ${sort === 'streak' ? 'font-bold' : 'text-mute'}`}>{r.streak}</span>
         <span aria-hidden className={`text-right font-sans text-xs text-mute transition-transform ${open ? 'rotate-180' : ''}`}>▾</span>
       </button>
       {open && <DaySquares row={r} board={board} players={players} className="border-t border-line bg-field/60" />}

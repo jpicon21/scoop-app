@@ -409,7 +409,6 @@ export function RankChart({ dist, binSize, points, className = '' }: { dist: Dis
                 <path d={line} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
                 <line x1={fx} x2={fx} y1={fy} y2={pad.t + ih} stroke="#c8141c" strokeWidth="1.5" strokeDasharray="3 3" />
                 <circle cx={fx} cy={fy} r="4.5" fill="#c8141c" stroke="#f4f0e6" strokeWidth="2" />
-                <text x={Math.min(Math.max(fx, 14), W - 14)} y={Math.max(10, fy - 8)} textAnchor="middle" fontSize="10" fontWeight="700" fontFamily={FONT} fill="#c8141c">You</text>
               </svg>
             )}
           </div>
