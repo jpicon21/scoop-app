@@ -5,6 +5,7 @@ import { available, config, getMe, googleAuth, logout, register, rename, setPin,
 import { history, myRuns, submitRun } from './runs';
 import { leaderboard, stats } from './leaderboard';
 import { checkHot, editionExists, hotList, putEdition, putHot } from './hot';
+import { snapTwitch, twitchDay } from './twitch';
 
 const userAgent = (env: Env) => `ScoopGame/0.1 (https://github.com/; ${env.CONTACT})`;
 
@@ -75,6 +76,7 @@ export default {
     if (p.startsWith('/api/admin/hot/') && req.method === 'PUT') return putHot(req, env, seg[4], seg[5]);
     if (p.startsWith('/api/admin/edition/') && req.method === 'PUT') return putEdition(req, env, seg[4]);
     if (p.startsWith('/api/admin/edition/') && seg[5] === 'exists') return editionExists(req, env, seg[4]);
+    if (p.startsWith('/api/admin/twitch/') && req.method === 'GET') return twitchDay(req, env, seg[4]);
 
     if (p === '/api/admin/build' && req.method === 'POST') {
       if (!(await isAdmin(req, env))) return json({ error: 'unauthorized' }, { status: 401 });
@@ -88,9 +90,18 @@ export default {
     return env.ASSETS.fetch(req);
   },
 
-  async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
-    // A fallback for the nightly job (GitHub Actions, about 03:30 UTC): builds the smaller edition only if
-    // that one hasn't published by now. The second run fills in if the first failed.
-    ctx.waitUntil(build(env, yesterdayUTC()).then((r) => console.log('edition', JSON.stringify(r))).catch((e) => console.error('build failed', e)));
+  async scheduled(c: ScheduledController, env: Env, ctx: ExecutionContext) {
+    const at = new Date(c.scheduledTime), hour = at.getUTCHours();
+    ctx.waitUntil((async () => {
+      // At 06:15 and 09:15 UTC, a fallback for the nightly job (GitHub Actions, about 03:30 UTC): builds the smaller
+      // edition only if that one hasn't published by now. The second run fills in if the first failed.
+      if (hour === 6 || hour === 9) {
+        const r = await build(env, yesterdayUTC()).catch((e) => { console.error('build failed', e); return null; });
+        console.log('edition', JSON.stringify(r));
+        if (!r?.skipped) return; // a build uses most of a run's outside requests: that hour goes without Twitch
+      }
+      // Every hour: the channels live on Twitch, for What's Hot's streamers.
+      await snapTwitch(env, at).then((r) => console.log('twitch', JSON.stringify(r))).catch((e) => console.error('twitch failed', String(e)));
+    })());
   },
 } satisfies ExportedHandler<Env>;

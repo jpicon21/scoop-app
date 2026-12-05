@@ -27,7 +27,7 @@ const NICK_TOP = 200;
 const CHUNK = 100;
 
 /** The categories Claude can sort into: every active What's Hot category (shared/categories.ts). */
-const CATS = ACTIVE_CATS;
+const CATS = ACTIVE_CATS; // the categories Wikipedia articles are sorted into (not Twitch's)
 
 /**
  * A cached item (see nightly.ts). `c`: Wikidata's category ('' none, '!' grim); `x`: Claude's, for items

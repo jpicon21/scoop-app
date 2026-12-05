@@ -1,7 +1,7 @@
 // What's Hot categories (shared/categories.ts): the table is consistent, and each day's 8 rotate.
 import { describe, expect, it } from 'vitest';
 import {
-  ACTIVE_CATS, CATEGORIES, HOT_PER_DAY, MAX_SURGING, MIN_LIST, MIN_SEASONAL, NEWS_CATS, NEWS_PER_DAY, SEASONAL, SURGE, byDescription,
+  ACTIVE_CATS, CATEGORIES, ROTATION_CATS, HOT_PER_DAY, MAX_SURGING, MIN_LIST, MIN_SEASONAL, NEWS_CATS, NEWS_PER_DAY, SEASONAL, SURGE, byDescription,
   categoryOfQuestion, familyOf, inSeason, newsCatsOf, pickCategories, seasonsOf, surgeOf,
 } from '../shared/categories';
 import { makeRng } from '../shared/rng';
@@ -36,7 +36,7 @@ describe('the category table', () => {
     }
   });
   it('says under every question what counts, and still knows questions by their old wording', () => {
-    for (const c of [...ACTIVE_CATS, ...SEASONAL]) expect([c, !!CATEGORIES[c].help]).toEqual([c, true]);
+    for (const c of [...ROTATION_CATS, ...SEASONAL, ...NEWS_CATS]) expect([c, !!CATEGORIES[c].help]).toEqual([c, true]);
     expect(categoryOfQuestion('Name an actor or actress')).toBe('actor');
     expect(categoryOfQuestion('Name an actor or actress in the news')).toBe('actor'); // the wording before
     expect(categoryOfQuestion('Name a company, app or game in the news')).toBe('tech'); // retired
@@ -95,10 +95,23 @@ describe('the day\'s categories', () => {
     const day = pickCategories(big, lastAsked, makeRng('n').shuffle);
     const asked = day.filter((c) => NEWS_CATS.includes(c));
     expect(asked.sort()).toEqual(['newsBiz', 'newsPol']); // the two asked longest ago
-    for (const c of asked) for (const b of CATEGORIES[c].news!.blocks ?? []) expect([c, day.some((d) => familyOf(d) === familyOf(b))]).toEqual([c, false]);
+    for (const c of asked) for (const b of CATEGORIES[c].blocks ?? []) expect([c, day.some((d) => familyOf(d) === familyOf(b))]).toEqual([c, false]);
     expect(day.length).toBe(HOT_PER_DAY);
     // without the news (GDELT down), the day is all rotation
     expect(pickCategories(Object.fromEntries(ACTIVE_CATS.map((c) => [c, 5000])), {}, makeRng('n').shuffle).some((c) => NEWS_CATS.includes(c))).toBe(false);
+  });
+  it('asks Twitch in rotation, never on a day with "Name a YouTuber, streamer or influencer"', () => {
+    expect(ROTATION_CATS).toContain('twitch');
+    expect(ACTIVE_CATS).not.toContain('twitch'); // nothing from Wikipedia is sorted into it, Claude included
+    const sizes = Object.fromEntries(ROTATION_CATS.map((c) => [c, 5000]));
+    for (const seed of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) {
+      const recent = Object.fromEntries(ROTATION_CATS.map((c) => [c, 1]));
+      const day = pickCategories(sizes, { ...recent, twitch: 9, creator: 9 }, makeRng(seed).shuffle); // both due, the rest not
+      expect([seed, day.includes('twitch') && day.includes('creator')]).toEqual([seed, false]);
+      expect(day.includes('twitch') || day.includes('creator')).toBe(true);
+    }
+    // without the day's snapshots (no list), it sits out
+    expect(pickCategories(Object.fromEntries(ACTIVE_CATS.map((c) => [c, 5000])), { creator: 1 }, makeRng('t').shuffle)).not.toContain('twitch');
   });
   it('knows which in-the-news questions an item answers', () => {
     expect(newsCatsOf('soccer').sort()).toEqual(['news', 'newsSport']);

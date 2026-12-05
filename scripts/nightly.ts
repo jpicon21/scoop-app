@@ -16,12 +16,14 @@
 //      for each category's top answers (scripts/claude-pass.ts); remembered in the same cache. The same batch
 //      writes each Spike Watch story's kind and two hints, from the start of its Wikipedia summary and, when
 //      there are any, headlines saying why it's in the news.
-//   3d. In the news: GDELT's Global Knowledge Graph (scripts/news.ts) names the people and organizations in each
-//      quarter hour's English-language news; the day's counts, matched to the day's items, rank the in-the-news
-//      categories (most stories first). Without it, the day asks other categories.
 //   3c. What people are searching for and posting about (scripts/social.ts): Google Trends' "Trending now"
 //      searches, each matched to its Wikipedia article, are tried first for Spike Watch (up to 3 of the 6), and
 //      their news headlines, with Bluesky's trending topics that name a story, go to Claude for the hints.
+//   3d. In the news: GDELT's Global Knowledge Graph (scripts/news.ts) names the people and organizations in each
+//      quarter hour's English-language news; the day's counts, matched to the day's items, rank the in-the-news
+//      categories (most stories first). Without it, the day asks other categories.
+//   3e. Twitch: the Worker notes the top 1,000 live channels every hour (worker/twitch.ts); the day's add up to hours
+//      watched per channel, for "Name a Twitch streamer" (scripts/twitch.ts).
 //
 // Usage: npm run nightly -- [--date 2026-12-03] [--dump file.bz2] [--upload] [--force] [--wait 120] [--claude | --no-claude]
 // Env: SCOOP_URL + ADMIN_TOKEN (for --upload), CONTACT (a contact for the Wikimedia User-Agent).
@@ -37,6 +39,7 @@ import { makeRng } from '../shared/rng';
 import type { DeepList, Edition, HotItem } from '../shared/types';
 import { CLAUDE_MODEL, catOf, claudePass, type Ent, type PassCache } from './claude-pass';
 import { fetchNews, matchNews, type NewsItem } from './news';
+import { MIN_SNAPS, parseTwitchNames, streamerItem, tallyTwitch, type Streamer, type TwitchNames, type TwitchSnap } from './twitch';
 import { headlinesFor, parseTrendsRss, sameTopic, type SearchTrend } from './social';
 
 /** Entries kept per category: broad categories have far more articles read on a given day than narrow ones. */
@@ -151,6 +154,8 @@ interface Cache extends PassCache {
   rules?: number;
   /** Each day's heat per category (its top HEAT_TOP answers' views), for spotting a surge. */
   heat?: Record<string, Record<string, number>>;
+  /** Wikidata's names for Twitch channels' owners, by login, and the day they were fetched (refreshed weekly). */
+  twitchNames?: { at: number; m: TwitchNames };
 }
 function loadCache(): Cache {
   if (!existsSync(cacheFile)) return { pages: {}, ents: {} };
@@ -325,7 +330,7 @@ function hotItem(q: string, it: Read, v: number, cache: Cache, views: Map<string
   return a.length ? { n, v, a } : { n, v };
 }
 
-function buildLists(views: Map<string, number>, titles: string[], cache: Cache, news?: Map<string, number>) {
+function buildLists(views: Map<string, number>, titles: string[], cache: Cache, news?: Map<string, number>, twitch?: Streamer[]) {
   // Group titles (articles and redirects to them) by item.
   const items = new Map<string, Read>();
   for (const t of titles) {
@@ -369,6 +374,16 @@ function buildLists(views: Map<string, number>, titles: string[], cache: Cache, 
       return x;
     });
   }
+  // Twitch: the day's channels by hours watched, named as Wikidata names their owners when it can.
+  if (twitch?.length) {
+    const names = cache.twitchNames?.m ?? {};
+    lists.twitch = twitch.slice(0, capOf('twitch')).map((s) => {
+      const wd = names[s.login], e = wd && cache.ents[wd.q];
+      const x = streamerItem(s, wd, e?.k ?? []);
+      if (e) (ids.twitch ??= []).push({ q: wd.q, n: x.n }); // Claude's nicknames need the item
+      return x;
+    });
+  }
   return { lists, ids, items };
 }
 
@@ -391,6 +406,34 @@ async function gdeltZip(url: string): Promise<Buffer | null> {
     if (r instanceof Response && r.status === 404) return null;
     if (i >= 2) { log(`  news: ${url}: ${r instanceof Response ? r.status : (r as Error).message}`); return null; }
     await sleep(5000 * 2 ** i);
+  }
+}
+
+// ---------------------------------------------------------------- 3e. Twitch
+/** Wikidata's names for Twitch channels' owners (every item with a Twitch channel ID, P5797), refreshed weekly. */
+async function twitchNames(cache: Cache) {
+  if (cache.twitchNames && today - cache.twitchNames.at < 7) return;
+  try {
+    const j = await sparql(`SELECT ?i ?id ?l (GROUP_CONCAT(DISTINCT ?a; SEPARATOR="\u001f") AS ?as) WHERE {
+      ?i wdt:P5797 ?id .
+      OPTIONAL { ?i rdfs:label ?l FILTER(LANG(?l) = "en") }
+      OPTIONAL { ?i skos:altLabel ?a FILTER(LANG(?a) = "en") } } GROUP BY ?i ?id ?l`);
+    cache.twitchNames = { at: today, m: parseTwitchNames(j.results.bindings) };
+  } catch (e) {
+    log('twitch names failed:', String(e)); // last week's names, or none: channels are then named as on Twitch
+  }
+}
+
+/** The day's Twitch channels by hours watched (the Worker's hourly snapshots), and a line for the report. */
+async function twitchDay(): Promise<{ streamers: Streamer[]; note: string }> {
+  if (!SCOOP_URL || !ADMIN_TOKEN) return { streamers: [], note: 'not fetched (needs SCOOP_URL and ADMIN_TOKEN)' };
+  try {
+    const r = await get(`${SCOOP_URL}/api/admin/twitch/${date}`, { headers: { authorization: `Bearer ${ADMIN_TOKEN}` } }, 3);
+    const { snaps } = (await r.json()) as { snaps: TwitchSnap[] };
+    const streamers = tallyTwitch(snaps), note = `${snaps.length}/24 hourly snapshots, ${streamers.length} channels`;
+    return snaps.length < MIN_SNAPS ? { streamers: [], note: `${note} (under ${MIN_SNAPS} snapshots, left out)` } : { streamers, note };
+  } catch (e) {
+    return { streamers: [], note: `failed (${String(e)})` };
   }
 }
 
@@ -507,7 +550,12 @@ async function main() {
     saveCache(cache); // keep what we learned even if a lookup failed
   }
 
-  let { lists, ids, items } = buildLists(views, titles, cache);
+  // Twitch: the day's channels by hours watched (the Worker notes who's live every hour). Without it, no Twitch question.
+  const twitch = await twitchDay();
+  if (twitch.streamers.length) { await twitchNames(cache); saveCache(cache); }
+  log(`twitch: ${twitch.note}`);
+
+  let { lists, ids, items } = buildLists(views, titles, cache, undefined, twitch.streamers);
 
   // In the news: how many of the day's English-language news articles named each item (GDELT), for the in-the-news
   // questions. Without it (GDELT down), the day just asks other categories.
@@ -519,7 +567,7 @@ async function main() {
     newsNote = `${counts.files}/96 files, ${counts.articles} articles, ${counts.persons.size} people and ${counts.orgs.size} organizations named, ${news.size} matched to items`;
     log(`news: ${newsNote}`);
     if (counts.files < 48) { log('news: under half the day, left out'); news = undefined; newsNote += ' (under half the day, left out)'; }
-    else ({ lists, ids } = buildLists(views, titles, cache, news));
+    else ({ lists, ids } = buildLists(views, titles, cache, news, twitch.streamers));
   } catch (e) {
     log('news failed:', String(e));
     newsNote = `failed (${String(e)})`;
@@ -565,7 +613,7 @@ async function main() {
     edition.spike = edition.spike.map((x, i) => (written[i] ? { ...x, ...written[i] } : x));
     if (changed) {
       await lookupLabels(Object.keys(cache.ents).filter((q) => catOf(cache.ents[q]) && catOf(cache.ents[q]) !== '!' && cache.ents[q].l == null), cache).catch((e) => log('labels failed:', String(e)));
-      ({ lists, ids } = buildLists(views, titles, cache, news));
+      ({ lists, ids } = buildLists(views, titles, cache, news, twitch.streamers));
     }
     saveCache(cache);
   } else log('Claude pass off (no credentials; use --claude to run it with an `ant auth login` profile)');
@@ -583,9 +631,9 @@ async function main() {
 
   // Report: sizes and the top of each list, to eyeball before (or after) it goes out.
   const report = [`## Edition ${date}`, '', `What's Hot asks: ${asked.join(', ')}`, '', '| Category | Today | Last asked | Heat | Entries | Top 5 | Last |', '|---|---|---|---|---|---|---|',
-    ...Object.entries(lists).sort((a, b) => b[1]!.length - a[1]!.length).map(([c, l]) => `| ${c}${CATEGORIES[c]?.season ? ' (seasonal)' : ''} | ${asked.includes(c) ? '✓' : ''} | ${recent[c] ? `${recent[c]}d ago` : ''} | ${surge[c] != null ? `×${surge[c].toFixed(2)}` : ''} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} ${CATEGORIES[c]?.news ? 'stories' : 'views'} |`),
+    ...Object.entries(lists).sort((a, b) => b[1]!.length - a[1]!.length).map(([c, l]) => `| ${c}${CATEGORIES[c]?.season ? ' (seasonal)' : ''} | ${asked.includes(c) ? '✓' : ''} | ${recent[c] ? `${recent[c]}d ago` : ''} | ${surge[c] != null ? `×${surge[c].toFixed(2)}` : ''} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} ${CATEGORIES[c]?.news ? 'stories' : CATEGORIES[c]?.source === 'twitch' ? 'hours watched' : 'views'} |`),
     '', `Claude: ${useClaude ? CLAUDE_MODEL : 'off'}${cache.pending ? ` (batch ${cache.pending.id} pending)` : ''}`, `Pulse ${edition.pulse.length} · Spike ${edition.spike.length} (${edition.spike.filter((x) => x.h).length} with Claude's hints: ${edition.spike.map((x) => x.k ?? '?').join(', ')}) · day list ${Object.values(edition.hot).flat().length}`,
-    `In the news (GDELT): ${newsNote}`, `Trending on Google: ${google.size} matched to articles; in Spike: ${edition.spike.filter((x) => google.has(x.s)).map((x) => `${x.n} (${google.get(x.s)!.q}, ${google.get(x.s)!.traffic}+)`).join(', ') || 'none'} · Bluesky: ${bluesky.length} topics`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
+    `In the news (GDELT): ${newsNote}`, `Twitch: ${twitch.note}`, `Trending on Google: ${google.size} matched to articles; in Spike: ${edition.spike.filter((x) => google.has(x.s)).map((x) => `${x.n} (${google.get(x.s)!.q}, ${google.get(x.s)!.traffic}+)`).join(', ') || 'none'} · Bluesky: ${bluesky.length} topics`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
   console.log('\n' + report + '\n');
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, report + '\n', { flag: 'a' });
 
