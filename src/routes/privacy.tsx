@@ -4,7 +4,7 @@ import { configQuery } from '../lib/api';
 
 export const Route = createFileRoute('/privacy')({ component: Privacy });
 
-const UPDATED = 'December 4, 2026';
+const UPDATED = 'December 5, 2026';
 
 /** The privacy policy: what the game keeps, and what Google's ads and sign-in do. */
 function Privacy() {
@@ -19,7 +19,8 @@ function Privacy() {
 
       <h2>What we keep</h2>
       <ul>
-        <li><b>On your device:</b> a random device id, your sign-in token and today's answers, stored in your browser so you can pick up where you left off. If you play without a byline, your runs stay only here until you create one. Clearing your browser data removes them.</li>
+        <li><b>On your device:</b> a random device id, your sign-in token and today's answers, stored in your browser so you can pick up where you left off. If you play without a byline, your runs are kept here until you create one. Clearing your browser data removes them.</li>
+        <li><b>If you play without a byline:</b> each section's score is also sent, under a random id that changes every day, so today's averages and rankings include everyone who played. Nothing else about you is sent with it, and it never appears on the leaderboard. If you create a byline later, those scores move to it.</li>
         <li><b>On our server:</b> your username, the answers and scores you file each day (for the leaderboard, your history and streaks) and the date you joined.</li>
         <li><b>If you sign in with Google:</b> your Google account id and email address, so your account works on every device. We don't post anything to your Google account.</li>
         <li><b>If you set a PIN:</b> a scrambled, one-way form of it (a keyed hash), never the PIN itself, and a count of wrong tries so it can be locked against guessing.</li>

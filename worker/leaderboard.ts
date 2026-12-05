@@ -81,12 +81,15 @@ export async function stats(date: string, env: Env) {
 
 async function dayStats(date: string, env: Env): Promise<StatsResponse> {
   const BIN = 20;
+  // Everyone who played: bylines' runs and the anonymous ones (each browser's day counts as one player).
+  const ALL = `SELECT player_id AS who, mode, points, correct, ended FROM runs WHERE date = ?1
+    UNION ALL SELECT 'anon:' || sid, mode, points, correct, ended FROM anon_runs WHERE date = ?1`;
   const [modes, edition] = await env.DB.batch<{ mode?: Mode; b: number; n: number; pts: number; ans: number }>([
     // BIN is inlined: a bound number arrives as REAL in D1, which would turn this into float division.
-    env.DB.prepare(`SELECT mode, points / ${BIN} AS b, COUNT(*) AS n, SUM(points) AS pts, SUM(correct) AS ans FROM runs WHERE date = ?1 GROUP BY mode, b`).bind(date),
-    env.DB.prepare(`WITH p AS (
-        SELECT player_id, SUM(points) + CASE WHEN ${PERFECT_SQL} = 3 THEN ${PERFECT_BONUS} ELSE 0 END AS pts, SUM(correct) AS ans
-        FROM runs WHERE date = ?1 GROUP BY player_id
+    env.DB.prepare(`WITH a AS (${ALL}) SELECT mode, points / ${BIN} AS b, COUNT(*) AS n, SUM(points) AS pts, SUM(correct) AS ans FROM a GROUP BY mode, b`).bind(date),
+    env.DB.prepare(`WITH a AS (${ALL}), p AS (
+        SELECT who, SUM(points) + CASE WHEN ${PERFECT_SQL} = 3 THEN ${PERFECT_BONUS} ELSE 0 END AS pts, SUM(correct) AS ans
+        FROM a GROUP BY who
       ) SELECT pts / ${BIN} AS b, COUNT(*) AS n, SUM(pts) AS pts, SUM(ans) AS ans FROM p GROUP BY b`).bind(date),
   ]);
   const dist = (rows: { b: number; n: number; pts: number; ans: number }[]): Distribution => {

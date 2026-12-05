@@ -49,6 +49,9 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   const errors = watch(page);
   const posts: number[] = [];
   page.on('response', (r) => { if (r.url().endsWith('/api/runs') && r.request().method() === 'POST') posts.push(r.status()); });
+  // Without a byline each section is also sent anonymously, for the day's averages and "Top N%".
+  const anon: { status: number; aid: string }[] = [];
+  page.on('response', (r) => { if (r.url().endsWith('/api/runs/anon')) anon.push({ status: r.status(), aid: r.request().postDataJSON().aid }); });
   await page.goto('/');
 
   // The whole front page, no sign-up first.
@@ -150,9 +153,12 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
 
   // Create a byline: the runs played so far are filed to it.
   await page.goto('/account');
+  await expect.poll(() => anon.map((a) => a.status)).toEqual([201, 201, 201]);
   const filed = page.waitForResponse((r) => r.url().endsWith('/api/runs') && r.request().method() === 'POST');
   await createByline(page);
   expect((await filed).status()).toBe(201);
+  // ...under the day's anonymous id, which moves them from the anonymous count to the byline (no double count)
+  expect((await filed).request().postDataJSON().aid).toBe(anon[0].aid);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('scoop:outbox'))).toBeNull(); // nothing left unsent
   expect(posts).toEqual([201, 201, 201]); // the server took all three, the Spike run with its hint
 

@@ -162,7 +162,17 @@ const same = (x: Queued, run: RunBody, pid: string) => x.pid === pid && x.date =
 const unqueue = (run: RunBody, pid?: string) => pid && setQueued(queued().filter((x) => !same(x, run, pid)));
 /** This player's runs that haven't reached the server yet. */
 export const unsentRuns = (pid: string): RunBody[] =>
-  queued().filter((x) => x.pid === pid).map((x) => ({ date: x.date, mode: x.mode, answers: x.answers, ...(x.hints ? { hints: x.hints } : {}) }));
+  queued().filter((x) => x.pid === pid).map((x) => ({ date: x.date, mode: x.mode, answers: x.answers, ...(x.hints ? { hints: x.hints } : {}), ...(x.aid ? { aid: x.aid } : {}) }));
+/**
+ * The random id this browser sends a day's anonymous runs under: a new one each edition day, so days can't be
+ * linked. The server counts them in the day's averages; a byline made later takes them over (`aid` in the run).
+ */
+function anonId(date: string): string {
+  try { const a = JSON.parse(store.get('scoop:aid') ?? 'null') as { date: string; id: string } | null; if (a?.date === date) return a.id; } catch { /* make a new one */ }
+  const id = crypto.randomUUID?.() ?? `${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
+  store.set('scoop:aid', JSON.stringify({ date, id }));
+  return id;
+}
 /** Keeps a run played without a byline, for whoever signs up or in on this device. */
 const keepRun = (run: RunBody) => setQueued([...queued().filter((x) => !same(x, run, ANON)), { ...run, pid: ANON }]);
 /** Runs played here without a byline now belong to `pid` (unless it already has one queued for that section). */
@@ -203,10 +213,20 @@ export function useSubmitRun() {
   });
 }
 
-/** Files a finished run: sent now with a byline, kept on this device for later without one. */
+/**
+ * Files a finished run: sent now with a byline. Without one it's kept on this device for a byline made later, and
+ * sent anonymously for the day's averages and "Top N%" (once; if that doesn't get through, it just isn't counted).
+ */
 export function useFileRun() {
   const submit = useSubmitRun();
-  return (run: RunBody) => (getPlayer() ? submit.mutate(run) : keepRun(run));
+  const qc = useQueryClient();
+  return (run: RunBody) => {
+    if (getPlayer()) return submit.mutate(run);
+    const anon = { ...run, aid: anonId(run.date) };
+    keepRun(anon);
+    api('/api/runs/anon', { method: 'POST', body: JSON.stringify(anon), keepalive: true })
+      .then(() => qc.invalidateQueries({ queryKey: ['stats'] }), () => {});
+  };
 }
 
 export const myRunsQuery = (date: string, playerId: string) =>

@@ -61,7 +61,10 @@ export interface RunLog { mode: Mode; streak: number; right: number; points: num
  * One answer per question. hot: typed answers ("" when time ran out). pulse: "up" | "down". spike: typed answers.
  * `hints` (Spike, only when any were taken): how many hints each question used, in the same order as `answers`.
  */
-export interface RunBody { date: string; mode: Mode; answers: string[]; hints?: number[] }
+/** A run as the app sends it. `aid`: the day's anonymous id it was first sent under, before a byline (see anon_runs). */
+export interface RunBody { date: string; mode: Mode; answers: string[]; hints?: number[]; aid?: string }
+/** The random per-day id a browser sends its anonymous runs under. */
+export const AID_RE = /^[A-Za-z0-9-]{8,40}$/;
 
 export const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
 export const USERNAME_RULE = '3 to 20 letters, numbers or underscores.';

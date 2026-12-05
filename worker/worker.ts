@@ -2,7 +2,7 @@ import { buildEdition, addDays, ymd } from './build';
 import { DATE, canonicalRedirect, error, isAdmin, json, rateLimited, type Env } from './http';
 import { memo } from './memo';
 import { available, config, getMe, googleAuth, logout, register, rename, setPin, signInWithPin } from './players';
-import { history, myRuns, submitRun } from './runs';
+import { history, myRuns, submitAnonRun, submitRun } from './runs';
 import { leaderboard, stats } from './leaderboard';
 import { checkHot, editionExists, hotList, putEdition, putHot } from './hot';
 import { snapTwitch, twitchDay } from './twitch';
@@ -63,6 +63,7 @@ export default {
     if (p === '/api/me' && req.method === 'PATCH') return rename(req, env);
     if (p === '/api/me/pin' && (req.method === 'PUT' || req.method === 'DELETE')) return setPin(req, env);
     if (p === '/api/runs' && req.method === 'POST') return submitRun(req, env);
+    if (p === '/api/runs/anon' && req.method === 'POST') return submitAnonRun(req, env);
     if (p === '/api/runs' && req.method === 'GET') return myRuns(req, url, env);
     if (p === '/api/history') return history(req, env);
     if (p === '/api/leaderboard') return leaderboard(req, url, env);

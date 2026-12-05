@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { MODE_IDS, type Board, type GameScore, type LeaderRow, type Mode, type Sort } from '../../shared/types';
-import { PERFECT_BONUS, deskLadder, rankFor } from '../../shared/game';
+import { CAPS, PERFECT_BONUS, capFor, deskLadder, rankFor } from '../../shared/game';
 import { fmt } from '../../shared/format';
 import { editionQuery, leaderboardQuery, type StandingsParams } from '../lib/api';
 import { usePlayer } from '../lib/player';
@@ -27,6 +27,23 @@ function useLevel() {
   return (m: Mode, pts: number) => rankFor(pts, deskLadder(m, edition && !edition.practice ? edition : undefined));
 }
 
+/**
+ * A row's bar: full length is a perfect score, filled in each section's color. All sections: What's Hot, Pulse and
+ * Spike side by side, out of the three perfect scores; one section: just that one; by streak: Pulse's, out of its
+ * questions.
+ */
+function useBar() {
+  const { data } = useQuery(editionQuery);
+  const edition = data && !data.practice ? data : undefined;
+  const best = (m: Mode) => deskLadder(m, edition)[0].max ?? 1;
+  return (r: LeaderRow, board: Board, sort: Sort): { m: (typeof MODES)[number]; share: number }[] => {
+    if (sort === 'streak') return [{ m: modeInfo('pulse'), share: r.streak / (edition ? capFor(edition, 'pulse') : CAPS.pulse) }];
+    const ms = board === 'edition' ? MODES : [modeInfo(board)];
+    const total = ms.reduce((s, m) => s + best(m.id), 0);
+    return ms.map((m) => ({ m, share: (r.games[m.id]?.points ?? 0) / total }));
+  };
+}
+
 function Leaderboard() {
   const raw = Route.useSearch();
   const search: StandingsParams = { board: raw.board ?? 'edition', sort: raw.sort ?? 'points' };
@@ -36,11 +53,10 @@ function Leaderboard() {
   const { data, isPending, isError, isPlaceholderData } = useQuery({ ...leaderboardQuery(search, player?.id), placeholderData: keepPreviousData });
   const [open, setOpen] = useState<string | null>(null);
 
-  const lead = data?.rows[0]?.[search.sort] ?? 1;
   const me = data?.me ?? null;
   const meVisible = !!me && data!.rows.some((r) => r.username === me.username);
   const rowProps = (r: LeaderRow) => ({
-    r, sort: search.sort, lead, me: r.username === player?.username, board: search.board, players: data?.players ?? 0,
+    r, sort: search.sort, me: r.username === player?.username, board: search.board, players: data?.players ?? 0,
     open: open === r.username, onToggle: () => setOpen((o) => (o === r.username ? null : r.username)),
   });
 
@@ -135,17 +151,18 @@ function GameCell({ m, g }: { m: Mode; g: GameScore | undefined }) {
   );
 }
 
+/** A column header that sorts the board; the one in use is underlined in red (no arrow, so it never wraps). */
 function SortHead({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button onClick={onClick} aria-pressed={active}
-      className={`cursor-pointer text-right font-sans text-[9px] font-semibold tracking-[.12em] uppercase ${active ? 'text-ink' : 'text-mute hover:text-ink'}`}>
-      {children}{active ? ' ▾' : ''}
+      className={`cursor-pointer text-right font-sans text-[9px] font-semibold tracking-[.12em] whitespace-nowrap uppercase ${active ? 'text-ink underline decoration-press decoration-2 underline-offset-[3px]' : 'text-mute hover:text-ink'}`}>
+      {children}
     </button>
   );
 }
 
-function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderRow; me: boolean; sort: Sort; lead: number; open: boolean; onToggle: () => void; board: Board; players: number }) {
-  const share = Math.max(0.02, Math.min(1, r[sort] / (lead || 1)));
+function Row({ r, me, sort, open, onToggle, board, players }: { r: LeaderRow; me: boolean; sort: Sort; open: boolean; onToggle: () => void; board: Board; players: number }) {
+  const bar = useBar()(r, board, sort);
   const podium = r.rank <= 3;
   const played = MODES.filter((m) => r.games[m.id]);
   return (
@@ -162,9 +179,9 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
             </span>
             {me && <span className="shrink-0 font-sans text-[10px] font-semibold tracking-wider text-press uppercase">you</span>}
           </span>
-          {/* share of the leader's score: a quick visual of the gap */}
-          <span className="mt-1 block h-[3px] bg-line">
-            <span className={`block h-full ${podium ? 'bg-press' : 'bg-ink'}`} style={{ width: `${share * 100}%` }} />
+          {/* out of a perfect score, in each section's color */}
+          <span className="mt-1 flex h-[3px] w-full max-w-[140px] bg-line" aria-hidden>
+            {bar.map(({ m, share }) => <span key={m.id} className="block h-full" style={{ width: `${Math.min(1, share) * 100}%`, background: m.color }} />)}
           </span>
         </span>
         <span className={`text-right font-sans text-[15px] tabular-nums ${sort === 'points' ? 'font-bold' : 'text-mute'}`}>{fmt(r.points)}</span>

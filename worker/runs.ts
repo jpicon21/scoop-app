@@ -1,20 +1,18 @@
 // Scored runs. The client sends raw answers; we replay them against the stored edition
 // with the same rules the app uses (shared/game.ts) and store the result.
-import { MODE_IDS, type Edition, type HistoryDay, type HistoryResponse, type Mode, type MyRun, type RunBody, type RunEnd } from '../shared/types';
+import { AID_RE, MODE_IDS, type Edition, type HistoryDay, type HistoryResponse, type Mode, type MyRun, type RunBody, type RunEnd } from '../shared/types';
 import { InvalidRun, editionBonus, replay, resolverFromHits } from '../shared/game';
 import { resolveHot } from './hot';
 import { DATE, error, json, readJson, type Env } from './http';
 import { authPlayer } from './players';
 import { forget, memo } from './memo';
 
-export async function submitRun(req: Request, env: Env) {
-  const player = await authPlayer(req, env);
-  if (!player) return error(401, 'unknown player');
-
+/** Reads and scores a run (replayed against the stored edition), or the error to answer with. */
+async function scoreRun(req: Request, env: Env) {
   const b = await readJson<RunBody>(req);
   if (!b || !DATE.test(b.date) || !MODE_IDS.includes(b.mode as Mode)
     || !Array.isArray(b.answers) || b.answers.length > 500 || !b.answers.every((a) => typeof a === 'string' && a.length <= 120)
-    || (b.hints != null && !Array.isArray(b.hints))) {
+    || (b.hints != null && !Array.isArray(b.hints)) || (b.aid != null && (typeof b.aid !== 'string' || !AID_RE.test(b.aid)))) {
     return error(400, 'bad run');
   }
   // Spike hints (the replay checks their counts and charges for them); none taken is the same as none sent.
@@ -34,18 +32,42 @@ export async function submitRun(req: Request, env: Env) {
   const edition = JSON.parse(row.data) as Edition;
   // Deep editions: What's Hot guesses are judged against the lists on the server.
   const hits = b.mode === 'hot' && edition.deep ? await resolveHot(env, edition, b.answers) : null;
-  let log;
-  try { log = replay(edition, b.mode, b.answers, hits ? resolverFromHits(edition, b.answers, hits) : undefined, hints); } catch (e) {
+  try {
+    return { b, hits, hints, log: replay(edition, b.mode, b.answers, hits ? resolverFromHits(edition, b.answers, hits) : undefined, hints) };
+  } catch (e) {
     if (e instanceof InvalidRun) return error(400, e.message);
     throw e;
   }
+}
 
-  // First run per player per section per day wins: no replays.
-  const ins = await env.DB.prepare(
-    'INSERT INTO runs (date, mode, player_id, streak, correct, points, ended, answers, hits, hints) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (date, mode, player_id) DO NOTHING',
-  ).bind(b.date, b.mode, player.id, log.streak, log.right, log.points, log.end, JSON.stringify(b.answers), hits && JSON.stringify(hits), hints ? JSON.stringify(hints) : null).run();
+export async function submitRun(req: Request, env: Env) {
+  const player = await authPlayer(req, env);
+  if (!player) return error(401, 'unknown player');
+  const r = await scoreRun(req, env);
+  if (r instanceof Response) return r;
+  const { b, hits, hints, log } = r;
+
+  // First run per player per section per day wins: no replays. A run first sent anonymously moves here (no double count).
+  const [ins] = await env.DB.batch([
+    env.DB.prepare(
+      'INSERT INTO runs (date, mode, player_id, streak, correct, points, ended, answers, hits, hints) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (date, mode, player_id) DO NOTHING',
+    ).bind(b.date, b.mode, player.id, log.streak, log.right, log.points, log.end, JSON.stringify(b.answers), hits && JSON.stringify(hits), hints ? JSON.stringify(hints) : null),
+    ...(b.aid ? [env.DB.prepare('DELETE FROM anon_runs WHERE date = ? AND mode = ? AND sid = ?').bind(b.date, b.mode, b.aid)] : []),
+  ]);
 
   return json({ recorded: ins.meta.changes > 0, streak: log.streak, points: log.points }, { status: ins.meta.changes > 0 ? 201 : 200 });
+}
+
+/** A section filed without a byline: scored the same way, kept only for the day's averages and "Top N%". */
+export async function submitAnonRun(req: Request, env: Env) {
+  const r = await scoreRun(req, env);
+  if (r instanceof Response) return r;
+  const { b, log } = r;
+  if (!b.aid) return error(400, 'bad run');
+  const ins = await env.DB.prepare(
+    'INSERT INTO anon_runs (date, mode, sid, streak, correct, points, ended) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (date, mode, sid) DO NOTHING',
+  ).bind(b.date, b.mode, b.aid, log.streak, log.right, log.points, log.end).run();
+  return json({ recorded: ins.meta.changes > 0, points: log.points }, { status: ins.meta.changes > 0 ? 201 : 200 });
 }
 
 /** My runs for one day, with raw answers so another device can rebuild the share log. */
