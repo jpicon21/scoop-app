@@ -158,17 +158,22 @@ export const FULL_BEST: Record<Mode, number> = {
 };
 
 /**
- * Desk titles for one section's points on a day, highest first. The top one is a perfect score and nothing else
- * (`best`, the day's: `sectionBest`); below it, each title takes half the points of the one above, rounded to 5.
- * On a full day: What's Hot 602 / 300 / 150 / 75, Spike 452 / 225 / 115 / 55, Pulse 327 / 165 / 80 / 40, then Intern.
+ * Desk titles for one section's points on a day, highest first, as shares of the day's perfect score (`best`:
+ * `sectionBest`), rounded to 5. The top one is a perfect score and nothing else. Below it each step up costs more
+ * than the last (10%, then 15%, 20%, 30% of a perfect score), and Deputy Editor's range is narrower than Senior
+ * Reporter's. An average What's Hot answer (31, the aim) makes about 250, the top end of Reporter; Senior Reporter
+ * takes better than average. On a full day: What's Hot 602 / 450 / 270 / 150 / 60, Spike 452 / 340 / 205 / 115 / 45,
+ * Pulse 327 / 245 / 145 / 80 / 35, then Intern.
  */
+export const DESK_SHARES = { deputy: 0.75, senior: 0.45, reporter: 0.25, assistant: 0.1 } as const;
 export const deskLadder = (m: Mode, best: number = FULL_BEST[m]): Ladder => {
   const at = (f: number) => Math.round((best * f) / 5) * 5;
   const ladder: Rank[] = [
     { min: best, name: `${DESKS[m]} Editor`, icon: '👑' },
-    { min: at(1 / 2), name: 'Deputy Editor', icon: '🖋️' },
-    { min: at(1 / 4), name: 'Senior Reporter', icon: '📝' },
-    { min: at(1 / 8), name: 'Reporter', icon: '🎙️' },
+    { min: at(DESK_SHARES.deputy), name: 'Deputy Editor', icon: '🖋️' },
+    { min: at(DESK_SHARES.senior), name: 'Senior Reporter', icon: '📝' },
+    { min: at(DESK_SHARES.reporter), name: 'Reporter', icon: '🎙️' },
+    { min: at(DESK_SHARES.assistant), name: 'Assistant', icon: '📋' },
     { min: 0, name: 'Intern', icon: '☕' },
   ];
   // A very short day can round two titles together: keep the higher one.

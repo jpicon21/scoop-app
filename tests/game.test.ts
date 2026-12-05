@@ -67,22 +67,27 @@ describe('Pulse ladder', () => {
 });
 
 describe('desk levels', () => {
-  it('tops out at a perfect score and nothing less, then halves', () => {
+  it('tops out at a perfect score and nothing less, each step up costing more than the last', () => {
     expect(FULL_BEST).toEqual({ hot: HOT_MAX, spike: 452, pulse: 327 });
     for (const m of ['hot', 'spike', 'pulse'] as const) {
       const best = sectionBest(edition, m), l = deskLadder(m, best);
       expect(l[0].min).toBe(best);
       expect(rankFor(best, l)).toBe(l[0]);
       expect(rankFor(best - 1, l)).toBe(l[1]); // one point short of perfect is the next title down
-      for (let i = 1; i < l.length - 1; i++) expect(Math.abs(l[i].min - l[i - 1].min / 2)).toBeLessThanOrEqual(3); // half the one above (rounded to 5)
+      // from Intern up, each step costs more points than the one before; Deputy's range is narrower than Senior's
+      const step = (i: number) => l[i - 1].min - l[i].min;
+      expect([m, step(5) < step(4), step(4) < step(3), step(3) < step(2), step(1) < step(2)]).toEqual([m, true, true, true, true]);
       expect(l[l.length - 1].min).toBe(0);
     }
     const hot = deskLadder('hot');
-    expect(hot.map((r) => rankRange(r, hot))).toEqual(['602', '300–601', '150–299', '75–149', '0–74']);
+    expect(hot.map((r) => rankRange(r, hot))).toEqual(['602', '450–601', '270–449', '150–269', '60–149', '0–59']);
+    // an average answer of 31 is the top end of Reporter; a little better is Senior Reporter
+    expect(rankFor(8 * 31 + PERFECT_SECTION, hot).name).toBe('Reporter');
+    expect(rankFor(8 * 34, hot).name).toBe('Senior Reporter');
   });
   it("uses the day's perfect score on a short day", () => {
     const l = deskLadder('spike', 2 * 75 + PERFECT_SECTION); // only 2 spikes that day
-    expect(l.map((r) => r.min)).toEqual([152, 75, 40, 20, 0]);
+    expect(l.map((r) => r.min)).toEqual([152, 115, 70, 40, 15, 0]);
     expect(rankFor(152, l).name).toBe('Investigations Editor');
   });
 });
