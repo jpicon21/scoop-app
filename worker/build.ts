@@ -147,7 +147,8 @@ const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return
  * `budget` caps outside requests: the Workers free plan allows 50 per run; the nightly job has no cap. `trending`:
  * articles trending on Google today (the nightly job), tried first for Spike Watch.
  */
-export async function buildEdition(day: Date, ua: string, budget = SUBREQUESTS, opts: { trending?: Set<string> } = {}): Promise<{ edition: Edition; calls: number }> {
+/** `trending`: articles trending on Google, tried first for Spike. `avoid`: recent editions' Spike stories, not picked again. */
+export async function buildEdition(day: Date, ua: string, budget = SUBREQUESTS, opts: { trending?: Set<string>; avoid?: Set<string> } = {}): Promise<{ edition: Edition; calls: number }> {
   const f = new Fetcher(ua);
   const start = addDays(day, -30);
 
@@ -184,7 +185,7 @@ export async function buildEdition(day: Date, ua: string, budget = SUBREQUESTS, 
   // 4. Spike Watch: stories from the day's top list (players name them and score by how near their
   //    answer ranks), shuffled so their ranks spread out; keep the ones with a clear spike in the month.
   //    Stories trending on Google go first (from anywhere on the list), up to TRENDING_SPIKES of them.
-  const usable = (a: Article) => !info(a.article).grim && q.has(a.article);
+  const usable = (a: Article) => !info(a.article).grim && q.has(a.article) && !opts.avoid?.has(a.article);
   const trending = opts.trending ?? new Set<string>();
   const rng = makeRng(ymd(day) + 'spikes');
   const searched = rng.shuffle(pool.filter((a) => trending.has(a.article) && usable(a)));
