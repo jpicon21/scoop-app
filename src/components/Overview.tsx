@@ -5,7 +5,7 @@
 //     For the whole edition the three sections sit side by side as shaded "seasons".
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MODE_IDS, type Distribution, type Mode, type RunEntry, type RunOption } from '../../shared/types';
-import { HINT_COST, PERFECT_BONUS, PERFECT_SECTION, TIERS, deskLadder, hasStreak, maxPoints, partOf, rankFor, rankRange, tierFor, tierRule, tiersFor, typoOf, type Tier } from '../../shared/game';
+import { HINT_COST, PERFECT_BONUS, TIERS, deskLadder, hasStreak, maxPoints, partOf, rankFor, rankRange, tierFor, tierRule, tiersFor, typoOf, type Tier } from '../../shared/game';
 import { fmt, norm, plural } from '../../shared/format';
 import { useSize } from './useSize';
 
@@ -250,7 +250,6 @@ export function ScoringKey({ mode, brief, fold, className = '' }: { mode: Mode; 
       ...tiers,
       { icon: '❌', value: 0, text: hasStreak(mode) ? 'Miss (resets your streak)' : 'Miss' },
       ...(mode === 'spike' ? [{ icon: '💡', value: `−${HINT_COST}`, text: 'Each hint (never below 0)' }] : []),
-      { icon: '⭐', value: `+${PERFECT_SECTION}`, text: 'Perfect section' },
       { icon: '🗞️', value: `+${PERFECT_BONUS}`, text: 'Every question right today' },
     ]} />
   );
