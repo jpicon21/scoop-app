@@ -182,9 +182,9 @@ export function Hints({ hints, onHint, compact }: { hints: string[]; onHint: (()
       )}
       {onHint && (
         <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onHint}
-          className="mt-2 inline-flex cursor-pointer items-baseline gap-1.5 rounded-[2px] border-[1.5px] border-ink bg-paper px-2.5 py-1 font-sans text-[13px] font-semibold hover:bg-ink hover:text-paper">
+          className="group mt-2 inline-flex cursor-pointer items-baseline gap-1.5 rounded-[2px] border-[1.5px] border-ink bg-paper px-2.5 py-1 font-sans text-[13px] font-semibold hover:bg-ink hover:text-paper">
           <span aria-hidden>💡</span>{hints.length ? 'Give me another hint' : 'Give me a hint'}
-          <span className="text-[11px] font-normal opacity-70">−{HINT_COST} pts</span>
+          <span className="text-[12px] font-bold text-press group-hover:text-paper">(−{HINT_COST} pts)</span>
         </button>
       )}
     </div>
