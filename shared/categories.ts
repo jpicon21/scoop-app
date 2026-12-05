@@ -399,7 +399,8 @@ export const SEASONAL = Object.keys(CATEGORIES).filter((k) => CATEGORIES[k].seas
 export const NEWS_CATS = Object.keys(CATEGORIES).filter((k) => CATEGORIES[k].news && !CATEGORIES[k].retired);
 /** The in-the-news categories an item can be an answer to, by its own category (a soccer player: athletes, people). */
 export function newsCatsOf(cat: string): string[] {
-  return NEWS_CATS.filter((n) => CATEGORIES[n].news!.of.some((o) => o === cat || o === parentOf(cat)));
+  // The people ones take people only: a band is part of music, but not "a person in the news".
+  return NEWS_CATS.filter((n) => (!CATEGORIES[n].people || !!CATEGORIES[cat]?.people) && CATEGORIES[n].news!.of.some((o) => o === cat || o === parentOf(cat)));
 }
 /** The category a question asks about (its wording now or before). */
 export function categoryOfQuestion(q: string): string | undefined {
