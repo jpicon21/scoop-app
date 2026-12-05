@@ -238,7 +238,7 @@ export function LevelKey({ mode, points, edition, fold, className = '' }: { mode
   const ladder = deskLadder(mode, edition), mine = rankFor(points, ladder);
   return (
     <KeyTable title="Levels" wide fold={fold} className={className}
-      rows={ladder.slice().reverse().map((r) => ({ icon: r.icon, value: rankRange(r, ladder), text: r === ladder[0] ? `${r.name}: a perfect score` : r.name, on: r === mine }))} />
+      rows={ladder.slice().reverse().map((r) => ({ icon: r.icon, value: rankRange(r, ladder), text: r.note ? <>{r.name} – <i>{r.note}</i></> : r.name, on: r === mine }))} />
   );
 }
 

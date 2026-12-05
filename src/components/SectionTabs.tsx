@@ -24,7 +24,7 @@ export function SectionTabs({ edition, current, results, points, onOpen }: {
           >
             <span className="font-serif text-[14px]/[1.15] font-extrabold text-ink sm:text-[15px] md:text-lg">{m.nm}</span>
             {/* desk level: notched bar (one notch per title) filled up to today's points */}
-            <span className="mt-1 flex gap-[2px]" title={`${title.name} · ${pts} pts`} aria-hidden>
+            <span className="mt-1 flex gap-[2px]" title={`${title.name}${title.note ? `, ${title.note}` : ''} · ${pts} pts`} aria-hidden>
               {ladder.slice().reverse().map((x, k, all) => {
                 const lo = x.min, hi = k < all.length - 1 ? all[k + 1].min : top + 1;
                 const f = Math.max(0, Math.min(1, (pts - lo) / (hi - lo)));

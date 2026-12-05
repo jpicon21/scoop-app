@@ -76,7 +76,7 @@ describe('desk levels', () => {
       expect(rankFor(best, l)).toBe(l[0]);
       expect(rankFor(best - 1, l)).toBe(l[1]); // one point short of perfect is the next title down
       expect([m, rankFor(floor, l).name, rankFor(floor + 1, l).name]).toEqual([m, 'Intern', 'Assistant']);
-      // from Assistant up, each step costs more than the one before; Deputy's range is narrower than Senior's
+      // from Assistant up, each step costs more than the one before; the desk Editor's range is narrower than Deputy's
       const step = (i: number) => l[i - 1].min - l[i].min;
       expect([m, step(4) < step(3), step(3) < step(2), step(1) < step(2)]).toEqual([m, true, true, true]);
     }
@@ -84,16 +84,19 @@ describe('desk levels', () => {
     expect(hot.map((r) => rankRange(r, hot))).toEqual(['600', '445–599', '265–444', '160–264', '81–159', '0–80']);
     expect(deskLadder('spike').map((r) => r.min)).toEqual([450, 335, 200, 120, 61, 0]);
     expect(deskLadder('pulse').map((r) => r.min)).toEqual([325, 245, 150, 90, 51, 0]);
-    // an average answer of 31 is the top end of Reporter; a little better is Senior Reporter
+    expect(hot.map((r) => r.name)).toEqual(['J. Jonah Jameson', 'Trends Editor', 'Deputy Editor', 'Reporter', 'Assistant', 'Intern']);
+    expect(hot[0]).toMatchObject({ icon: '🕷️', note: 'Head of the Daily Scoop' });
+    // an average answer of 31 is the top end of Reporter; a little better is Deputy Editor
     expect(rankFor(8 * 31, hot).name).toBe('Reporter');
-    expect(rankFor(8 * 34, hot).name).toBe('Senior Reporter');
+    expect(rankFor(8 * 34, hot).name).toBe('Deputy Editor');
   });
   it("uses the day's own questions on a short day", () => {
     const l = deskLadder('spike', { ...edition, spike: edition.spike.slice(0, 2) }); // only 2 spikes that day
     expect(l.map((r) => r.min)).toEqual([150, 110, 65, 40, 21, 0]);
-    expect(rankFor(150, l).name).toBe('Investigations Editor');
+    expect(rankFor(150, l).name).toBe('J. Jonah Jameson');
+    expect(rankFor(149, l).name).toBe('Investigations Editor');
     // one Pulse question: perfect and the floor are the same 5, so it's Editor or Intern
-    expect(deskLadder('pulse', { ...edition, pulse: edition.pulse.slice(0, 2) }).map((r) => [r.name, r.min])).toEqual([['Data Editor', 5], ['Intern', 0]]);
+    expect(deskLadder('pulse', { ...edition, pulse: edition.pulse.slice(0, 2) }).map((r) => [r.name, r.min])).toEqual([['J. Jonah Jameson', 5], ['Intern', 0]]);
   });
 });
 
