@@ -16,6 +16,9 @@
 //      for each category's top answers (scripts/claude-pass.ts); remembered in the same cache. The same batch
 //      writes each Spike Watch story's kind and two hints, from the start of its Wikipedia summary and, when
 //      there are any, headlines saying why it's in the news.
+//   3d. In the news: GDELT's Global Knowledge Graph (scripts/news.ts) names the people and organizations in each
+//      quarter hour's English-language news; the day's counts, matched to the day's items, rank the in-the-news
+//      categories (most stories first). Without it, the day asks other categories.
 //   3c. What people are searching for and posting about (scripts/social.ts): Google Trends' "Trending now"
 //      searches, each matched to its Wikipedia article, are tried first for Spike Watch (up to 3 of the 6), and
 //      their news headlines, with Bluesky's trending topics that name a story, go to Claude for the hints.
@@ -29,10 +32,11 @@ import { createInterface } from 'node:readline';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { addDays, buildEdition, classify, eligibleTitle, ymd, type Cat } from '../worker/build';
 import { HOT_QUESTIONS, hotKeyBuckets, prepHot } from '../shared/game';
-import { CATEGORIES, NOT_LISTED, SEASON_TAGS, SURGE, parentOf, pickCategories, seasonsOf, surgeOf } from '../shared/categories';
+import { CATEGORIES, NOT_LISTED, SEASON_TAGS, SURGE, newsCatsOf, parentOf, pickCategories, seasonsOf, surgeOf } from '../shared/categories';
 import { makeRng } from '../shared/rng';
 import type { DeepList, Edition, HotItem } from '../shared/types';
 import { CLAUDE_MODEL, catOf, claudePass, type Ent, type PassCache } from './claude-pass';
+import { fetchNews, matchNews, type NewsItem } from './news';
 import { headlinesFor, parseTrendsRss, sameTopic, type SearchTrend } from './social';
 
 /** Entries kept per category: broad categories have far more articles read on a given day than narrow ones. */
@@ -306,9 +310,24 @@ async function lookupLabels(ids: string[], cache: Cache) {
 }
 
 // ---------------------------------------------------------------- 3. the lists
-function buildLists(views: Map<string, number>, titles: string[], cache: Cache) {
+/** An item's titles (its article and redirects to it) and their views that day. */
+type Read = { v: number; titles: string[] };
+const plainTitle = (t: string) => t.replace(/_/g, ' ').replace(/\s*\(.*?\)\s*/g, '').trim();
+/** The article's own title: the most-read of an item's titles (redirects to it come along as aliases). */
+const mainTitle = (it: Read, views: Map<string, number>) => it.titles.reduce((a, b) => (views.get(b)! > views.get(a)! ? b : a));
+
+/** A list entry for an item, worth `v`: its name (Wikidata label, else its article's title), with its other titles, aliases and nicknames. */
+function hotItem(q: string, it: Read, v: number, cache: Cache, views: Map<string, number>): HotItem {
+  const e = cache.ents[q], main = mainTitle(it, views);
+  const raw = e.l || main.replace(/_/g, ' ');
+  const n = raw.charAt(0).toUpperCase() + raw.slice(1);
+  const a = [...new Set([plainTitle(main), ...(e.a ?? []), ...(e.k ?? []), ...it.titles.filter((t) => t !== main).slice(0, 8).map(plainTitle)])].filter((x) => x && x !== n);
+  return a.length ? { n, v, a } : { n, v };
+}
+
+function buildLists(views: Map<string, number>, titles: string[], cache: Cache, news?: Map<string, number>) {
   // Group titles (articles and redirects to them) by item.
-  const items = new Map<string, { v: number; titles: string[] }>();
+  const items = new Map<string, Read>();
   for (const t of titles) {
     const q = cache.pages[t]?.[0], e = q && cache.ents[q], c = catOf(e || undefined);
     if (!e || c === '!' || (!c && !e.s?.length) || NOT_LISTED.has(q)) continue;
@@ -320,7 +339,7 @@ function buildLists(views: Map<string, number>, titles: string[], cache: Cache) 
   const lists: Partial<Record<Cat, HotItem[]>> = {};
   /** Each list's items in rank order, for the Claude pass. */
   const ids: Record<string, { q: string; n: string }[]> = {};
-  const byCat = new Map<Cat, [string, { v: number; titles: string[] }][]>();
+  const byCat = new Map<Cat, [string, Read][]>();
   for (const [q, it] of items) {
     const c = catOf(cache.ents[q]) as Cat;
     // Its own category, the broader one it's part of (a soccer player is also an athlete), and any seasonal ones (a
@@ -331,18 +350,48 @@ function buildLists(views: Map<string, number>, titles: string[], cache: Cache) 
     if (!HOT_QUESTIONS[c] || CATEGORIES[c]?.retired) continue;
     arr.sort((x, y) => y[1].v - x[1].v);
     lists[c] = arr.slice(0, capOf(c)).map(([q, it]) => {
-      const e = cache.ents[q];
-      // The article's own title is the most-viewed one; redirects to it come along as aliases.
-      const main = it.titles.reduce((a, b) => (views.get(b)! > views.get(a)! ? b : a));
-      const raw = e.l || main.replace(/_/g, ' ');
-      const n = raw.charAt(0).toUpperCase() + raw.slice(1);
-      const plain = (t: string) => t.replace(/_/g, ' ').replace(/\s*\(.*?\)\s*/g, '').trim();
-      const a = [...new Set([plain(main), ...(e.a ?? []), ...(e.k ?? []), ...it.titles.filter((t) => t !== main).slice(0, 8).map(plain)])].filter((x) => x && x !== n);
-      (ids[c] ??= []).push({ q, n });
-      return a.length ? { n, v: it.v, a } : { n, v: it.v };
+      const x = hotItem(q, it, it.v, cache, views);
+      (ids[c] ??= []).push({ q, n: x.n });
+      return x;
     });
   }
-  return { lists, ids };
+  // In the news: the items the news named (articles per item), most-named first, ties most-read first.
+  const byNews = new Map<Cat, [string, Read][]>();
+  for (const [q, n] of news ?? []) {
+    const it = items.get(q);
+    if (it && n > 0) for (const c of newsCatsOf(catOf(cache.ents[q]))) (byNews.get(c) ?? byNews.set(c, []).get(c)!).push([q, it]);
+  }
+  for (const [c, arr] of byNews) {
+    arr.sort((x, y) => news!.get(y[0])! - news!.get(x[0])! || y[1].v - x[1].v);
+    lists[c] = arr.slice(0, capOf(c)).map(([q, it]) => {
+      const x = hotItem(q, it, news!.get(q)!, cache, views);
+      (ids[c] ??= []).push({ q, n: x.n });
+      return x;
+    });
+  }
+  return { lists, ids, items };
+}
+
+/** Every item an in-the-news question could ask about, with the names the news might use for it. */
+function newsItems(items: Map<string, Read>, cache: Cache, views: Map<string, number>): NewsItem[] {
+  const out: NewsItem[] = [];
+  for (const [q, it] of items) {
+    const e = cache.ents[q], c = catOf(e);
+    if (!newsCatsOf(c).length) continue;
+    out.push({ q, v: it.v, person: !!CATEGORIES[c]?.people, names: [...new Set([e.l, plainTitle(mainTitle(it, views)), ...(e.a ?? [])].filter((x): x is string => !!x))] });
+  }
+  return out;
+}
+
+/** A GDELT file, or null if it isn't there (a quarter hour GDELT skipped). Plain User-Agent, like Google's and Bluesky's. */
+async function gdeltZip(url: string): Promise<Buffer | null> {
+  for (let i = 0; ; i++) {
+    const r = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { 'User-Agent': 'ScoopGame/0.2 (daily trivia game) nightly-build node' } }).catch((e) => e as Error);
+    if (r instanceof Response && r.ok) return Buffer.from(await r.arrayBuffer());
+    if (r instanceof Response && r.status === 404) return null;
+    if (i >= 2) { log(`  news: ${url}: ${r instanceof Response ? r.status : (r as Error).message}`); return null; }
+    await sleep(5000 * 2 ** i);
+  }
 }
 
 /** The start of an article's Wikipedia summary (its short description, then the lead), for the spike hints. '' if it can't be had. */
@@ -458,7 +507,23 @@ async function main() {
     saveCache(cache); // keep what we learned even if a lookup failed
   }
 
-  let { lists, ids } = buildLists(views, titles, cache);
+  let { lists, ids, items } = buildLists(views, titles, cache);
+
+  // In the news: how many of the day's English-language news articles named each item (GDELT), for the in-the-news
+  // questions. Without it (GDELT down), the day just asks other categories.
+  let news: Map<string, number> | undefined, newsNote = 'not counted';
+  try {
+    log('news: counting the day in GDELT');
+    const counts = await fetchNews(date, gdeltZip, log);
+    news = matchNews(counts, newsItems(items, cache, views));
+    newsNote = `${counts.files}/96 files, ${counts.articles} articles, ${counts.persons.size} people and ${counts.orgs.size} organizations named, ${news.size} matched to items`;
+    log(`news: ${newsNote}`);
+    if (counts.files < 48) { log('news: under half the day, left out'); news = undefined; newsNote += ' (under half the day, left out)'; }
+    else ({ lists, ids } = buildLists(views, titles, cache, news));
+  } catch (e) {
+    log('news failed:', String(e));
+    newsNote = `failed (${String(e)})`;
+  }
 
   // How hot each category is today (its top answers' views), against its usual: a final, an awards night or a death
   // makes one surge, and it's asked that day.
@@ -500,7 +565,7 @@ async function main() {
     edition.spike = edition.spike.map((x, i) => (written[i] ? { ...x, ...written[i] } : x));
     if (changed) {
       await lookupLabels(Object.keys(cache.ents).filter((q) => catOf(cache.ents[q]) && catOf(cache.ents[q]) !== '!' && cache.ents[q].l == null), cache).catch((e) => log('labels failed:', String(e)));
-      ({ lists, ids } = buildLists(views, titles, cache));
+      ({ lists, ids } = buildLists(views, titles, cache, news));
     }
     saveCache(cache);
   } else log('Claude pass off (no credentials; use --claude to run it with an `ant auth login` profile)');
@@ -518,9 +583,9 @@ async function main() {
 
   // Report: sizes and the top of each list, to eyeball before (or after) it goes out.
   const report = [`## Edition ${date}`, '', `What's Hot asks: ${asked.join(', ')}`, '', '| Category | Today | Last asked | Heat | Entries | Top 5 | Last |', '|---|---|---|---|---|---|---|',
-    ...Object.entries(lists).sort((a, b) => b[1]!.length - a[1]!.length).map(([c, l]) => `| ${c}${CATEGORIES[c]?.season ? ' (seasonal)' : ''} | ${asked.includes(c) ? '✓' : ''} | ${recent[c] ? `${recent[c]}d ago` : ''} | ${surge[c] != null ? `×${surge[c].toFixed(2)}` : ''} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} views |`),
+    ...Object.entries(lists).sort((a, b) => b[1]!.length - a[1]!.length).map(([c, l]) => `| ${c}${CATEGORIES[c]?.season ? ' (seasonal)' : ''} | ${asked.includes(c) ? '✓' : ''} | ${recent[c] ? `${recent[c]}d ago` : ''} | ${surge[c] != null ? `×${surge[c].toFixed(2)}` : ''} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} ${CATEGORIES[c]?.news ? 'stories' : 'views'} |`),
     '', `Claude: ${useClaude ? CLAUDE_MODEL : 'off'}${cache.pending ? ` (batch ${cache.pending.id} pending)` : ''}`, `Pulse ${edition.pulse.length} · Spike ${edition.spike.length} (${edition.spike.filter((x) => x.h).length} with Claude's hints: ${edition.spike.map((x) => x.k ?? '?').join(', ')}) · day list ${Object.values(edition.hot).flat().length}`,
-    `Trending on Google: ${google.size} matched to articles; in Spike: ${edition.spike.filter((x) => google.has(x.s)).map((x) => `${x.n} (${google.get(x.s)!.q}, ${google.get(x.s)!.traffic}+)`).join(', ') || 'none'} · Bluesky: ${bluesky.length} topics`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
+    `In the news (GDELT): ${newsNote}`, `Trending on Google: ${google.size} matched to articles; in Spike: ${edition.spike.filter((x) => google.has(x.s)).map((x) => `${x.n} (${google.get(x.s)!.q}, ${google.get(x.s)!.traffic}+)`).join(', ') || 'none'} · Bluesky: ${bluesky.length} topics`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
   console.log('\n' + report + '\n');
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, report + '\n', { flag: 'a' });
 

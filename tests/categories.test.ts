@@ -1,8 +1,8 @@
 // What's Hot categories (shared/categories.ts): the table is consistent, and each day's 8 rotate.
 import { describe, expect, it } from 'vitest';
 import {
-  ACTIVE_CATS, CATEGORIES, HOT_PER_DAY, MAX_SURGING, MIN_LIST, MIN_SEASONAL, SEASONAL, SURGE, byDescription, categoryOfQuestion,
-  familyOf, inSeason, pickCategories, seasonsOf, surgeOf,
+  ACTIVE_CATS, CATEGORIES, HOT_PER_DAY, MAX_SURGING, MIN_LIST, MIN_SEASONAL, NEWS_CATS, NEWS_PER_DAY, SEASONAL, SURGE, byDescription,
+  categoryOfQuestion, familyOf, inSeason, newsCatsOf, pickCategories, seasonsOf, surgeOf,
 } from '../shared/categories';
 import { makeRng } from '../shared/rng';
 
@@ -88,6 +88,24 @@ describe('the day\'s categories', () => {
     expect(day.slice(0, 2)).toEqual(['football', 'film']); // biggest surge first; pol was asked yesterday
     expect(day).not.toContain('music'); // a third surge waits its turn (asked 2 days ago, behind the 3-day-olds)
     expect(day).not.toContain('pol');
+  });
+  it(`asks ${NEWS_PER_DAY} in-the-news categories a day, oldest first, never alongside what they block`, () => {
+    const big = Object.fromEntries([...ACTIVE_CATS, ...NEWS_CATS].map((c) => [c, 5000]));
+    const lastAsked = { news: 1, newsStar: 1, newsSport: 2, newsPol: 3, newsBiz: 5 };
+    const day = pickCategories(big, lastAsked, makeRng('n').shuffle);
+    const asked = day.filter((c) => NEWS_CATS.includes(c));
+    expect(asked.sort()).toEqual(['newsBiz', 'newsPol']); // the two asked longest ago
+    for (const c of asked) for (const b of CATEGORIES[c].news!.blocks ?? []) expect([c, day.some((d) => familyOf(d) === familyOf(b))]).toEqual([c, false]);
+    expect(day.length).toBe(HOT_PER_DAY);
+    // without the news (GDELT down), the day is all rotation
+    expect(pickCategories(Object.fromEntries(ACTIVE_CATS.map((c) => [c, 5000])), {}, makeRng('n').shuffle).some((c) => NEWS_CATS.includes(c))).toBe(false);
+  });
+  it('knows which in-the-news questions an item answers', () => {
+    expect(newsCatsOf('soccer').sort()).toEqual(['news', 'newsSport']);
+    expect(newsCatsOf('pol').sort()).toEqual(['news', 'newsPol']);
+    expect(newsCatsOf('company')).toEqual(['newsBiz']);
+    expect(newsCatsOf('exec').sort()).toEqual(['news', 'newsBiz']);
+    expect(newsCatsOf('film')).toEqual([]);
   });
   it('measures a surge against the median of the days before', () => {
     expect(surgeOf(300, [100, 90, 110, 100, 1000])).toBe(3);
