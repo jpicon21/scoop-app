@@ -151,9 +151,9 @@ const bestOf = (m: Mode, cap: number) => (m === 'pulse' ? ladderMax(cap) : cap *
 export const sectionMax = (edition: Edition, m: Mode) => bestOf(m, capFor(edition, m));
 /**
  * The levels for one section's points on a day (`edition`; a full day's without it), highest first: a newsroom
- * character and their job (`note`, set in italics). What's Hot's set the scale (`HOT_LEVELS`): 📸 Jimmy Olsen
- * (Intern) 0–89, 👠 Carrie Bradshaw (Columnist) 90–159, 🐢 April O'Neil (Reporter) 160–264 (an average answer, 31, is
- * its top end), 📺 Ron Burgundy (Anchor) 265–498, 🕷️ J. Jonah Jameson (Editor-in-Chief) 499–600. Every section, and a
+ * surname and their job (`note`, set in italics). What's Hot's set the scale (`HOT_LEVELS`): 📸 Olsen (Intern) 0–89,
+ * 👠 Bradshaw (Columnist) 90–159, 🐢 O'Neil (Reporter) 160–264 (an average answer, 31, is its top end), 📺 Burgundy
+ * (Anchor) 265–498, 🕷️ Jameson (Editor-in-Chief) 499–600. The credit line is on the privacy page. Every section, and a
  * short day, starts each level at the same share of its own perfect score. On a full day:
  *   Spike   Intern 0–67, Columnist 68–119, Reporter 120–198, Anchor 199–373, Editor-in-Chief 374–450
  *   Pulse   Intern 0–48, Columnist 49–86,  Reporter 87–143,  Anchor 144–269, Editor-in-Chief 270–325
@@ -163,11 +163,11 @@ export const deskLadder = (m: Mode, edition?: Edition): Ladder => {
   const best = bestOf(m, edition ? capFor(edition, m) : CAPS[m]);
   const at = (hot: number) => Math.round((best * hot) / HOT_MAX);
   const ladder: Rank[] = [
-    { min: at(HOT_LEVELS.editor), max: best, name: 'J. Jonah Jameson', note: 'Editor-in-Chief', icon: '🕷️' },
-    { min: at(HOT_LEVELS.anchor), name: 'Ron Burgundy', note: 'Anchor', icon: '📺' },
-    { min: at(HOT_LEVELS.reporter), name: "April O'Neil", note: 'Reporter', icon: '🐢' },
-    { min: at(HOT_LEVELS.columnist), name: 'Carrie Bradshaw', note: 'Columnist', icon: '👠' },
-    { min: 0, name: 'Jimmy Olsen', note: 'Intern', icon: '📸' },
+    { min: at(HOT_LEVELS.editor), max: best, name: 'Jameson', note: 'Editor-in-Chief', icon: '🕷️' },
+    { min: at(HOT_LEVELS.anchor), name: 'Burgundy', note: 'Anchor', icon: '📺' },
+    { min: at(HOT_LEVELS.reporter), name: "O'Neil", note: 'Reporter', icon: '🐢' },
+    { min: at(HOT_LEVELS.columnist), name: 'Bradshaw', note: 'Columnist', icon: '👠' },
+    { min: 0, name: 'Olsen', note: 'Intern', icon: '📸' },
   ];
   // A very short day can bring titles together: from the top down, keep each only if it's below the one kept above.
   const out: Rank[] = [];

@@ -71,8 +71,8 @@ describe('levels', () => {
   it("are newsroom characters, on What's Hot's scale in every section", () => {
     const hot = deskLadder('hot');
     expect(hot.map((r) => [r.icon, r.name, r.note])).toEqual([
-      ['🕷️', 'J. Jonah Jameson', 'Editor-in-Chief'], ['📺', 'Ron Burgundy', 'Anchor'], ['🐢', "April O'Neil", 'Reporter'],
-      ['👠', 'Carrie Bradshaw', 'Columnist'], ['📸', 'Jimmy Olsen', 'Intern'],
+      ['🕷️', 'Jameson', 'Editor-in-Chief'], ['📺', 'Burgundy', 'Anchor'], ['🐢', "O'Neil", 'Reporter'],
+      ['👠', 'Bradshaw', 'Columnist'], ['📸', 'Olsen', 'Intern'],
     ]);
     expect(hot.map((r) => rankRange(r, hot))).toEqual(['499–600', '265–498', '160–264', '90–159', '0–89']);
     const spike = deskLadder('spike'), pulse = deskLadder('pulse');
@@ -85,16 +85,16 @@ describe('levels', () => {
       for (let i = 0; i < l.length - 1; i++) expect(Math.abs(l[i].min / best - hot[i].min / HOT_MAX)).toBeLessThan(0.5 / best + 1e-9);
     }
     // an average answer of 31 is the top end of Reporter; a little better is Anchor
-    expect(rankFor(8 * 31, hot).name).toBe("April O'Neil");
-    expect(rankFor(8 * 34, hot).name).toBe('Ron Burgundy');
-    expect(rankFor(498, hot).name).toBe('Ron Burgundy');
-    expect(rankFor(499, hot).name).toBe('J. Jonah Jameson');
+    expect(rankFor(8 * 31, hot).name).toBe("O'Neil");
+    expect(rankFor(8 * 34, hot).name).toBe('Burgundy');
+    expect(rankFor(498, hot).name).toBe('Burgundy');
+    expect(rankFor(499, hot).name).toBe('Jameson');
   });
   it("scales to the day's own questions on a short day", () => {
     const l = deskLadder('spike', { ...edition, spike: edition.spike.slice(0, 2) }); // only 2 spikes that day: perfect is 150
     expect(l.map((r) => r.min)).toEqual([125, 66, 40, 23, 0]);
     // one Pulse question (perfect is 5): the levels that round together keep the higher one
-    expect(deskLadder('pulse', { ...edition, pulse: edition.pulse.slice(0, 2) }).map((r) => [r.name, r.min])).toEqual([['J. Jonah Jameson', 4], ['Ron Burgundy', 2], ['April O\'Neil', 1], ['Jimmy Olsen', 0]]);
+    expect(deskLadder('pulse', { ...edition, pulse: edition.pulse.slice(0, 2) }).map((r) => [r.name, r.min])).toEqual([['Jameson', 4], ['Burgundy', 2], ['O\'Neil', 1], ['Olsen', 0]]);
   });
 });
 
