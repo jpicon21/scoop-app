@@ -134,19 +134,17 @@ export const RANKS = [
   { min: r50(0.1), name: 'Stringer', icon: '✏️' },
   { min: 0, name: 'Intern', icon: '☕' },
 ] as const;
-/** A title: the points it starts at, its name and icon, and a line set in italics after the name (`note`). */
-export interface Rank { min: number; name: string; icon: string; note?: string }
+/** A title: the points it starts at (and, for the top one, the most it goes to), its name and icon, and a line set in italics after the name (`note`). */
+export interface Rank { min: number; max?: number; name: string; icon: string; note?: string }
 /** A ladder of titles, highest first. */
 export type Ladder = readonly Rank[];
 export const rankFor = (points: number, ladder: Ladder = RANKS): Rank => ladder.find((r) => points >= r.min) ?? ladder[ladder.length - 1];
 export const rankRange = (r: Rank, ladder: Ladder = RANKS) => {
   const i = ladder.indexOf(r);
-  if (i === 0) return ladder === RANKS ? `${r.min}+` : `${r.min}`; // a desk's top title is one score: a perfect one
+  if (i === 0) return r.max == null ? `${r.min}+` : r.max > r.min ? `${r.min}–${r.max}` : `${r.min}`; // the levels' top runs to a perfect score
   return r.min === ladder[i - 1].min - 1 ? `${r.min}` : `${r.min}–${ladder[i - 1].min - 1}`;
 };
 
-/** Each section is a desk in the newsroom, with its own ladder up to running it. */
-export const DESKS: Record<Mode, string> = { hot: 'Trends', spike: 'Investigations', pulse: 'Data' };
 /** The most a section can score with `cap` questions: a perfect score. */
 const bestOf = (m: Mode, cap: number) => (m === 'pulse' ? ladderMax(cap) : cap * maxPoints(m));
 /** The most a section can score that day, a perfect score: 600, 450 and 325 on a full day. */
@@ -158,27 +156,31 @@ export const sectionMax = (edition: Edition, m: Mode) => bestOf(m, capFor(editio
 export const sectionFloor = (m: Mode, cap: number) => cap * tiersFor(m)[tiersFor(m).length - 1].min;
 
 /**
- * Desk titles for one section's points on a day (`edition`; a full day's without it), highest first. ☕ Intern runs up
- * to the floor (`sectionFloor`: every answer right at its lowest value), 🕷️ J. Jonah Jameson (Head of the Daily Scoop)
- * is a perfect score and nothing else, and the titles between are built up from the floor: shares of the way from it
- * to perfect (`DESK_SHARES`), rounded to 5. Each step up costs more than the last, and the desk Editor's range is
- * narrower than Deputy Editor's. An average answer (31) is the top end of Reporter. On a full day:
- *   What's Hot  Intern 0–80, Assistant 81–159, Reporter 160–264, Deputy Editor 265–444, Trends Editor 445–599, JJJ 600
- *   Spike       Intern 0–60, Assistant 61–119, Reporter 120–199, Deputy Editor 200–334, Investigations Editor 335–449, JJJ 450
- *   Pulse       Intern 0–50, Assistant 51–89,  Reporter 90–149,  Deputy Editor 150–244, Data Editor 245–324, JJJ 325
+ * The levels for one section's points on a day (`edition`; a full day's without it), highest first: a newsroom
+ * character and their job (`note`, set in italics). 🕷️ J. Jonah Jameson (Editor-in-Chief) takes the top 101 points up
+ * to a perfect score (`TOP_RANGE`, fewer on a short day). 📸 Jimmy Olsen (Intern) runs up to 9 past every answer right
+ * at the section's lowest value (`sectionFloor` + `INTERN_PAST`). Between them, 👠 Carrie Bradshaw (Columnist) starts
+ * where Intern ends, and 🐢 April O'Neil (Reporter) and 📺 Ron Burgundy (Anchor) at 15% and 36% of the way from the
+ * floor to perfect (`LEVEL_SHARES`), rounded to 5, so an average answer (31) is the top end of Reporter. On a full day:
+ *   What's Hot  Intern 0–89, Columnist 90–159, Reporter 160–264, Anchor 265–498, Editor-in-Chief 499–600
+ *   Spike       Intern 0–69, Columnist 70–119, Reporter 120–199, Anchor 200–348, Editor-in-Chief 349–450
+ *   Pulse       Intern 0–59, Columnist 60–89,  Reporter 90–149,  Anchor 150–223, Editor-in-Chief 224–325
  */
-export const DESK_SHARES = { reporter: 0.15, deputy: 0.36, editor: 0.7 } as const;
+export const LEVEL_SHARES = { reporter: 0.15, anchor: 0.36 } as const;
+/** Points below a perfect score that still make Editor-in-Chief on a full day (scaled by the day's questions). */
+export const TOP_RANGE = 101;
+/** Intern runs this far past the floor: What's Hot 0–89, Spike 0–69, Pulse 0–59 on a full day. */
+export const INTERN_PAST = 9;
 export const deskLadder = (m: Mode, edition?: Edition): Ladder => {
   const cap = edition ? capFor(edition, m) : CAPS[m];
   const best = bestOf(m, cap), floor = sectionFloor(m, cap);
-  const at = (f: number) => Math.round((floor + (best - floor) * f) / 5) * 5;
+  const at = (f: number) => Math.round((floor + (best - floor) * f) / 5) * 5, columnist = floor + INTERN_PAST + 1;
   const ladder: Rank[] = [
-    { min: best, name: 'J. Jonah Jameson', note: 'Head of the Daily Scoop', icon: '🕷️' },
-    { min: at(DESK_SHARES.editor), name: `${DESKS[m]} Editor`, icon: '👑' },
-    { min: at(DESK_SHARES.deputy), name: 'Deputy Editor', icon: '🖋️' },
-    { min: at(DESK_SHARES.reporter), name: 'Reporter', icon: '🎙️' },
-    { min: floor + 1, name: 'Assistant', icon: '📋' },
-    { min: 0, name: 'Intern', icon: '☕' },
+    { max: best, min: Math.min(best, Math.max(columnist, best - Math.round((TOP_RANGE * cap) / CAPS[m]))), name: 'J. Jonah Jameson', note: 'Editor-in-Chief', icon: '🕷️' },
+    { min: at(LEVEL_SHARES.anchor), name: 'Ron Burgundy', note: 'Anchor', icon: '📺' },
+    { min: at(LEVEL_SHARES.reporter), name: "April O'Neil", note: 'Reporter', icon: '🐢' },
+    { min: columnist, name: 'Carrie Bradshaw', note: 'Columnist', icon: '👠' },
+    { min: 0, name: 'Jimmy Olsen', note: 'Intern', icon: '📸' },
   ];
   // A very short day can bring titles together: from the top down, keep each only if it's below the one kept above.
   const out: Rank[] = [];

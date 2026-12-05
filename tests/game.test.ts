@@ -66,37 +66,34 @@ describe('Pulse ladder', () => {
   it('10 for 10 is 325', () => expect(ladderMax(10)).toBe(325));
 });
 
-describe('desk levels', () => {
+describe('levels', () => {
   const modes = ['hot', 'spike', 'pulse'] as const;
-  it('runs Intern up to every answer right at its lowest value, and Editor is a perfect score only', () => {
+  it('are newsroom characters, Jimmy Olsen up to 9 past every answer right at its lowest value, J. Jonah Jameson the top 101 points', () => {
     expect(modes.map((m) => sectionFloor(m, CAPS[m]))).toEqual([80, 60, 50]);
-    for (const m of modes) {
-      const best = sectionMax(edition, m), floor = sectionFloor(m, capFor(edition, m)), l = deskLadder(m, edition);
-      expect(l[0].min).toBe(best);
-      expect(rankFor(best, l)).toBe(l[0]);
-      expect(rankFor(best - 1, l)).toBe(l[1]); // one point short of perfect is the next title down
-      expect([m, rankFor(floor, l).name, rankFor(floor + 1, l).name]).toEqual([m, 'Intern', 'Assistant']);
-      // from Assistant up, each step costs more than the one before; the desk Editor's range is narrower than Deputy's
-      const step = (i: number) => l[i - 1].min - l[i].min;
-      expect([m, step(4) < step(3), step(3) < step(2), step(1) < step(2)]).toEqual([m, true, true, true]);
-    }
     const hot = deskLadder('hot');
-    expect(hot.map((r) => rankRange(r, hot))).toEqual(['600', '445–599', '265–444', '160–264', '81–159', '0–80']);
-    expect(deskLadder('spike').map((r) => r.min)).toEqual([450, 335, 200, 120, 61, 0]);
-    expect(deskLadder('pulse').map((r) => r.min)).toEqual([325, 245, 150, 90, 51, 0]);
-    expect(hot.map((r) => r.name)).toEqual(['J. Jonah Jameson', 'Trends Editor', 'Deputy Editor', 'Reporter', 'Assistant', 'Intern']);
-    expect(hot[0]).toMatchObject({ icon: '🕷️', note: 'Head of the Daily Scoop' });
-    // an average answer of 31 is the top end of Reporter; a little better is Deputy Editor
-    expect(rankFor(8 * 31, hot).name).toBe('Reporter');
-    expect(rankFor(8 * 34, hot).name).toBe('Deputy Editor');
+    expect(hot.map((r) => [r.icon, r.name, r.note])).toEqual([
+      ['🕷️', 'J. Jonah Jameson', 'Editor-in-Chief'], ['📺', 'Ron Burgundy', 'Anchor'], ['🐢', "April O'Neil", 'Reporter'],
+      ['👠', 'Carrie Bradshaw', 'Columnist'], ['📸', 'Jimmy Olsen', 'Intern'],
+    ]);
+    expect(hot.map((r) => rankRange(r, hot))).toEqual(['499–600', '265–498', '160–264', '90–159', '0–89']);
+    const spike = deskLadder('spike'), pulse = deskLadder('pulse');
+    expect(spike.map((r) => rankRange(r, spike))).toEqual(['349–450', '200–348', '120–199', '70–119', '0–69']);
+    expect(pulse.map((r) => rankRange(r, pulse))).toEqual(['224–325', '150–223', '90–149', '60–89', '0–59']);
+    for (const m of modes) {
+      const l = deskLadder(m, edition), floor = sectionFloor(m, capFor(edition, m));
+      expect([m, rankFor(sectionMax(edition, m), l).name, rankFor(floor + 9, l).name, rankFor(floor + 10, l).name]).toEqual([m, 'J. Jonah Jameson', 'Jimmy Olsen', 'Carrie Bradshaw']);
+    }
+    // an average answer of 31 is the top end of Reporter; a little better is Anchor
+    expect(rankFor(8 * 31, hot).name).toBe("April O'Neil");
+    expect(rankFor(8 * 34, hot).name).toBe('Ron Burgundy');
+    expect(rankFor(498, hot).name).toBe('Ron Burgundy');
+    expect(rankFor(499, hot).name).toBe('J. Jonah Jameson');
   });
-  it("uses the day's own questions on a short day", () => {
+  it("scales to the day's own questions on a short day", () => {
     const l = deskLadder('spike', { ...edition, spike: edition.spike.slice(0, 2) }); // only 2 spikes that day
-    expect(l.map((r) => r.min)).toEqual([150, 110, 65, 40, 21, 0]);
-    expect(rankFor(150, l).name).toBe('J. Jonah Jameson');
-    expect(rankFor(149, l).name).toBe('Investigations Editor');
-    // one Pulse question: perfect and the floor are the same 5, so it's Editor or Intern
-    expect(deskLadder('pulse', { ...edition, pulse: edition.pulse.slice(0, 2) }).map((r) => [r.name, r.min])).toEqual([['J. Jonah Jameson', 5], ['Intern', 0]]);
+    expect(l.map((r) => r.min)).toEqual([116, 65, 40, 30, 0]);
+    // one Pulse question: perfect and the floor are the same 5, so it's the top or the bottom
+    expect(deskLadder('pulse', { ...edition, pulse: edition.pulse.slice(0, 2) }).map((r) => [r.name, r.min])).toEqual([['J. Jonah Jameson', 5], ['Jimmy Olsen', 0]]);
   });
 });
 

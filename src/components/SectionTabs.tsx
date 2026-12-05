@@ -4,7 +4,7 @@ import type { Edition } from '../../shared/types';
 import { MODES } from '../game/modes';
 import type { Results } from '../lib/results';
 
-/** The three sections, each with today's desk title and a bar toward running that desk. */
+/** The three sections, each with today's level and a bar up through the levels. */
 export function SectionTabs({ edition, current, results, points, onOpen }: {
   edition: Edition; current: Mode; results: Results; points: Record<Mode, number | null>; onOpen: (m: Mode) => void;
 }) {
@@ -13,7 +13,7 @@ export function SectionTabs({ edition, current, results, points, onOpen }: {
       {MODES.map((m) => {
         const r = results[m.id], done = r != null, sel = m.id === current;
         const pts = points[m.id] ?? 0, ladder = deskLadder(m.id, edition), title = rankFor(pts, ladder);
-        const top = ladder[0].min, i = ladder.indexOf(title);
+        const top = ladder[0], i = ladder.indexOf(title);
         return (
           <button
             key={m.id}
@@ -26,7 +26,8 @@ export function SectionTabs({ edition, current, results, points, onOpen }: {
             {/* desk level: notched bar (one notch per title) filled up to today's points */}
             <span className="mt-1 flex gap-[2px]" title={`${title.name}${title.note ? `, ${title.note}` : ''} · ${pts} pts`} aria-hidden>
               {ladder.slice().reverse().map((x, k, all) => {
-                const lo = x.min, hi = k < all.length - 1 ? all[k + 1].min : top + 1;
+                // the top notch fills across the top title's range, full at a perfect score
+                const lo = x.min, hi = k < all.length - 1 ? all[k + 1].min : top.max != null && top.max > top.min ? top.max : top.min + 1;
                 const f = Math.max(0, Math.min(1, (pts - lo) / (hi - lo)));
                 return (
                   <i key={x.name} className="relative h-1 flex-1 overflow-hidden bg-line">
@@ -36,7 +37,7 @@ export function SectionTabs({ edition, current, results, points, onOpen }: {
               })}
             </span>
             <span className={`truncate font-sans text-[11px] md:text-xs ${done ? 'font-semibold text-ink' : 'text-mute'}`}>
-              {r == null ? 'Unread' : <>{title.icon} <span className="hidden sm:inline">{title.name}</span><span className="sm:hidden">{title.name.replace(/^(Investigations|Trends|Data) /, '')}</span></>}
+              {r == null ? 'Unread' : <>{title.icon} {title.name}</>}
             </span>
             {done && <span className="font-sans text-[11px] text-mute md:text-xs">{r} right · {pts} pts</span>}
           </button>

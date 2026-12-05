@@ -233,7 +233,7 @@ export function KeyTable({ title, rows, wide, big, fold, className = '' }: { tit
   );
 }
 
-/** The section's desk titles on that day's edition and the points each takes, yours marked. */
+/** The section's levels on that day's edition and the points each takes, yours marked. */
 export function LevelKey({ mode, points, edition, fold, className = '' }: { mode: Mode; points: number; edition: Edition; fold?: Fold; className?: string }) {
   const ladder = deskLadder(mode, edition), mine = rankFor(points, ladder);
   return (

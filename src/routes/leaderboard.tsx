@@ -21,7 +21,7 @@ export const Route = createFileRoute('/leaderboard')({
   component: Leaderboard,
 });
 
-/** A section's desk title for that many points, on today's edition (a full day's until it's loaded). */
+/** A section's level for that many points, on today's edition (a full day's until it's loaded). */
 function useLevel() {
   const { data: edition } = useQuery(editionQuery);
   return (m: Mode, pts: number) => rankFor(pts, deskLadder(m, edition && !edition.practice ? edition : undefined));
@@ -97,7 +97,7 @@ function Leaderboard() {
 }
 
 /**
- * A player's day as four squares: each section's points, rank and desk title, then the total.
+ * A player's day as four squares: each section's points, rank and level, then the total.
  * Under the title it's your day and doubles as the board picker (tap a square; the one showing is
  * highlighted like a tab). In an opened row it's that player's day, read-only.
  */

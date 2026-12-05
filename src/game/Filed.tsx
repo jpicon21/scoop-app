@@ -1,6 +1,6 @@
 // A filed section: your score in red and the Chart / Questions tabs, pinned; under them, scrolling, either your rank
 // among today's players over the points chart, or the questions (cards with every answer that would have counted, one
-// after another); at the foot, the section's levels (desk titles and their point ranges) and the scoring legend.
+// after another); at the foot, the section's levels (newsroom characters and their point ranges) and the scoring legend.
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
