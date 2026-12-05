@@ -37,7 +37,7 @@ export function EditionOverview({ edition, results, logs }: { edition: Edition; 
         <b className="block font-serif text-[15px]">Today's edition</b>
         <b className="text-press">{points} pts</b> · <span className="text-[9.5px] align-[1px]">✅</span> {right}/{cap}{bonus ? ` · 🗞️ +${PERFECT_BONUS}` : ''}{rank !== '—' ? <> · {rank}</> : null} · {filed}/3 played
       </div>
-      <ShareButton word text={editionShareText(played, points, bonus)} label="Share today's edition" />
+      <ShareButton word text={editionShareText(edition.date, played, points, bonus)} label="Share today's edition" />
     </div>
   );
 }

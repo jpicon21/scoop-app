@@ -75,7 +75,7 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
           <span className="font-sans text-[12px] font-semibold tracking-wider text-press uppercase">pts</span>
           {!!log?.hints && <span className="font-sans text-[11.5px] text-mute">after 💡 {plural(log.hints, 'hint')} ({hintCostText(log.hintCost ?? log.hints * HINT_COST)})</span>}
         </p>
-        <ShareButton text={sectionShareText(mode, log)} label="Share this section" className="mt-2.5" />
+        <ShareButton text={sectionShareText(edition.date, mode, log)} label="Share this section" className="mt-2.5" />
       </div>
       <div role="tablist" aria-label="Review" className="flex shrink-0 self-start border border-ink font-sans text-[13px] font-semibold">
         {(['chart', 'questions'] as const).map((v) => (

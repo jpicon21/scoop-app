@@ -9,31 +9,31 @@ const log = (mode: RunLog['mode'], points: number, streak: number, pts: number[]
 } as unknown as RunLog);
 
 describe('share text', () => {
-  beforeAll(() => { vi.stubGlobal('location', { origin: 'https://dailyscoop.app' }); vi.useFakeTimers({ now: new Date('2026-12-04T12:00:00Z') }); });
-  afterAll(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+  beforeAll(() => { vi.stubGlobal('location', { origin: 'https://dailyscoop.app' }); });
+  afterAll(() => { vi.unstubAllGlobals(); });
 
-  it('the edition share is each section played, as its own share shows it, under the day\'s total', () => {
+  it('the edition share is the masthead, the total, then each section played, as its own share shows it', () => {
     const spike = log('spike', 85, 0, [50, 0, 35]), pulse = log('pulse', 10, 2, [5, 5, 0]);
-    expect(editionShareText([{ mode: 'spike', log: spike }, { mode: 'pulse', log: pulse }], 95, 0)).toBe([
-      'The Daily Scoop · Dec 4',
-      "Today's edition · 95 pts",
+    expect(editionShareText('2026-12-05', [{ mode: 'spike', log: spike }, { mode: 'pulse', log: pulse }], 95, 0)).toBe([
+      'The Daily Scoop. Vol. I, No. 3',
+      '95 pts',
       '',
-      '🔎 Spike Watch · 85 pts',
+      'Spike Watch · 85 pts',
       '🚨  ❌  📡',
       '',
-      '💓 Pulse · 🔥 2 in a row · 10 pts',
+      'Pulse · 🔥 2 in a row · 10 pts',
       '',
       'https://dailyscoop.app',
     ].join('\n'));
     // the same lines a single section's share has
-    expect(sectionShareText('spike', spike)).toContain('🔎 Spike Watch · 85 pts\n\n🚨  ❌  📡');
+    expect(sectionShareText('2026-12-05', 'spike', spike)).toBe('The Daily Scoop. Vol. I, No. 3\nSpike Watch · 85 pts\n\n🚨  ❌  📡\n\nhttps://dailyscoop.app');
   });
 
   it('a Spike run with hints says how many were taken', () => {
-    expect(sectionShareText('spike', { ...log('spike', 81, 0, [50, 35]), hints: 2 })).toContain('🔎 Spike Watch · 81 pts · 💡 2\n\n🚨  📡');
+    expect(sectionShareText('2026-12-05', 'spike', { ...log('spike', 81, 0, [50, 35]), hints: 2 })).toContain('Spike Watch · 81 pts · 💡 2\n\n🚨  📡');
   });
 
   it('shows the Front Page bonus when every question was right', () => {
-    expect(editionShareText([], 1352, 150).split('\n')[1]).toBe("Today's edition · 1352 pts · 🗞️ +150");
+    expect(editionShareText('2026-12-05', [], 1352, 150).split('\n')[1]).toBe('1352 pts · 🗞️ +150');
   });
 });
