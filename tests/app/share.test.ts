@@ -13,15 +13,16 @@ describe('share text', () => {
   afterAll(() => { vi.unstubAllGlobals(); });
 
   it('the edition share is the masthead, the total, then each section played, as its own share shows it', () => {
-    const spike = log('spike', 85, 0, [50, 0, 35]), pulse = log('pulse', 10, 2, [5, 5, 0]);
-    expect(editionShareText('2026-12-05', [{ mode: 'spike', log: spike }, { mode: 'pulse', log: pulse }], 95, 0)).toBe([
+    const spike = log('spike', 85, 0, [50, 0, 35]), pulse = log('pulse', 35, 2, [10, 25, 0]);
+    expect(editionShareText('2026-12-05', [{ mode: 'spike', log: spike }, { mode: 'pulse', log: pulse }], 120, 0)).toBe([
       'The Daily Scoop. Vol. I, No. 3',
-      '95 pts',
+      '120 pts',
       '',
       'Spike Watch · 85 pts',
       '🚨  ❌  📡',
       '',
-      'Pulse · 🔥 2 in a row · 10 pts',
+      'Pulse · 35 pts · 🔥 2',
+      '📻  📺  ❌',
       '',
       'https://dailyscoop.app',
     ].join('\n'));
