@@ -15,9 +15,11 @@ const TRENDING_SPIKES = 3;
 import type { Edition, HotItem, PulseItem, SpikeItem } from '../shared/types';
 import { makeRng } from '../shared/rng';
 import { CAPS } from '../shared/game';
+import { CATEGORIES, OCC_CAT, TYPE_CAT, WEAK_OCC_CAT, byDescription } from '../shared/categories';
 export type { Edition, HotItem, PulseItem, SpikeItem };
 
-export type Cat = 'film' | 'tv' | 'actor' | 'music' | 'sport' | 'tech' | 'pol' | 'biz';
+/** A What's Hot category (shared/categories.ts). */
+export type Cat = string;
 
 const WM = 'https://wikimedia.org/api/rest_v1/metrics/pageviews';
 const NAMESPACES = new Set(['Special', 'Wikipedia', 'File', 'Portal', 'Help', 'Template', 'Category', 'Talk', 'User', 'Draft', 'Module', 'MediaWiki', 'Main_Page']);
@@ -33,32 +35,11 @@ const ADULT_OCCUPATIONS = new Set(['Q488111', 'Q1079215', 'Q3286043', 'Q8193763'
 const ADULT_TYPES = new Set(['Q185529']);
 const GRIM_TYPES = new Set(['Q21480300', 'Q2223653', 'Q132821', 'Q149086', 'Q3882219', 'Q2252077', 'Q1139665', 'Q13418847', 'Q750215', 'Q217327', 'Q41397', 'Q7283']);
 
-const TYPE_CAT: Record<string, Cat> = {
-  // films
-  Q11424: 'film', Q24869: 'film', Q202866: 'film', Q506240: 'film', Q229390: 'film', Q24862: 'film', Q93204: 'film',
-  // TV
-  Q5398426: 'tv', Q1259759: 'tv', Q526877: 'tv', Q21191270: 'tv', Q3464665: 'tv', Q15416: 'tv', Q63952888: 'tv', Q117467246: 'tv',
-  // companies, apps, games, websites
-  Q7889: 'tech', Q4830453: 'tech', Q783794: 'tech', Q6881511: 'tech', Q891723: 'tech', Q35127: 'tech', Q7397: 'tech', Q1668024: 'tech', Q166142: 'tech', Q210167: 'tech', Q19967801: 'tech', Q2001305: 'tech', Q431289: 'tech', Q167270: 'tech',
-  // bands
-  Q215380: 'music', Q5741069: 'music', Q2088357: 'music', Q9212979: 'music', Q641066: 'music',
-};
-const OCC_CAT: Record<string, Cat> = {
-  // acting
-  Q33999: 'actor', Q10800557: 'actor', Q10798782: 'actor', Q2405480: 'actor', Q2259451: 'actor', Q245068: 'actor', Q2526255: 'actor', Q3455803: 'actor',
-  // music
-  Q177220: 'music', Q639669: 'music', Q2252262: 'music', Q488205: 'music', Q36834: 'music', Q753110: 'music', Q855091: 'music', Q130857: 'music', Q183945: 'music', Q386854: 'music',
-  // sport
-  Q2066131: 'sport', Q937857: 'sport', Q19204627: 'sport', Q3665646: 'sport', Q10871364: 'sport', Q10833314: 'sport', Q11338576: 'sport', Q12299841: 'sport', Q10873124: 'sport', Q11774891: 'sport', Q11607585: 'sport', Q13474373: 'sport', Q3246315: 'sport', Q18515558: 'sport', Q628099: 'sport', Q378622: 'sport', Q10349745: 'sport', Q11303721: 'sport', Q10843402: 'sport', Q15117302: 'sport', Q41583: 'sport', Q11513337: 'sport', Q13381863: 'sport', Q13382576: 'sport',
-  // politics
-  Q82955: 'pol', Q193391: 'pol', Q372436: 'pol', Q30461: 'pol', Q16533: 'pol', Q1259917: 'pol',
-  // business and creators
-  Q43845: 'biz', Q131524: 'biz', Q557880: 'biz', Q484876: 'biz', Q17125263: 'biz', Q12362622: 'biz', Q205375: 'biz', Q806798: 'biz', Q2961975: 'biz',
-};
-const PULSE_TAG: Record<Cat, string> = { film: 'Film', tv: 'TV', actor: 'Film & TV', music: 'Music', sport: 'Sports', tech: 'Tech', pol: 'Politics', biz: 'Business' };
+// Categories come from Wikidata: a person's occupation, anything else's type (shared/categories.ts).
+const PULSE_TAG = (c: Cat) => CATEGORIES[c]?.tag ?? 'In the news';
 
 interface Article { article: string; views: number }
-export interface Entity { label?: string; aliases: string[]; p31: string[]; p106: string[] }
+export interface Entity { label?: string; aliases: string[]; p31: string[]; p106: string[]; /** English description, "American actress and singer". */ desc?: string }
 
 function ymd(d: Date) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
@@ -139,8 +120,10 @@ export function classify(e: Entity | undefined): { cat?: Cat; grim: boolean } {
   if (e.p31.some((t) => GRIM_TYPES.has(t) || ADULT_TYPES.has(t))) return { grim: true };
   if (e.p106.some((o) => ADULT_OCCUPATIONS.has(o))) return { grim: true };
   if (e.p31.includes('Q5')) {
-    for (const o of e.p106) if (OCC_CAT[o]) return { cat: OCC_CAT[o], grim: false };
-    return { grim: false };
+    // A description that names none of the categories their occupations fit: known for something else, left for Claude.
+    const cats = [...new Set([...e.p106.map((o) => OCC_CAT[o]), ...e.p106.map((o) => WEAK_OCC_CAT[o])].filter(Boolean))];
+    const cat = e.desc ? byDescription(e.desc, cats) : cats[0];
+    return cat ? { cat, grim: false } : { grim: false };
   }
   for (const t of e.p31) if (TYPE_CAT[t]) return { cat: TYPE_CAT[t], grim: false };
   return { grim: false };
@@ -194,7 +177,7 @@ export async function buildEdition(day: Date, ua: string, budget = SUBREQUESTS, 
       const aliases = [...new Set([a.article.replace(/_/g, ' ').replace(/\s*\(.*?\)\s*/g, ''), ...(e?.aliases ?? [])])].filter((x) => x && x !== n);
       (hot[cat] ??= []).push(aliases.length ? { n, v: a.views, a: aliases } : { n, v: a.views });
     }
-    if (pulse.length < 120 && (cat || pulse.length < 60)) pulse.push({ n, s: a.article, v: a.views, t: cat ? PULSE_TAG[cat] : 'In the news' });
+    if (pulse.length < 120 && (cat || pulse.length < 60)) pulse.push({ n, s: a.article, v: a.views, t: cat ? PULSE_TAG(cat) : 'In the news' });
   }
   for (const k of Object.keys(hot)) if (hot[k].length < 6) delete hot[k];
 

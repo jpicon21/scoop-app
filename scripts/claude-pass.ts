@@ -16,6 +16,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { writeFileSync } from 'node:fs';
 import { HINT_MAX, SPIKE_KINDS, hintLeaks } from '../shared/game';
+import { ACTIVE_CATS, CATEGORIES } from '../shared/categories';
 
 export const CLAUDE_MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
 /** Titles sent for sorting per night, most-read first. */
@@ -25,8 +26,8 @@ const NICK_TOP = 200;
 /** Items per request. */
 const CHUNK = 100;
 
-type Cat = 'film' | 'tv' | 'actor' | 'music' | 'sport' | 'tech' | 'pol' | 'biz';
-const CATS: Cat[] = ['film', 'tv', 'actor', 'music', 'sport', 'tech', 'pol', 'biz'];
+/** The categories Claude can sort into: every active What's Hot category (shared/categories.ts). */
+const CATS = ACTIVE_CATS;
 
 /**
  * A cached item (see nightly.ts). `c`: Wikidata's category ('' none, '!' grim); `x`: Claude's, for items
@@ -54,16 +55,11 @@ const SPIKE_ID = 's0';
 
 const CLASSIFY_SYSTEM = `You sort English Wikipedia articles into the categories of a daily trivia game, where players name things people are reading about. For each article title, pick the one category it belongs to, or "none":
 
-- film: a movie or film series
-- tv: a TV series, show, miniseries or reality show
-- actor: a person known mainly as an actor or actress
-- music: a person known mainly as a singer, rapper, musician, DJ or composer, or a band or music group
-- sport: a person known mainly as an athlete, coach or sports manager
-- tech: a company, brand, app, website, video game, software or tech product
-- pol: a person known mainly as a politician, head of state or government official
-- biz: a person known mainly as a business executive, founder, investor, or online creator (YouTuber, streamer, influencer)
+${CATS.map((c) => `- ${c}: ${CATEGORIES[c].about}`).join('\n')}
 
-Use "none" for everything else: places, events, concepts, lists, sports teams and seasons, fictional characters, and people known mainly for a crime, a death, an accident or a scandal. When a title is ambiguous, choose the meaning a reader that day most likely wanted.`;
+For a person, pick what they're known for most. Pick the most specific category that fits (a soccer player is "soccer", not "sport"; a rapper is "rapper", not "music").
+
+Use "none" for everything else: events, sports seasons and tournaments, concepts, lists, and people known mainly for a crime, a death, an accident or a scandal. When a title is ambiguous, choose the meaning a reader that day most likely wanted.`;
 
 const NICK_SYSTEM = `You help a trivia game recognise answers. For each entry (a name and its category), list what players might type for it instead of the full name: common nicknames, short names, surnames people use alone, abbreviations and acronyms, alternate or original titles, and very common misspellings.
 

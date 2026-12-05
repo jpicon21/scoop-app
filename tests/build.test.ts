@@ -96,5 +96,32 @@ describe('classify', () => {
     expect(classify(e(['Q5'], ['Q33999', 'Q488111']))).toEqual({ grim: true }); // pornographic film actor
     expect(classify(e(['Q185529']))).toEqual({ grim: true }); // pornographic film
     expect(classify(e(['Q11424']))).toEqual({ cat: 'film', grim: false });
+    // the finer categories
+    expect(classify(e(['Q5'], ['Q937857']))).toEqual({ cat: 'soccer', grim: false }); // association football player
+    expect(classify(e(['Q5'], ['Q17125263', 'Q33999']))).toEqual({ cat: 'creator', grim: false }); // YouTuber first, then actor
+    expect(classify(e(['Q5'], ['Q1259917']))).toEqual({ cat: 'music', grim: false }); // violinist (was filed under politics)
+    expect(classify(e(['Q7889']))).toEqual({ cat: 'game', grim: false }); // video game
+    expect(classify(e(['Q15632617']))).toEqual({ cat: 'character', grim: false }); // fictional human
+    expect(classify(e(['Q63952888']))).toEqual({ cat: 'anime', grim: false }); // anime television series
+    expect(classify(e(['Q4830453']))).toEqual({ cat: 'company', grim: false });
+    expect(classify(e(['Q5'], ['Q8246794x']))).toEqual({ grim: false }); // an occupation with no category
+    expect(classify(e(['Q5'], ['Q36180', 'Q82955']))).toEqual({ cat: 'pol', grim: false }); // writer is weak: a politician who writes
+    expect(classify(e(['Q5'], ['Q36180']))).toEqual({ cat: 'author', grim: false }); // ...but a writer and nothing else is an author
+    expect(classify(e(['Q5'], ['Q947873', 'Q19204627']))).toEqual({ cat: 'football', grim: false }); // a player who presents
+  });
+  it('picks between a person\'s categories by what their description names first', () => {
+    const p = (p106: string[], desc: string): Entity => ({ aliases: [], p31: ['Q5'], p106, desc });
+    const actorSinger = ['Q177220', 'Q33999']; // singer, actor
+    expect(classify(p(actorSinger, 'American actress and singer (born 1996)')).cat).toBe('actor');
+    expect(classify(p(actorSinger, 'American singer, songwriter, and dancer (1958–2009)')).cat).toBe('music');
+    expect(classify(p(['Q36180', 'Q82955'], 'American politician (born 1949)')).cat).toBe('pol'); // writer, politician
+    expect(classify(p(['Q33999', 'Q2526255'], 'American filmmaker (born 1946)')).cat).toBe('director'); // a director who acted
+    expect(classify(p(['Q33999', 'Q245068'], 'American stand-up comedian and actor')).cat).toBe('comedian');
+    expect(classify(p(['Q82955', 'Q116'], 'King of the United Kingdom from 1910 to 1936')).cat).toBe('royal'); // politician, monarch
+    expect(classify(p(['Q628099', 'Q42331263'], 'American college football coach')).cat).toBe('football'); // soccer coach, football coach
+    expect(classify(p(['Q2066131', 'Q937857'], 'English footballer')).cat).toBe('soccer'); // athlete, soccer player
+    // known for something none of their occupations' categories cover: left for Claude to sort
+    expect(classify(p(['Q36180'], 'German-born theoretical physicist (1879–1955)'))).toEqual({ grim: false });
+    expect(classify(p(['Q33999'], 'American comedian'))).toEqual({ grim: false }); // listed only as an actor
   });
 });
