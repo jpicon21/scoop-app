@@ -28,19 +28,21 @@
 // Usage: npm run nightly -- [--date 2026-12-03] [--dump file.bz2] [--upload] [--force] [--wait 120] [--claude | --no-claude]
 // Env: SCOOP_URL + ADMIN_TOKEN (for --upload), CONTACT (a contact for the Wikimedia User-Agent).
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { addDays, buildEdition, classify, eligibleTitle, ymd, type Cat } from '../worker/build';
 import { HOT_QUESTIONS, hotKeyBuckets, prepHot } from '../shared/game';
-import { CATEGORIES, NOT_LISTED, SEASON_TAGS, SURGE, newsCatsOf, parentOf, pickCategories, seasonsOf, surgeOf } from '../shared/categories';
+import { CATEGORIES, NOT_LISTED, SEASON_TAGS, SURGE, newsCatsOf, parentOf, pickCategories, surgeOf } from '../shared/categories';
 import { makeRng } from '../shared/rng';
 import type { DeepList, Edition, HotItem } from '../shared/types';
 import { CLAUDE_MODEL, catOf, claudePass, type Ent, type PassCache } from './claude-pass';
 import { fetchNews, matchNews, type NewsItem } from './news';
 import { MIN_SNAPS, parseTwitchNames, streamerItem, tallyTwitch, type Streamer, type TwitchNames, type TwitchSnap } from './twitch';
 import { headlinesFor, parseTrendsRss, sameTopic, type SearchTrend } from './social';
+import { parseProp, parseRedirect, resolveTitles } from './wikidump';
+import { releaseAt } from '../shared/day';
 
 /** Entries kept per category: broad categories have far more articles read on a given day than narrow ones. */
 const capOf = (c: Cat) => CATEGORIES[c]?.cap ?? 4500;
@@ -53,10 +55,11 @@ const ASKED_DAYS = 7;
 /** Most-viewed eligible titles considered each night (down to about 17 views a day). */
 const CANDIDATES = 1_000_000;
 /**
- * New lookups a night of each kind (titles, items, labels), most-read first: a bigger pool or a rules change fills
- * over a few nights instead of one run longer than the job's time limit. What's left waits for the next night.
+ * New lookups a night of each kind (titles through the API, items, labels), most-read first: at about 8 seconds per
+ * 10,000 items, a rules change re-sorts the whole cache in a night. The time limit before the release (late()) is the
+ * real guard on a slow night. What's left waits for the next night.
  */
-const LOOKUPS_PER_NIGHT = 150_000;
+const LOOKUPS_PER_NIGHT = 400_000;
 /** Articles with fewer views than this aren't kept while reading the dump (saves memory). */
 const MIN_VIEWS = 5;
 /** Top answers per category sent to the app (for review and "top answers were ..."). */
@@ -89,6 +92,24 @@ const upload = flag('upload');
 if (upload && (!SCOOP_URL || !ADMIN_TOKEN)) { console.error('--upload needs SCOOP_URL and ADMIN_TOKEN'); process.exit(1); }
 
 const t0 = Date.now();
+/**
+ * The edition goes live at 3:15 AM Eastern (shared/day.ts). Before then, lookups stop starting new batches
+ * LOOKUP_MARGIN ahead of it and the Claude batch is waited on until CLAUDE_MARGIN ahead, so the build and upload
+ * always fit; what's left waits for the next night. A run for a day already past its release, or one that doesn't publish
+ * (no --upload, or --force), has no such limit.
+ */
+const LOOKUP_MARGIN = 40 * 60e3, CLAUDE_MARGIN = 12 * 60e3;
+const release = releaseAt(date);
+// Only the nightly's own publish has the limit: a manual run (no upload, or --force) builds in full.
+const timeLimited = upload && !flag('force');
+const beforeRelease = (margin: number) => (timeLimited && t0 < release ? release - margin : Infinity);
+let outOfTime = false;
+/** Whether the night's lookups are out of time (logged once). */
+function late() {
+  if (Date.now() < beforeRelease(LOOKUP_MARGIN)) return false;
+  if (!outOfTime) log(`out of time for lookups (the edition goes live at ${new Date(release).toISOString()}); the rest wait for the next night`);
+  return (outOfTime = true);
+}
 const log = (...a: unknown[]) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s]`, ...a);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const today = Math.floor(Date.now() / 864e5);
@@ -156,6 +177,8 @@ interface Cache extends PassCache {
   rules?: number;
   /** Each day's heat per category (its top HEAT_TOP answers' views), for spotting a surge. */
   heat?: Record<string, Record<string, number>>;
+  /** Seasonal categories by item (refreshSeasonTags), and the day they were fetched (refreshed weekly). */
+  seasonTags?: { at: number; m: Record<string, string[]> };
   /** Wikidata's names for Twitch channels' owners, by login, and the day they were fetched (refreshed weekly). */
   twitchNames?: { at: number; m: TwitchNames };
 }
@@ -194,25 +217,77 @@ async function fetchDump(): Promise<string> {
     log('dump not out yet, waiting 5 minutes');
     await sleep(5 * 60e3);
   }
-  mkdirSync(outDir, { recursive: true });
-  log('downloading', DUMP_URL);
-  // curl, not fetch: half a gigabyte needs no overall deadline, and it can retry and resume mid-file.
-  const part = `${file}.part`;
-  const r = spawnSync('curl', ['-fsSL', '--retry', '8', '--retry-delay', '15', '--retry-all-errors', '-C', '-', '-A', UA, '-o', part, DUMP_URL], { stdio: 'inherit' });
-  if (r.status !== 0) throw new Error(`dump download failed (curl exit ${r.status})`);
-  renameSync(part, file);
-  log('downloaded');
+  download(DUMP_URL, file);
   return file;
 }
 
-/** Every English Wikipedia article's views for the day (summed over access methods), MIN_VIEWS and up. */
-async function readDump(file: string): Promise<Map<string, number>> {
+/** Downloads a dump file. curl, not fetch: half a gigabyte needs no overall deadline, and it can retry and resume mid-file. */
+function download(url: string, file: string) {
+  mkdirSync(dirname(file), { recursive: true });
+  log('downloading', url);
+  const part = `${file}.part`;
+  const r = spawnSync('curl', ['-fsSL', '--retry', '8', '--retry-delay', '15', '--retry-all-errors', '-C', '-', '-A', UA, '-o', part, url], { stdio: 'inherit' });
+  if (r.status !== 0) throw new Error(`download failed (curl exit ${r.status}): ${url}`);
+  renameSync(part, file);
+  log('downloaded');
+}
+
+/** Each line of a gzipped file, as it's unpacked. */
+async function* gzLines(file: string) {
+  const p = spawn('gzip', ['-dc', file], { stdio: ['ignore', 'pipe', 'inherit'] });
+  yield* createInterface({ input: p.stdout, crlfDelay: Infinity });
+}
+
+/** At least this many titles to look up, and the database dumps are faster than the API (a few minutes, any number). */
+const DUMPS_FROM = 20_000;
+const DUMPS_URL = 'https://dumps.wikimedia.org/enwiki/latest/enwiki-latest-';
+
+/**
+ * Titles -> Wikidata items from the database dumps (scripts/wikidump.ts), in one download instead of an API call per
+ * 50 titles. Only answers it finds are kept: a page newer than the dumps is left for the API.
+ */
+async function titlesFromDumps(titles: string[], pageIds: Map<string, number>): Promise<Map<string, string>> {
+  const dir = join(outDir, 'enwiki');
+  const want = new Set<number>();
+  for (const t of titles) { const id = pageIds.get(t); if (id != null) want.add(id); }
+
+  // Redirects first: their targets' items are wanted too.
+  const redirectFile = join(dir, 'redirect.sql.gz');
+  download(`${DUMPS_URL}redirect.sql.gz`, redirectFile);
+  const redirects = new Map<number, string>();
+  for await (const line of gzLines(redirectFile)) {
+    const r = parseRedirect(line);
+    if (r && want.has(r[0])) redirects.set(r[0], r[1]);
+  }
+  for (const target of redirects.values()) { const id = pageIds.get(target); if (id != null) want.add(id); }
+  log(`dumps: ${redirects.size} redirects among the titles`);
+
+  const propsFile = join(dir, 'page_props.sql.gz');
+  download(`${DUMPS_URL}page_props.sql.gz`, propsFile);
+  const items = new Map<number, string>();
+  for await (const line of gzLines(propsFile)) {
+    const r = parseProp(line);
+    if (r && want.has(r[0])) items.set(r[0], r[1]);
+  }
+  rmSync(dir, { recursive: true, force: true });
+  return resolveTitles(titles, pageIds, items, redirects);
+}
+
+/**
+ * Every English Wikipedia article's views for the day (summed over access methods), MIN_VIEWS and up; and each one's
+ * page id, for finding its Wikidata item in the database dumps (scripts/wikidump.ts).
+ */
+async function readDump(file: string): Promise<{ views: Map<string, number>; ids: Map<string, number> }> {
   const tool = spawnSync('lbzip2', ['--version']).error ? 'bzip2' : 'lbzip2';
   log(`reading the dump with ${tool}`);
   const p = spawn(tool, ['-dc', file], { stdio: ['ignore', 'pipe', 'inherit'] });
-  const views = new Map<string, number>();
-  let cur = '', sum = 0, seen = false;
-  const flush = () => { if (cur && sum >= MIN_VIEWS) views.set(cur, (views.get(cur) ?? 0) + sum); };
+  const views = new Map<string, number>(), ids = new Map<string, number>();
+  let cur = '', sum = 0, id = 0, seen = false;
+  const flush = () => {
+    if (!cur || sum < MIN_VIEWS) return;
+    views.set(cur, (views.get(cur) ?? 0) + sum);
+    if (id && !ids.has(cur)) ids.set(cur, id);
+  };
   // Rows: wiki title page_id access daily hourly (page_id missing on some rows). Sorted by wiki, then title.
   for await (const line of createInterface({ input: p.stdout, crlfDelay: Infinity })) {
     if (!line.startsWith('en.wikipedia ')) {
@@ -222,22 +297,39 @@ async function readDump(file: string): Promise<Map<string, number>> {
     seen = true;
     const f = line.split(' ');
     const title = f[1], v = Number(f[f.length - 2]) || 0;
-    if (title !== cur) { flush(); cur = title; sum = 0; }
+    if (title !== cur) { flush(); cur = title; sum = 0; id = 0; }
     sum += v;
+    if (!id && f.length >= 6 && /^\d+$/.test(f[2])) id = Number(f[2]); // 'null' when unknown
   }
   flush();
   p.kill();
-  return views;
+  return { views, ids };
 }
 
 // ---------------------------------------------------------------- 2. Wikidata
-/** Titles -> QIDs through the Wikipedia API (following redirects), for titles not cached. */
-async function lookupPages(titles: string[], cache: Cache) {
-  const due = titles.filter((t) => { const c = cache.pages[t]; return !c || (!c[0] && today - c[1] > PAGE_TTL); });
+/**
+ * Titles -> QIDs for titles not cached: from the database dumps when there are many, then the Wikipedia API (following
+ * redirects) for the rest.
+ */
+async function lookupPages(titles: string[], cache: Cache, pageIds: Map<string, number>) {
+  let due = titles.filter((t) => { const c = cache.pages[t]; return !c || (!c[0] && today - c[1] > PAGE_TTL); });
+  if (due.length >= DUMPS_FROM && !flag('no-dumps') && !late()) {
+    try {
+      log(`titles to look up: ${due.length}; from the database dumps first`);
+      const found = await titlesFromDumps(due, pageIds);
+      for (const [t, q] of found) cache.pages[t] = [q, today];
+      due = due.filter((t) => !found.has(t));
+      log(`dumps: ${found.size} titles found; ${due.length} left for the API`);
+      saveCache(cache);
+    } catch (e) {
+      log('dumps failed, using the API:', String(e)); // slower, never wrong
+    }
+  }
   const todo = due.slice(0, lookupLimit);
   log(`titles to look up: ${todo.length} of ${titles.length}${due.length > todo.length ? ` (${due.length - todo.length} left for later nights)` : ''}`);
   let done = 0;
   await pool(chunks(todo, 50), 2, async (batch) => {
+    if (late()) return;
     const j = await mw('https://en.wikipedia.org/w/api.php', { action: 'query', prop: 'pageprops', ppprop: 'wikibase_item', redirects: '1', titles: batch.map((t) => t.replace(/_/g, ' ')).join('|') });
     const step = new Map<string, string>();
     for (const n of j.query?.normalized ?? []) step.set(n.from, n.to);
@@ -253,12 +345,43 @@ async function lookupPages(titles: string[], cache: Cache) {
   });
 }
 
-/** Every Wikidata id a seasonal category is tagged by, for the query. */
-const SEASON_IDS = Object.keys(SEASON_TAGS).map((t) => `wd:${t}`).join(', ');
+const qid = (u: string) => u.slice(u.lastIndexOf('/') + 1);
+
+/** Days between refreshes of the seasonal tags. */
+const SEASON_REFRESH = 7;
+/**
+ * Every item tagged for a seasonal category, people aside, by type, genre or main subject (Christmas film, horror
+ * film, Halloween, ...): one small query per tag, refreshed weekly. Asking about genres in every item's query instead
+ * made each one heavy enough for the query service to slow us right down (Dec 4: 3 minutes per 10,000 items, not 8s).
+ */
+async function refreshSeasonTags(cache: Cache) {
+  if (cache.seasonTags && today - cache.seasonTags.at < SEASON_REFRESH) return;
+  const m: Record<string, string[]> = {};
+  try {
+    for (const [tag, seasons] of Object.entries(SEASON_TAGS)) {
+      const j = await sparql(`SELECT DISTINCT ?i WHERE { ?i wdt:P31|wdt:P136|wdt:P921 wd:${tag} . MINUS { ?i wdt:P31 wd:Q5 } }`);
+      for (const b of j.results.bindings) { const q = qid(b.i.value); m[q] = [...new Set([...(m[q] ?? []), ...seasons])]; }
+    }
+  } catch (e) {
+    log('seasonal tags failed; keeping the last ones:', String(e));
+    return;
+  }
+  cache.seasonTags = { at: today, m };
+  log(`seasonal tags: ${Object.keys(m).length} items`);
+}
+/** Each cached item's seasonal categories, from the tags. People and grim items have none. */
+function applySeasons(cache: Cache) {
+  const m = cache.seasonTags?.m;
+  if (!m) return; // never fetched: keep what's there
+  for (const [q, e] of Object.entries(cache.ents)) {
+    const s = e.c === '!' || CATEGORIES[catOf(e)]?.people ? undefined : m[q];
+    if (s?.length) e.s = s; else delete e.s;
+  }
+}
 
 /**
- * Categories for QIDs not cached (or stale), from their P31 (instance of), P106 (occupation) and English description;
- * and seasonal categories from their types, genres and main subjects.
+ * Categories for QIDs not cached (or stale), from their P31 (instance of), P106 (occupation) and English description.
+ * Seasonal categories come from the weekly tags (refreshSeasonTags).
  */
 async function lookupEntities(ids: string[], cache: Cache) {
   // Each item's re-check day is spread by its id, so a night only re-checks a slice of them.
@@ -268,24 +391,21 @@ async function lookupEntities(ids: string[], cache: Cache) {
   log(`items to classify: ${todo.length} of ${ids.length}${due.length > todo.length ? ` (${due.length - todo.length} left for later nights)` : ''}`);
   let done = 0;
   await pool(chunks(todo, 400), 1, async (batch) => {
-    // Genres and main subjects only as far as a seasonal category needs them (Christmas film, horror film, ...).
-    const query = `SELECT ?i (GROUP_CONCAT(DISTINCT ?t) AS ?ts) (GROUP_CONCAT(DISTINCT ?o) AS ?os) (GROUP_CONCAT(DISTINCT ?g) AS ?gs) (SAMPLE(?d) AS ?desc) WHERE {
+    if (late()) return;
+    const query = `SELECT ?i (GROUP_CONCAT(DISTINCT ?t) AS ?ts) (GROUP_CONCAT(DISTINCT ?o) AS ?os) (SAMPLE(?d) AS ?desc) WHERE {
       VALUES ?i { ${batch.map((q) => `wd:${q}`).join(' ')} }
       OPTIONAL { ?i wdt:P31 ?t } OPTIONAL { ?i wdt:P106 ?o }
-      OPTIONAL { ?i wdt:P136|wdt:P921 ?g FILTER(?g IN (${SEASON_IDS})) }
       OPTIONAL { ?i schema:description ?d FILTER(lang(?d) = 'en') } } GROUP BY ?i`;
     const j = await sparql(query);
-    const qid = (u: string) => u.slice(u.lastIndexOf('/') + 1);
     const got = new Set<string>();
     for (const b of j.results.bindings) {
       const id = qid(b.i.value);
       const split = (s?: { value: string }) => (s?.value ? s.value.split(' ').map(qid) : []);
       const p31 = split(b.ts);
       const { cat, grim } = classify({ aliases: [], p31, p106: split(b.os), desc: b.desc?.value });
-      const seasons = grim || p31.includes('Q5') ? [] : seasonsOf([...p31, ...split(b.gs)]);
       const prev = cache.ents[id];
       // Keep what Claude added (its category, nicknames) and the label if the category didn't change.
-      cache.ents[id] = { c: grim ? '!' : cat ?? '', d: today, ...(prev?.c === (cat ?? '') && prev.l != null ? { l: prev.l, a: prev.a } : {}), ...(prev?.x ? { x: prev.x, m: prev.m } : prev?.m != null ? { m: prev.m } : {}), ...(prev?.k ? { k: prev.k } : {}), ...(seasons.length ? { s: seasons } : {}) };
+      cache.ents[id] = { c: grim ? '!' : cat ?? '', d: today, ...(prev?.c === (cat ?? '') && prev.l != null ? { l: prev.l, a: prev.a } : {}), ...(prev?.x ? { x: prev.x, m: prev.m } : prev?.m != null ? { m: prev.m } : {}), ...(prev?.k ? { k: prev.k } : {}), ...(prev?.s ? { s: prev.s } : {}) };
       got.add(id);
     }
     for (const id of batch) if (!got.has(id)) cache.ents[id] = { ...cache.ents[id], c: '', d: today };
@@ -300,6 +420,7 @@ async function lookupLabels(ids: string[], cache: Cache) {
   log(`labels to fetch: ${todo.length}${due.length > todo.length ? ` (${due.length - todo.length} left for later nights)` : ''}`);
   let done = 0;
   await pool(chunks(todo, 200), 1, async (batch) => {
+    if (late()) return;
     const query = `SELECT ?i (SAMPLE(?l) AS ?label) (GROUP_CONCAT(DISTINCT ?a; SEPARATOR="\\u001f") AS ?as) WHERE {
       VALUES ?i { ${batch.map((q) => `wd:${q}`).join(' ')} }
       OPTIONAL { ?i rdfs:label ?l FILTER(LANG(?l) = "en") }
@@ -515,13 +636,57 @@ async function put(path: string, body: string) {
   return r.json();
 }
 
+// ---------------------------------------------------------------- 5. a build saved for a re-run
+// The finished edition and its lists, saved before uploading (and kept by the workflow's cache), so a run that fails
+// at the upload is re-run in a minute instead of rebuilding everything. --rebuild ignores it.
+const builtFile = join(outDir, `built-${date}.json`);
+function saveBuilt(body: string, buckets: Record<string, string>) {
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(join(outDir, `edition-${date}.json`), body);
+  for (const [c, text] of Object.entries(buckets)) writeFileSync(join(outDir, `hot-${date}-${c}.tsv`), text);
+  writeFileSync(builtFile, JSON.stringify({ date, cats: Object.keys(buckets) })); // last: the build is all there
+}
+function loadBuilt(): { body: string; buckets: Record<string, string> } | undefined {
+  if (flag('rebuild') || !existsSync(builtFile)) return;
+  try {
+    const { cats } = JSON.parse(readFileSync(builtFile, 'utf8')) as { cats: string[] };
+    return { body: readFileSync(join(outDir, `edition-${date}.json`), 'utf8'), buckets: Object.fromEntries(cats.map((c) => [c, readFileSync(join(outDir, `hot-${date}-${c}.tsv`), 'utf8')])) };
+  } catch {
+    return; // incomplete: build again
+  }
+}
+
+/** Whether the day's edition is published, and whether it's the full one or being played. */
+async function published() {
+  const r = await get(`${SCOOP_URL}/api/admin/edition/${date}/exists`, { headers: { authorization: `Bearer ${ADMIN_TOKEN}` } }, 3);
+  const now = (await r.json()) as { exists: boolean; deep?: boolean; played?: boolean };
+  // Never swap an edition people may already be playing, or a full one. The Worker's last-resort smaller edition
+  // gives way to the full one while nobody has played it.
+  return { ...now, keep: now.exists && (!!now.deep || now.played !== false) };
+}
+
+async function publish(body: string, buckets: Record<string, string>) {
+  if (!flag('force')) {
+    const now = await published();
+    if (now.keep) { log('published meanwhile; keeping it', JSON.stringify(now)); return; }
+    if (now.exists) log('replacing the smaller edition nobody has played yet');
+  }
+  // Lists first: the edition going up is what makes the day live.
+  for (const [c, text] of Object.entries(buckets)) log('uploaded', JSON.stringify(await put(`/api/admin/hot/${date}/${c}`, text)));
+  log('published', JSON.stringify(await put(`/api/admin/edition/${date}`, body)));
+}
+
 async function main() {
   log(`edition ${date}`);
   if (upload && !flag('force')) {
-    const r = await get(`${SCOOP_URL}/api/admin/edition/${date}/exists`, { headers: { authorization: `Bearer ${ADMIN_TOKEN}` } }, 3);
-    const { exists } = (await r.json()) as { exists: boolean };
-    // Never swap an edition people may already be playing.
-    if (exists) { log('already published; use --force to replace'); return; }
+    const now = await published();
+    if (now.keep) { log('already published; use --force to replace', JSON.stringify(now)); return; }
+  }
+  const saved = loadBuilt();
+  if (saved) {
+    log(`using the build an earlier run saved (${Object.keys(saved.buckets).join(', ')}); --rebuild to build again`);
+    if (upload) await publish(saved.body, saved.buckets);
+    return;
   }
 
   const cache = loadCache();
@@ -536,16 +701,18 @@ async function main() {
   }
   log(`cache: ${Object.keys(cache.pages).length} titles, ${Object.keys(cache.ents).length} items`);
 
-  const views = await readDump(await fetchDump());
+  const { views, ids: pageIds } = await readDump(await fetchDump());
   log(`articles with ${MIN_VIEWS}+ views: ${views.size}`);
   const titles = [...views.keys()].filter(eligibleTitle).sort((a, b) => views.get(b)! - views.get(a)!).slice(0, Number(arg('candidates') ?? CANDIDATES));
   log(`candidates: ${titles.length} (down to ${views.get(titles[titles.length - 1])} views)`);
 
   try {
-    await lookupPages(titles, cache);
+    await lookupPages(titles, cache, pageIds);
     for (const t of titles) if (cache.pages[t]) cache.pages[t][2] = today;
     const qids = [...new Set(titles.map((t) => cache.pages[t]?.[0]).filter(Boolean))]; // titles over the night's lookup limit wait for a later night
     await lookupEntities(qids, cache);
+    await refreshSeasonTags(cache);
+    applySeasons(cache);
     // items over the night's lookup limit aren't classified yet: they wait too
     await lookupLabels(qids.filter((q) => cache.ents[q] && (catOf(cache.ents[q]) || cache.ents[q].s?.length) && catOf(cache.ents[q]) !== '!'), cache);
   } finally {
@@ -612,10 +779,11 @@ async function main() {
       if (q && !seen.has(q) && cache.ents[q] && catOf(cache.ents[q]) === '') { seen.add(q); unplaced.push({ q, title: t }); }
     }
     const spikes = await Promise.all(edition.spike.map(async (x) => ({ n: x.n, about: await aboutPage(x.s), news: headlinesFor(x.n, x.s, google, bluesky) })));
-    const { changed, spikes: written } = await claudePass(cache, { unplaced, tops: Object.fromEntries(asked.map((c) => [c, ids[c] ?? []])), spikes }, { today, waitMinutes: Number(arg('claude-wait') ?? 45), log });
+    const { changed, spikes: written } = await claudePass(cache, { unplaced, tops: Object.fromEntries(asked.map((c) => [c, ids[c] ?? []])), spikes }, { today, waitMinutes: Math.max(1, Math.min(Number(arg('claude-wait') ?? 45), (beforeRelease(CLAUDE_MARGIN) - Date.now()) / 60e3)), log });
     edition.spike = edition.spike.map((x, i) => (written[i] ? { ...x, ...written[i] } : x));
     if (changed) {
       await lookupLabels(Object.keys(cache.ents).filter((q) => catOf(cache.ents[q]) && catOf(cache.ents[q]) !== '!' && cache.ents[q].l == null), cache).catch((e) => log('labels failed:', String(e)));
+      applySeasons(cache); // Claude may have sorted one into people
       ({ lists, ids } = buildLists(views, titles, cache, news, twitch.streamers));
     }
     saveCache(cache);
@@ -640,25 +808,10 @@ async function main() {
   console.log('\n' + report + '\n');
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, report + '\n', { flag: 'a' });
 
-  mkdirSync(outDir, { recursive: true });
   const body = JSON.stringify(edition);
-  writeFileSync(join(outDir, `edition-${date}.json`), body);
-  for (const [c, text] of Object.entries(buckets)) writeFileSync(join(outDir, `hot-${date}-${c}.tsv`), text);
+  saveBuilt(body, buckets);
   log(`edition ${(body.length / 1024).toFixed(0)} KB, keys ${(Object.values(buckets).reduce((s, x) => s + x.length, 0) / 1024 / 1024).toFixed(1)} MB`);
-
-  if (upload) {
-    // Published meanwhile (the Worker's last-resort smaller edition)? The full one takes its place only if nobody
-    // has played it yet; a full one, or one being played, is never swapped.
-    if (!flag('force')) {
-      const r = await get(`${SCOOP_URL}/api/admin/edition/${date}/exists`, { headers: { authorization: `Bearer ${ADMIN_TOKEN}` } }, 3);
-      const now = (await r.json()) as { exists: boolean; deep: boolean; played?: boolean };
-      if (now.exists && (now.deep || now.played !== false)) { log('published meanwhile; keeping it', JSON.stringify(now)); return; }
-      if (now.exists) log('replacing the smaller edition nobody has played yet');
-    }
-    // Lists first: the edition going up is what makes the day live.
-    for (const [c, text] of Object.entries(buckets)) log('uploaded', JSON.stringify(await put(`/api/admin/hot/${date}/${c}`, text)));
-    log('published', JSON.stringify(await put(`/api/admin/edition/${date}`, body)));
-  }
+  if (upload) await publish(body, buckets);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

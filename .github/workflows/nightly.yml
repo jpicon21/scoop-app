@@ -30,6 +30,14 @@ on:
       lookups:
         description: New lookups of each kind (default 150000). Lower for a re-run that has to finish fast; the rest wait for later nights.
         required: false
+      publish:
+        description: Publish the edition. Off, it's built (in full, without the time limit) and saved; a re-run with force then publishes the saved build in a minute.
+        type: boolean
+        default: true
+      rebuild:
+        description: Build again even if an earlier run saved a finished build for the day (by default it's just uploaded).
+        type: boolean
+        default: false
       claude_check:
         description: Only run a quick check of the Claude pass on a few items (no edition).
         type: boolean
@@ -45,8 +53,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # The first run (empty cache) looks up ~250k titles and items: about 45 minutes at Wikimedia's limits.
-    # Later runs take minutes. Progress is cached as it goes, so a run that's cut off isn't wasted.
+    # An empty cache takes its titles from Wikipedia's database dumps (a few minutes) and classifies up to 150k items
+    # a night; a normal night takes minutes. Progress is cached as it goes, so a run that's cut off isn't wasted, and
+    # lookups stop in time for the 3:15 AM Eastern release.
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +73,17 @@ jobs:
           key: entities-${{ github.run_id }}
           restore-keys: entities-
 
+      # A finished build an earlier run saved (its upload failed): a re-run only uploads it.
+      - uses: actions/cache/restore@v4
+        if: ${{ !inputs.claude_check }}
+        with:
+          path: |
+            .cache/out/built-*.json
+            .cache/out/edition-*.json
+            .cache/out/hot-*.tsv
+          key: built-${{ github.run_id }}
+          restore-keys: built-
+
       - name: Check the Claude pass
         if: ${{ inputs.claude_check }}
         run: npx tsx scripts/claude-check.ts
@@ -77,7 +97,7 @@ jobs:
 
       - name: Build and publish
         if: ${{ !inputs.claude_check }}
-        run: npm run nightly -- --upload --wait 120 ${{ inputs.date && format('--date {0}', inputs.date) || '' }} ${{ inputs.force && '--force' || '' }} ${{ inputs.lookups && format('--lookups {0}', inputs.lookups) || '' }}
+        run: npm run nightly -- ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && '--upload' || '' }} --wait 120 ${{ inputs.date && format('--date {0}', inputs.date) || '' }} ${{ inputs.force && '--force' || '' }} ${{ inputs.lookups && format('--lookups {0}', inputs.lookups) || '' }} ${{ inputs.rebuild && '--rebuild' || '' }}
         env:
           # The day's dump is counted in memory: past Node's default heap (about 2 GB) on a busy day. The runner has more.
           NODE_OPTIONS: --max-old-space-size=6144
@@ -97,3 +117,12 @@ jobs:
         with:
           path: .cache/entities.json.gz
           key: entities-${{ github.run_id }}
+
+      - uses: actions/cache/save@v4
+        if: ${{ always() && !inputs.claude_check && hashFiles('.cache/out/built-*.json') != '' }}
+        with:
+          path: |
+            .cache/out/built-*.json
+            .cache/out/edition-*.json
+            .cache/out/hot-*.tsv
+          key: built-${{ github.run_id }}
