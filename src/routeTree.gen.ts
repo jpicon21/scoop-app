@@ -15,6 +15,7 @@ import { Route as HistoryRouteImport } from './routes/history'
 import { Route as LeaderboardRouteImport } from './routes/leaderboard'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as FriendCodeRouteImport } from './routes/friend.$code'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,6 +47,11 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FriendCodeRoute = FriendCodeRouteImport.update({
+  id: '/friend/$code',
+  path: '/friend/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -54,6 +60,7 @@ export interface FileRoutesByFullPath {
   '/leaderboard': typeof LeaderboardRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
+  '/friend/$code': typeof FriendCodeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -62,6 +69,7 @@ export interface FileRoutesByTo {
   '/leaderboard': typeof LeaderboardRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
+  '/friend/$code': typeof FriendCodeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -71,13 +79,27 @@ export interface FileRoutesById {
   '/leaderboard': typeof LeaderboardRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
+  '/friend/$code': typeof FriendCodeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/account' | '/history' | '/leaderboard' | '/privacy' | '/settings'
+    | '/'
+    | '/account'
+    | '/history'
+    | '/leaderboard'
+    | '/privacy'
+    | '/settings'
+    | '/friend/$code'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/account' | '/history' | '/leaderboard' | '/privacy' | '/settings'
+  to:
+    | '/'
+    | '/account'
+    | '/history'
+    | '/leaderboard'
+    | '/privacy'
+    | '/settings'
+    | '/friend/$code'
   id:
     | '__root__'
     | '/'
@@ -86,6 +108,7 @@ export interface FileRouteTypes {
     | '/leaderboard'
     | '/privacy'
     | '/settings'
+    | '/friend/$code'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -95,6 +118,7 @@ export interface RootRouteChildren {
   LeaderboardRoute: typeof LeaderboardRoute
   PrivacyRoute: typeof PrivacyRoute
   SettingsRoute: typeof SettingsRoute
+  FriendCodeRoute: typeof FriendCodeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -141,6 +165,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/friend/$code': {
+      id: '/friend/$code'
+      path: '/friend/$code'
+      fullPath: '/friend/$code'
+      preLoaderRoute: typeof FriendCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -151,6 +182,7 @@ const rootRouteChildren: RootRouteChildren = {
   LeaderboardRoute: LeaderboardRoute,
   PrivacyRoute: PrivacyRoute,
   SettingsRoute: SettingsRoute,
+  FriendCodeRoute: FriendCodeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

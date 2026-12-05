@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { MODE_IDS, type Board, type GameScore, type LeaderRow, type Mode, type Sort } from '../../shared/types';
+import { MODE_IDS, type Board, type GameScore, type LeaderRow, type FriendsStanding, type Mode, type Sort, type Who } from '../../shared/types';
 import { CAPS, PERFECT_BONUS, capFor, deskLadder, rankFor } from '../../shared/game';
 import { fmt } from '../../shared/format';
 import { editionQuery, leaderboardQuery, type StandingsParams } from '../lib/api';
@@ -17,6 +17,7 @@ export const Route = createFileRoute('/leaderboard')({
   validateSearch: (s: Record<string, unknown>): Partial<StandingsParams> => ({
     board: pick<Board>(s.board, ['edition', ...MODE_IDS]),
     sort: pick<Sort>(s.sort, ['points', 'streak']),
+    who: pick<Who>(s.who, ['all', 'friends']),
   }),
   component: Leaderboard,
 });
@@ -47,7 +48,8 @@ function barOf(r: LeaderRow, board: Board, sort: Sort, lead: number, perfect: bo
 
 function Leaderboard() {
   const raw = Route.useSearch();
-  const search: StandingsParams = { board: raw.board ?? 'edition', sort: raw.sort ?? 'points' };
+  const search: StandingsParams = { board: raw.board ?? 'edition', sort: raw.sort ?? 'points', who: raw.who ?? 'all' };
+  const friendsOnly = search.who === 'friends';
   const navigate = useNavigate({ from: '/leaderboard' });
   const set = (patch: Partial<StandingsParams>) => navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const player = usePlayer();
@@ -73,17 +75,25 @@ function Leaderboard() {
         <h1 className="m-0 font-display text-[26px] leading-none font-black">{BOARD_NAME}</h1>
       </div>
       <p className="mt-1 mb-0 font-sans text-[12px] text-mute">
-        {me && <b className="mr-1.5 bg-press px-1.5 py-px text-[11px] text-paper tabular-nums">You're #{me.rank} of {fmt(data!.players)}</b>}
+        {me && <b className="mr-1.5 bg-press px-1.5 py-px text-[11px] text-paper tabular-nums">You're #{me.rank} of {fmt(data!.players)}{friendsOnly && ' among friends'}</b>}
         Today only · resets tomorrow
       </p>
 
-      <DaySquares row={me} board={search.board} onPick={(b) => set({ board: b })} className="mt-2.5 -mx-2.5 border-y border-ink" />
+      {/* a game or the total: everyone's board; Friends: the totals of just you and your friends */}
+      <DaySquares row={me} board={friendsOnly ? 'friends' : search.board} friends={data?.friends ?? null}
+        onPick={(b) => set(b === 'friends' ? { board: 'edition', who: 'friends' } : { board: b, who: 'all' })} className="mt-2.5 -mx-2.5 border-y border-ink" />
 
       <div className={`mt-3 flex min-h-0 flex-1 flex-col transition-opacity ${isPlaceholderData ? 'opacity-50' : ''}`}>
         {isPending ? (
           <p className="py-10 text-center italic text-mute">Tallying today's bylines…</p>
         ) : isError ? (
           <p className="py-10 text-center italic text-mute">The board couldn't be loaded. Try again in a moment.</p>
+        ) : data.rows.length === 0 && friendsOnly ? (
+          <p className="py-10 text-center italic text-mute">
+            {!player ? <><Link to="/account" className="text-inherit">Create a byline</Link> to get a friend link and see how you rank among your friends.</>
+              : !data.friends?.count ? <>No friends yet. Send them <Link to="/account" className="text-inherit">your friend link</Link>, on your Account page.</>
+              : <>None of your friends have filed today yet.</>}
+          </p>
         ) : data.rows.length === 0 ? (
           <p className="py-10 text-center italic text-mute">No one's filed today yet. Be the first on the board.</p>
         ) : (
@@ -102,6 +112,7 @@ function Leaderboard() {
               <div className="-mx-2.5 border-t-2 border-ink bg-paper"><Row {...rowProps(me)} /></div>
             )}
             {!me && player && <p className="mt-3 mb-0 font-sans text-xs text-mute">File a section today to get on the board.</p>}
+            {friendsOnly && player && <p className="mt-3 mb-0 font-sans text-xs text-mute">Add friends with <Link to="/account" className="text-inherit">your friend link</Link>, on your Account page.</p>}
             {!player && <p className="mt-3 mb-0 font-sans text-xs text-mute"><Link to="/account" className="text-inherit">Create a byline</Link> to get on the board. Anything you've played today comes with you.</p>}
           </div>
         )}
@@ -114,17 +125,23 @@ function Leaderboard() {
   );
 }
 
+/** What a square picks: a game's board, everyone's totals, or the totals of just you and your friends. */
+type Pick = Board | 'friends';
+
 /**
- * A player's day as three squares: each game's points, rank and level side by side, then the total across under them.
- * Under the title it's your day and doubles as the board picker (tap a square; the one showing is
- * highlighted like a tab). In an opened row it's that player's day, read-only.
+ * A player's day as squares: each game's points, rank and level side by side, then the total under them. Under the
+ * title it's your day, with your rank among your friends beside the total, and doubles as the board picker (tap a
+ * square; the one showing is highlighted like a tab). In an opened row it's that player's day, read-only, the total
+ * running across (whose friends they are isn't anyone else's to see).
  */
-function DaySquares({ row, board, onPick, className = '' }: { row: LeaderRow | null; board: Board; onPick?: (b: Board) => void; className?: string }) {
+function DaySquares({ row, board, friends, onPick, className = '' }: { row: LeaderRow | null; board: Pick; friends?: FriendsStanding | null; onPick?: (b: Pick) => void; className?: string }) {
   const total = row?.total.points ?? 0;
+  // Your place among your friends: nothing to rank against until you've added one.
+  const rank = friends?.count ? friends.rank : null;
   const right = MODE_IDS.reduce((s, m) => s + (row?.games[m]?.right ?? 0), 0);
-  const cell = (b: Board, i: number) =>
-    `@container min-w-0 px-2.5 py-1.5 text-left text-ink ${i === 1 ? 'border-l border-line' : ''} ${i === 2 ? 'col-span-2 border-t border-line' : ''} ${onPick ? `cursor-pointer hover:bg-line/30 ${board === b ? 'bg-field shadow-[inset_0_-3px_0_var(--color-press)]' : ''}` : ''}`;
-  const Square = ({ b, i, children }: { b: Board; i: number; children: React.ReactNode }) => onPick
+  const cell = (b: Pick, i: number) =>
+    `@container min-w-0 px-2.5 py-1.5 text-left text-ink ${i % 2 ? 'border-l border-line' : ''} ${i >= 2 ? 'border-t border-line' : ''} ${i === 2 && !onPick ? 'col-span-2' : ''} ${onPick ? `cursor-pointer hover:bg-line/30 ${board === b ? 'bg-field shadow-[inset_0_-3px_0_var(--color-press)]' : ''}` : ''}`;
+  const Square = ({ b, i, children }: { b: Pick; i: number; children: React.ReactNode }) => onPick
     ? <button type="button" role="tab" aria-selected={board === b} onClick={() => onPick(b)} className={cell(b, i)}>{children}</button>
     : <div className={cell(b, i)}>{children}</div>;
   return (
@@ -138,7 +155,39 @@ function DaySquares({ row, board, onPick, className = '' }: { row: LeaderRow | n
         {/* like the games' squares: the day's newsroom title for the total (RANKS) and how many right */}
         <div className="font-sans text-[length:min(10.5px,6.2cqi)]/[1.3] tracking-[-.01em] whitespace-nowrap text-mute">{row ? <>{rankFor(total).name} · {right} right</> : 'Not on the board yet'}</div>
       </Square>
+      {onPick && (
+        // The info button sits over the square's corner, beside it in the page (a button can't hold another).
+        <div className="relative grid min-w-0">
+        <Square b="friends" i={3}>
+          <div className="truncate font-sans text-[10px] font-semibold tracking-[.1em] text-mute uppercase">Friends</div>
+          {/* your place among your friends by the day's total, like the other squares' ranks */}
+          <div className="font-display text-[18px] leading-tight font-black tabular-nums" aria-label={rank ? `Number ${rank} of ${friends!.players} among friends` : undefined}>
+            {rank ? <>#{rank}<span className="ml-1 font-sans text-[11px] font-normal text-mute">/{fmt(friends!.players)}</span></> : '—'}
+          </div>
+          <div className="font-sans text-[length:min(10.5px,6.2cqi)]/[1.3] tracking-[-.01em] whitespace-nowrap text-mute">
+            {friends?.count ? <>{fmt(friends.count)} {friends.count === 1 ? 'friend' : 'friends'}{!rank && ' · not filed'}</> : 'Add friends in Account'}
+          </div>
+        </Square>
+        <FriendsInfo />
+        </div>
+      )}
     </div>
+  );
+}
+
+/** The ⓘ on the Friends square: tap it for how friends are added (your friend link, on the Account page). */
+function FriendsInfo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="absolute top-1 right-1.5" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
+      <button type="button" aria-label="How to add friends" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        className="grid size-5 cursor-pointer place-items-center rounded-full border border-mute bg-transparent font-serif text-[11px] leading-none font-bold text-mute italic hover:border-ink hover:text-ink">i</button>
+      {open && (
+        <span role="note" className="absolute top-full right-0 z-10 mt-1 block w-52 border border-ink bg-paper p-2 font-sans text-[12px]/[1.35] text-ink shadow-[2px_2px_0_var(--color-line)]">
+          Add friends on your <Link to="/account" className="font-semibold text-inherit">Account page</Link>: send them your friend link, and when they open it you're on each other's Friends board.
+        </span>
+      )}
+    </span>
   );
 }
 

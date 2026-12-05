@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { Board, Edition, GoogleAuthResponse, HistoryResponse, LeaderboardResponse, Me, MyRun, PinAuthResponse, RegisterResponse, RunBody, Sort, StatsResponse } from '../../shared/types';
+import type { Board, Edition, FriendAddedResponse, FriendInvite, FriendsResponse, GoogleAuthResponse, HistoryResponse, LeaderboardResponse, Me, MyRun, PinAuthResponse, RegisterResponse, RunBody, Sort, StatsResponse, Who } from '../../shared/types';
 import { clearPlayer, getPlayer, savePlayer } from './player';
 import { clearAllLocalRuns } from './results';
 import { store } from './storage';
@@ -250,10 +250,38 @@ export const statsQuery = (date: string) =>
     staleTime: 60_000,
   });
 
-export interface StandingsParams { board: Board; sort: Sort }
+export interface StandingsParams { board: Board; sort: Sort; who: Who }
 export const leaderboardQuery = (s: StandingsParams, playerId: string | undefined) =>
   queryOptions({
-    queryKey: ['leaderboard', s.board, s.sort, playerId ?? null],
-    queryFn: () => api<LeaderboardResponse>(`/api/leaderboard?board=${s.board}&sort=${s.sort}`),
+    queryKey: ['leaderboard', s.board, s.sort, s.who, playerId ?? null],
+    queryFn: () => api<LeaderboardResponse>(`/api/leaderboard?board=${s.board}&sort=${s.sort}&who=${s.who}`),
     staleTime: 30_000,
   });
+
+/* ---------- friends ---------- */
+export const friendsQuery = (playerId: string) =>
+  queryOptions({ queryKey: ['friends', playerId], queryFn: () => api<FriendsResponse>('/api/friends'), staleTime: 60_000 });
+
+/** Whose friend link this is (no sign-in needed). A bad link isn't tried again. */
+export const inviteQuery = (code: string) =>
+  queryOptions({ queryKey: ['friend-invite', code], queryFn: () => api<FriendInvite>(`/api/friends/invite/${encodeURIComponent(code)}`), staleTime: 5 * 60_000, retry: false });
+
+const friendsChanged = (qc: QueryClient) => { for (const k of ['friends', 'leaderboard']) qc.invalidateQueries({ queryKey: [k] }); };
+
+/** Opens a friend link as the signed-in player: its owner and they are friends, both ways. */
+export function useAcceptInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (code: string) => api<FriendAddedResponse>('/api/friends', { method: 'POST', body: JSON.stringify({ code }) }),
+    onSuccess: () => friendsChanged(qc),
+  });
+}
+
+/** Stops being friends with a byline, both ways. */
+export function useRemoveFriend() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (username: string) => api<FriendsResponse>(`/api/friends/${encodeURIComponent(username)}`, { method: 'DELETE' }),
+    onSuccess: () => friendsChanged(qc),
+  });
+}

@@ -34,7 +34,8 @@ const me = (r: Row): Me => ({ id: r.id, username: r.username, email: r.email, pi
 
 /**
  * Signing in on a device that has a guest player: the guest's runs move into the account (where it hasn't
- * filed the same section that day) and the guest is removed. Only a plain guest: one with Google or a PIN
+ * filed the same section that day), so do its friends (and anyone who added it now has the account instead), and
+ * the guest is removed. Only a plain guest: one with Google or a PIN
  * can still be signed into, so it's left as it is. Returns how many runs moved.
  */
 async function absorbGuest(env: Env, guest: Row | null, ownerId: string) {
@@ -43,6 +44,9 @@ async function absorbGuest(env: Env, guest: Row | null, ownerId: string) {
     env.DB.prepare(`UPDATE runs SET player_id = ?1 WHERE player_id = ?2
       AND NOT EXISTS (SELECT 1 FROM runs o WHERE o.player_id = ?1 AND o.date = runs.date AND o.mode = runs.mode)`).bind(ownerId, guest.id),
     env.DB.prepare('DELETE FROM runs WHERE player_id = ?').bind(guest.id),
+    env.DB.prepare('INSERT OR IGNORE INTO friends (player_id, friend_id) SELECT ?1, friend_id FROM friends WHERE player_id = ?2 AND friend_id != ?1').bind(ownerId, guest.id),
+    env.DB.prepare('INSERT OR IGNORE INTO friends (player_id, friend_id) SELECT player_id, ?1 FROM friends WHERE friend_id = ?2 AND player_id != ?1').bind(ownerId, guest.id),
+    env.DB.prepare('DELETE FROM friends WHERE player_id = ?1 OR friend_id = ?1').bind(guest.id),
     env.DB.prepare('DELETE FROM sessions WHERE player_id = ?').bind(guest.id),
     env.DB.prepare('DELETE FROM players WHERE id = ?').bind(guest.id),
   ]);
