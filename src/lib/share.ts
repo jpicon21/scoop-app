@@ -1,5 +1,5 @@
 // Spoiler-free share text: everyone plays the same edition, so no questions or answers.
-// What's Hot and Spike show one icon per question (❌ for a miss); Pulse shows its streak.
+// Every section shows one icon per question (❌ for a miss); Pulse adds its longest streak.
 // One section at a time (sectionShareText), or every section played today at once (editionShareText).
 import type { RunLog } from '../../shared/types';
 import type { Mode } from '../../shared/types';
@@ -12,16 +12,16 @@ import { issueNo } from './format';
 const masthead = (date: string) => `The Daily Scoop. Vol. I, No. ${issueNo(date)}`;
 const link = () => location.origin;
 
-/** "What's Hot · 105 pts", "Pulse · 🔥 2 in a row · 10 pts" or "Spike Watch · 96 pts · 💡 2" (hints taken). */
+/** "What's Hot · 105 pts", "Pulse · 125 pts · 🔥 4" (longest streak) or "Spike Watch · 96 pts · 💡 2" (hints taken). */
 const sectionLine = (mode: Mode, log: RunLog | null) =>
-  [modeInfo(mode).nm, hasStreak(mode) ? `🔥 ${log?.streak ?? 0} in a row` : null, plural(log?.points ?? 0, 'pt'), log?.hints ? `💡 ${log.hints}` : null].filter(Boolean).join(' · ');
+  [modeInfo(mode).nm, plural(log?.points ?? 0, 'pt'), hasStreak(mode) ? `🔥 ${log?.streak ?? 0}` : null, log?.hints ? `💡 ${log.hints}` : null].filter(Boolean).join(' · ');
 
-/** One icon per question, ❌ for a miss: "📡  ❌  📡". None for Pulse, whose streak says it. */
-const answerRow = (mode: Mode, log: RunLog | null) =>
-  !hasStreak(mode) && log?.entries.length ? log.entries.map((e) => (e.ok ? tierFor(e.pts).icon : '❌')).join('  ') : null;
+/** One icon per question, ❌ for a miss: "📡  ❌  📡" (Pulse's by what each guess was worth in its streak). */
+const answerRow = (log: RunLog | null) =>
+  log?.entries.length ? log.entries.map((e) => (e.ok ? tierFor(e.pts).icon : '❌')).join('  ') : null;
 
 export function sectionShareText(date: string, mode: Mode, log: RunLog | null) {
-  const row = answerRow(mode, log);
+  const row = answerRow(log);
   return [masthead(date), sectionLine(mode, log), '', ...(row ? [row, ''] : []), link()].join('\n');
 }
 
@@ -32,7 +32,7 @@ export function sectionShareText(date: string, mode: Mode, log: RunLog | null) {
 export function editionShareText(date: string, played: { mode: Mode; log: RunLog | null }[], points: number, bonus: number) {
   const total = [plural(points, 'pt'), bonus ? `🗞️ +${bonus}` : null].filter(Boolean).join(' · ');
   const sections = played.flatMap(({ mode, log }) => {
-    const row = answerRow(mode, log);
+    const row = answerRow(log);
     return [sectionLine(mode, log), ...(row ? [row] : []), ''];
   });
   return [masthead(date), total, '', ...sections, link()].join('\n');
