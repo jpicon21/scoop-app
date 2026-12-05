@@ -36,14 +36,14 @@ function usePerfectEdition() {
 
 /**
  * A row's bar: full length is the top player's score (or streak), in each section's color: What's Hot, Pulse and
- * Spike side by side, then the +150 for a perfect edition in green. One section's board: just that one; by streak:
- * Pulse's.
+ * Spike side by side. A perfect edition is all green, its +150 included. One section's board: just that one; by
+ * streak: Pulse's.
  */
 function barOf(r: LeaderRow, board: Board, sort: Sort, lead: number, perfect: boolean): { id: string; color: string; share: number }[] {
   const of = (n: number) => n / (lead || 1);
   if (sort === 'streak') return [{ id: 'pulse', color: modeInfo('pulse').color, share: of(r.streak) }];
-  const parts = (board === 'edition' ? MODES : [modeInfo(board)]).map((m) => ({ id: m.id, color: m.color, share: of(r.games[m.id]?.points ?? 0) }));
-  return board === 'edition' && perfect ? [...parts, { id: 'bonus', color: 'var(--color-ok)', share: of(PERFECT_BONUS) }] : parts;
+  if (board === 'edition' && perfect) return [{ id: 'perfect', color: 'var(--color-ok)', share: of(r.points) }];
+  return (board === 'edition' ? MODES : [modeInfo(board)]).map((m) => ({ id: m.id, color: m.color, share: of(r.games[m.id]?.points ?? 0) }));
 }
 
 function Leaderboard() {
@@ -177,22 +177,21 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
         <span className={`font-display leading-none font-black tabular-nums ${podium ? 'text-xl text-press' : 'text-base text-mute'}`}>{r.rank}</span>
         <span className="min-w-0 pr-3">
           <span className="flex min-w-0 items-baseline gap-1.5">
-            <span className={`truncate font-serif text-[15px] ${me ? 'font-bold' : ''}`}>@{r.username}</span>
+            <span className={`truncate font-serif text-[15px] ${me ? 'font-bold text-press' : ''}`}>@{r.username}</span>
             {/* the sections they filed today, at a glance */}
             <span className="shrink-0 text-[11px]" aria-label={`Played ${played.map((m) => m.nm).join(', ')}`}>
               {played.map((m, k) => <span key={m.id}>{k > 0 && <span className="mx-0.5 font-sans text-mute">·</span>}<span className="emoji-shadow">{m.icon}</span></span>)}
             </span>
             {/* every question right in all three: the perfect edition's 🗞️, glowing green */}
             {perfectEdition && <span className="emoji-perfect shrink-0 text-[11px]" role="img" aria-label="Perfect edition">🗞️</span>}
-            {me && <span className="shrink-0 font-sans text-[10px] font-semibold tracking-wider text-press uppercase">you</span>}
           </span>
-          {/* out of the top player's, in each section's color, and a perfect edition's +150 in green */}
-          <span className="mt-1 flex h-[3px] w-full max-w-[140px] gap-px bg-line" aria-hidden>
+          {/* out of the top player's, in each section's color; a perfect edition all green */}
+          <span className="mt-1 flex h-[3px] w-full max-w-[184px] bg-line" aria-hidden>
             {bar.map(({ id, color, share }) => <span key={id} className="block h-full" style={{ width: `${Math.min(1, share) * 100}%`, background: color }} />)}
           </span>
         </span>
-        <span className={`text-right font-sans text-[15px] tabular-nums ${sort === 'points' ? 'font-bold' : 'text-mute'}`}>{fmt(r.points)}</span>
-        <span className={`text-right font-sans text-[15px] tabular-nums ${sort === 'streak' ? 'font-bold' : 'text-mute'}`}>{r.streak}</span>
+        <span className={`text-right font-sans text-[13px] tabular-nums ${sort === 'points' ? 'font-bold' : 'text-mute'}`}>{fmt(r.points)}</span>
+        <span className={`text-right font-sans text-[13px] tabular-nums ${sort === 'streak' ? 'font-bold' : 'text-mute'}`}>{r.streak}</span>
         <span aria-hidden className={`text-right font-sans text-xs text-mute transition-transform ${open ? 'rotate-180' : ''}`}>▾</span>
       </button>
       {open && <DaySquares row={r} board={board} players={players} className="border-t border-line bg-field/60" />}
