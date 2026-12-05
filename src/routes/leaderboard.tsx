@@ -90,12 +90,11 @@ function Leaderboard() {
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
             {/* column headers double as the sort control */}
-            <div className="-mx-2.5 grid grid-cols-[32px_minmax(0,1fr)_56px_52px_14px] items-end border-b-2 border-ink px-2.5 pb-1 font-sans text-[8px] font-medium tracking-[.12em] text-mute uppercase">
+            <div className="-mx-2.5 grid grid-cols-[32px_minmax(0,1fr)_56px_52px] items-end border-b-2 border-ink px-2.5 pb-1 font-sans text-[8px] font-medium tracking-[.12em] text-mute uppercase">
               <span>#</span>
               <span>Player</span>
               <SortHead active={search.sort === 'points'} onClick={() => set({ sort: 'points' })}>Points</SortHead>
               <SortHead active={search.sort === 'streak'} onClick={() => set({ sort: 'streak' })}>Streak</SortHead>
-              <span />
             </div>
             <ol className="-mx-2.5 mb-0 mt-0 min-h-0 flex-1 list-none overflow-y-auto p-0">
               {data.rows.map((r) => <Row key={r.username} {...rowProps(r)} />)}
@@ -109,8 +108,8 @@ function Leaderboard() {
         )}
       </div>
 
-      <p className="mt-2 mb-0 font-sans text-[11px] text-mute">
-        Tap a player for their three sections · 🗞️ +{PERFECT_BONUS} for a perfect edition · Streak = longest Pulse streak
+      <p className="mt-2 mb-0 font-sans text-[10px] text-mute">
+        🗞️ +{PERFECT_BONUS} for a perfect edition · Streak = longest Pulse streak
       </p>
     </section>
   );
@@ -173,26 +172,31 @@ function Row({ r, me, sort, lead, open, onToggle, board, players }: { r: LeaderR
   return (
     <li className={`border-b border-line ${me ? 'bg-field' : ''}`}>
       <button type="button" aria-expanded={open} onClick={onToggle}
-        className="grid w-full cursor-pointer grid-cols-[32px_minmax(0,1fr)_56px_52px_14px] items-center px-2.5 py-2 text-left text-ink hover:bg-line/30">
+        className="grid w-full cursor-pointer grid-cols-[32px_minmax(0,1fr)_56px_52px] items-center px-2.5 py-2 text-left text-ink hover:bg-line/30">
         <span className={`font-display leading-none font-black tabular-nums ${podium ? 'text-xl text-press' : 'text-base text-mute'}`}>{r.rank}</span>
-        <span className="min-w-0 pr-3">
-          <span className="flex min-w-0 items-baseline gap-1.5">
-            <span className={`truncate font-serif text-[15px] ${me ? 'font-bold text-press' : ''}`}>@{r.username}</span>
-            {/* the sections they filed today, at a glance */}
-            <span className="shrink-0 text-[11px]" aria-label={`Played ${played.map((m) => m.nm).join(', ')}`}>
-              {played.map((m, k) => <span key={m.id}>{k > 0 && <span className="mx-0.5 font-sans text-mute">·</span>}<span className="emoji-shadow">{m.icon}</span></span>)}
+        <span className="flex min-w-0 items-center gap-1.5 pr-2">
+          <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 items-baseline gap-1.5">
+              <span className={`truncate font-serif text-[14px] ${me ? 'font-bold text-press' : ''}`}>{r.username}</span>
+              {/* the sections they filed today, at a glance */}
+              <span className="shrink-0 text-[11px]" aria-label={`Played ${played.map((m) => m.nm).join(', ')}`}>
+                {played.map((m, k) => <span key={m.id}>{k > 0 && <span className="mx-0.5 font-sans text-mute">·</span>}<span className="emoji-shadow">{m.icon}</span></span>)}
+              </span>
+              {/* every question right in all three: the perfect edition's 🗞️, glowing green */}
+              {perfectEdition && <span className="emoji-perfect shrink-0 text-[11px]" role="img" aria-label="Perfect edition">🗞️</span>}
             </span>
-            {/* every question right in all three: the perfect edition's 🗞️, glowing green */}
-            {perfectEdition && <span className="emoji-perfect shrink-0 text-[11px]" role="img" aria-label="Perfect edition">🗞️</span>}
+            {/* out of the top player's, in each section's color; a perfect edition all green */}
+            <span className="mt-1 flex h-[4px] w-full bg-line" aria-hidden>
+              {bar.map(({ id, color, share }) => <span key={id} className="block h-full" style={{ width: `${Math.min(1, share) * 100}%`, background: color }} />)}
+            </span>
           </span>
-          {/* out of the top player's, in each section's color; a perfect edition all green */}
-          <span className="mt-1 flex h-[3px] w-full max-w-[184px] bg-line" aria-hidden>
-            {bar.map(({ id, color, share }) => <span key={id} className="block h-full" style={{ width: `${Math.min(1, share) * 100}%`, background: color }} />)}
-          </span>
+          {/* their day's squares: a caret pointing down, then right once open */}
+          <svg aria-hidden viewBox="0 0 10 10" className={`size-2.5 shrink-0 text-mute transition-transform ${open ? '-rotate-90' : ''}`}>
+            <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </span>
         <span className={`text-right font-sans text-[13px] tabular-nums ${sort === 'points' ? 'font-bold' : 'text-mute'}`}>{fmt(r.points)}</span>
         <span className={`text-right font-sans text-[13px] tabular-nums ${sort === 'streak' ? 'font-bold' : 'text-mute'}`}>{r.streak}</span>
-        <span aria-hidden className={`text-right font-sans text-xs text-mute transition-transform ${open ? 'rotate-180' : ''}`}>▾</span>
       </button>
       {open && <DaySquares row={r} board={board} players={players} className="border-t border-line bg-field/60" />}
     </li>
