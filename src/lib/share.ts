@@ -30,7 +30,7 @@ export function sectionShareText(date: string, mode: Mode, log: RunLog | null) {
  * under the masthead and the edition's total: a quicker way than sharing them one by one.
  */
 export function editionShareText(date: string, played: { mode: Mode; log: RunLog | null }[], points: number, bonus: number) {
-  const total = ['Total Score', plural(points, 'pt'), bonus ? `🗞️ +${bonus}` : null].filter(Boolean).join(' · ');
+  const total = [plural(points, 'pt'), bonus ? `🗞️ +${bonus}` : null].filter(Boolean).join(' · ');
   const sections = played.flatMap(({ mode, log }) => {
     const row = answerRow(mode, log);
     return [sectionLine(mode, log), ...(row ? [row] : []), ''];

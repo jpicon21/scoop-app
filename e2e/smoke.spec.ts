@@ -116,7 +116,7 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
   await page.getByRole('button', { name: 'Leave and file this section' }).click();
   // Two sections filed: the edition bar shares them both at once.
-  await expect(page.getByText("Today's edition", { exact: true })).toBeVisible();
+  await expect(page.getByText('The Daily Scoop', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: "Share today's edition" })).toBeEnabled();
 
   // Spike Watch: a hint at 0 points is free (the score never goes below 0), and the exact story stamps 75.

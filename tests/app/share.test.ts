@@ -16,7 +16,7 @@ describe('share text', () => {
     const spike = log('spike', 85, 0, [50, 0, 35]), pulse = log('pulse', 10, 2, [5, 5, 0]);
     expect(editionShareText('2026-12-05', [{ mode: 'spike', log: spike }, { mode: 'pulse', log: pulse }], 95, 0)).toBe([
       'The Daily Scoop. Vol. I, No. 3',
-      'Total Score · 95 pts',
+      '95 pts',
       '',
       'Spike Watch · 85 pts',
       '🚨  ❌  📡',
@@ -34,6 +34,6 @@ describe('share text', () => {
   });
 
   it('shows the Front Page bonus when every question was right', () => {
-    expect(editionShareText('2026-12-05', [], 1352, 150).split('\n')[1]).toBe('Total Score · 1352 pts · 🗞️ +150');
+    expect(editionShareText('2026-12-05', [], 1352, 150).split('\n')[1]).toBe('1352 pts · 🗞️ +150');
   });
 });
