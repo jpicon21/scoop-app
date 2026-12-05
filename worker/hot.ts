@@ -7,7 +7,7 @@ import { DATE, error, isAdmin, json, type Env } from './http';
 import { forget, memo } from './memo';
 import { releasedDate } from '../shared/day';
 
-const CAT = /^[a-z]{2,12}$/;
+const CAT = /^[a-z][a-zA-Z]{1,15}$/; // camelCase: newsBiz, newsStar
 /** Days of key buckets to keep. Only the two newest editions take runs; the rest is slack. */
 const KEEP_DAYS = 4;
 
