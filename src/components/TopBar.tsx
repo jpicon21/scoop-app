@@ -8,7 +8,6 @@ const LINKS = [
   { to: '/leaderboard', label: 'Leaderboard' },
   { to: '/account', label: 'Account' },
   { to: '/about', label: 'About' },
-  { to: '/contact', label: 'Contact' },
 ] as const;
 
 export function TopBar() {
