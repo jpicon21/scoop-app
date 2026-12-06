@@ -108,11 +108,12 @@ export default {
   async scheduled(c: ScheduledController, env: Env, ctx: ExecutionContext) {
     const at = new Date(c.scheduledTime), hour = at.getUTCHours();
     ctx.waitUntil((async () => {
-      // A new day must be out by 3 AM Eastern, with full data. Wikimedia's day file is out about 03:00 UTC (10-11 PM
-      // Eastern). From then until 1:15 AM Eastern, every hour: start the full nightly job (GitHub Actions) if the day
+      // A new day must be out by 3 AM Eastern, with full data. Wikimedia's day file is dated about 03:00 UTC but can
+      // reach the job two hours later. From 04:15 UTC (11:15 PM Eastern in winter; the cron runs at :15) until
+      // 1:15 AM Eastern, every hour: start the full nightly job (GitHub Actions) if the day
       // isn't published and no run is going; GitHub's own schedule for it is best-effort, this is the guarantee.
       const et = easternHour(at), date = ymd(yesterdayUTC());
-      if (hour >= 3 && (et >= 20 || et <= 1)) {
+      if (hour >= 4 && (et >= 20 || et <= 1)) {
         console.log('nightly', await ensureNightly(env, date).catch((e) => `check failed: ${String(e)}`));
       }
       // Last resort, 2:15 AM Eastern: if the full edition still isn't out, the smaller one (top-1000 list) so the day
