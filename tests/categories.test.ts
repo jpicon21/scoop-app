@@ -42,6 +42,9 @@ describe('the category table', () => {
     expect(categoryOfQuestion('Name an actor or actress in the news')).toBe('actor'); // the wording before
     expect(categoryOfQuestion('Name a company, app or game in the news')).toBe('tech'); // retired
     expect(categoryOfQuestion('Name a planet')).toBeUndefined();
+    // A question asked today is its own category, even where it was another one's wording before
+    for (const k of Object.keys(CATEGORIES)) expect(categoryOfQuestion(CATEGORIES[k].q)).toBe(k);
+    expect(categoryOfQuestion('Name an athlete or coach in the news')).toBe('newsSport');
   });
   it('has seasons with a window and Wikidata tags, outside the rotation', () => {
     expect(SEASONAL).toEqual(expect.arrayContaining(['xmas', 'horror', 'romance']));

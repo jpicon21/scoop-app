@@ -404,7 +404,9 @@ export function newsCatsOf(cat: string): string[] {
 }
 /** The category a question asks about (its wording now or before). */
 export function categoryOfQuestion(q: string): string | undefined {
-  return Object.keys(CATEGORIES).find((k) => CATEGORIES[k].q === q || CATEGORIES[k].was?.includes(q));
+  // Today's wording first: a category's old wording (`was`) can be another category's question now.
+  const keys = Object.keys(CATEGORIES);
+  return keys.find((k) => CATEGORIES[k].q === q) ?? keys.find((k) => CATEGORIES[k].was?.includes(q));
 }
 
 /** Wikidata genre/subject/type → the seasonal categories it puts an item in (its own category aside). */
