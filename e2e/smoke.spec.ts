@@ -162,9 +162,8 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await page.goto('/privacy');
   await expect(page.getByRole('heading', { name: 'Privacy' })).toBeVisible();
 
-  // The pages a newcomer (or a reviewer) looks for: About and Contact, from the footer, each with its own title
-  await page.goto('/');
-  await page.locator('footer').getByRole('link', { name: 'About' }).click();
+  // The pages a newcomer (or a reviewer) looks for: About (in the menu) and Contact (in the footer), each with its own title
+  await page.goto('/about');
   await expect(page.getByRole('heading', { name: 'About The Daily Scoop' })).toBeVisible();
   await expect(page).toHaveTitle(/^About The Daily Scoop/);
   await page.goto('/');
