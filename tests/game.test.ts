@@ -7,7 +7,7 @@ import {
   CAPS, EDITION_PAR, RANKS, HOT_MAX, InvalidRun, PERFECT_BONUS, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
   hotStart, hotValue, ladderMax, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
   resolverFromHits, sectionMax, tierRule, likeness, suggests, SUGGEST_AT, editsWithin, partOf, listFromBuckets, prepHot,
-  deskLadder, rankFor, rankRange,
+  deskLadder, rankFor, rankRange, reachableHot,
 } from '../shared/game';
 import { norm } from '../shared/format';
 
@@ -274,5 +274,22 @@ describe('"Did you mean" for part of a longer name', () => {
     t = performance.now();
     expect(partOf(list, 'zzqqx wwvvy uutts')).toBeNull(); // nothing close: the slow path, mostly skipped by the letter-pair check
     expect(performance.now() - t).toBeLessThan(250);
+  });
+});
+
+describe('answers that can be given', () => {
+  it("drops an answer whose every name is a better-ranked answer's, so sizes, ranks and the list agree", () => {
+    const cars = [
+      { n: 'Toyota Corolla', v: 900, a: ['Corolla'] },
+      { n: 'Toyota Corolla (E210)', v: 500 },            // reads as "Toyota Corolla": can never be typed
+      { n: 'Honda Civic', v: 400 },
+      { n: 'Corolla', v: 300, a: ['Toyota Corolla'] },    // both names taken
+      { n: 'Toyota Corolla Cross', v: 200, a: ['Corolla'] }, // one name of its own
+    ];
+    const kept = reachableHot('car', cars);
+    expect(kept.map((x) => x.n)).toEqual(['Toyota Corolla', 'Honda Civic', 'Toyota Corolla Cross']);
+    const ranked = prepHot({ car: kept }).car;
+    // every rank is in the list the app rebuilds from the stored keys
+    expect(listFromBuckets(Object.values(hotKeyBuckets(ranked))).map((e) => e.rank)).toEqual([1, 2, 3]);
   });
 });

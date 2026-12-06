@@ -341,6 +341,22 @@ export function localMatch(list: HotEntry[], input: string): HotMatch | null {
  * guess reads one small bucket. Typos are forgiven within the bucket only (the first two letters must be right).
  */
 export const keyBucket = (q: string) => q.slice(0, 2);
+/**
+ * A category's answers that can actually be given: one whose every name is also a better-ranked answer's name (a
+ * car's generations, "Toyota Corolla (E210)", all read as "Toyota Corolla") could never be typed, so it holds no rank.
+ */
+export function reachableHot(cat: string, items: HotItem[]): HotItem[] {
+  const seen = new Set<string>();
+  const keep = new Set<HotItem>();
+  const byItem = new Map(items.map((it) => [it.n + '\u0000' + it.v, it]));
+  for (const e of prepHot({ [cat]: items })[cat]) {
+    const fresh = e.keys.filter((k) => !seen.has(k));
+    for (const k of e.keys) seen.add(k);
+    const it = byItem.get(e.n + '\u0000' + e.v);
+    if (fresh.length && it) keep.add(it);
+  }
+  return items.filter((it) => keep.has(it));
+}
 /** Buckets a ranked category's keys. A key two entries share goes to the better-ranked one. */
 export function hotKeyBuckets(list: HotEntry[]): Record<string, HotKey[]> {
   const seen = new Set<string>(), out: Record<string, HotKey[]> = {};

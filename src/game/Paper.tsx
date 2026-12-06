@@ -54,9 +54,19 @@ const lineWidth = (i: number, n: number, seed: number) => {
   return n > 1 && i === n - 1 ? 0.35 + r * 0.3 : 0.86 + r * 0.14;
 };
 
-/** The visible part of the screen (shrinks when the on-screen keyboard opens). */
+/**
+ * The screen: `h` is the visible part (it shrinks when the on-screen keyboard opens) and `top` where it starts;
+ * `full` is the whole height without a keyboard (the tallest seen at this width), which is what the paper is fitted
+ * to, so the keyboard lies over the paper instead of shrinking it.
+ */
 function useViewport() {
-  const read = () => { const v = visualViewport; return { h: v?.height ?? innerHeight, top: v?.offsetTop ?? 0 }; };
+  const seen = useRef({ w: 0, full: 0 });
+  const read = () => {
+    const v = visualViewport, h = v?.height ?? innerHeight;
+    if (seen.current.w !== innerWidth) seen.current = { w: innerWidth, full: 0 }; // turned: start over
+    seen.current.full = Math.max(seen.current.full, h, innerHeight);
+    return { h, top: v?.offsetTop ?? 0, full: seen.current.full };
+  };
   const [vp, setVp] = useState(read);
   useEffect(() => {
     const v = visualViewport, on = () => setVp(read());
@@ -86,7 +96,7 @@ function scribble(seed: number) {
   return d;
 }
 
-export function Paper({ edition, mode, answered, points, stories, headline, deck, art, controls, verdict, copy = true, tally, mug }: {
+export function Paper({ edition, mode, answered, points, stories, headline, deck, art, controls, verdict, copy = true, tally, mug, dockNote }: {
   edition: Edition;
   mode: Mode;
   /** Questions answered so far (counts the one under a verdict). */
@@ -109,6 +119,8 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
   tally?: Tally;
   /** What the coffee shows: the score unless given. */
   mug?: { value: number; label: string; aria: string };
+  /** A line above the controls that stays through the answer and the Next button (Pulse's streak), so the dock keeps its height. */
+  dockNote?: ReactNode;
 }) {
   const scene = useContext(SceneContext)!;
   const turn = usePageTurn();
@@ -125,6 +137,8 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
 
   // ---- Fit the sheet to the desk.
   const vp = useViewport();
+  /** How much of the screen's bottom the on-screen keyboard covers. */
+  const keyboard = vp.full - vp.h > 80 ? Math.round(vp.full - vp.h) : 0;
   const stage = useRef<HTMLDivElement>(null);
   // The copy area grows to fill the desk (within limits); past that, the whole sheet scales down.
   const [fit, setFit] = useState({ w: 360, k: 1, h: 0, colh: 140, top: 6, sw: 380 });
@@ -236,7 +250,7 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
   const timing = { ['--copy-at' as string]: `${LEAD}s`, ['--line-d' as string]: `${lineD}s`, ['--stamp-at' as string]: `${stampAt}s`, ['--stamp-d' as string]: `${STAMP}s` };
 
   return (
-    <div className={`scene scene-${scene.phase}`} style={{ top: vp.top, height: vp.h }}>
+    <div className={`scene scene-${scene.phase}`} style={{ top: vp.top, height: vp.full }}>
       <div className="desk-ring" aria-hidden />
 
       {/* HUD: leave, a sticky note of questions, and the score (or streak) in a cup of joe */}
@@ -261,8 +275,8 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
                 </div>
 
                 <div className="relative">{/* the headline, the art and the copy: what a stamp without copy lands over */}
-                  {last ? (
-                    // Answered: the answer is the headline.
+                  {last && copy ? (
+                    // Answered: the answer is the headline. (Without copy the question stays: the stamp and the art say how it went.)
                     <div key={`a${answered}`} className="mt-2 mb-2.5">
                       <div className="truncate font-sans text-[10px] font-semibold tracking-wider text-mute uppercase">{headline}</div>
                       <h2 className={`answer-head m-0 mt-0.5 font-serif text-[clamp(24px,6.4vw,32px)]/[1.06] font-extrabold ${missed ? 'is-miss' : ''}`}>
@@ -314,9 +328,11 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
 
       {verdict && ready && verdict.last && perfect && <PerfectScore section={md.nm} />}
 
-      {/* Answer controls, floating above the keyboard */}
-      <div className="dock relative z-10 mx-auto w-full max-w-[440px] px-2 pb-[max(8px,env(safe-area-inset-bottom))]">
+      {/* Answer controls. With the keyboard up they ride above it, over the paper, which stays its full size. */}
+      <div className={`dock relative z-10 mx-auto w-full max-w-[440px] px-2 pb-[max(8px,env(safe-area-inset-bottom))] ${keyboard ? 'dock-raised' : ''}`}
+        style={keyboard ? { transform: `translateY(${-keyboard}px)` } : undefined}>
         <div className="dock-float px-1 pt-2 pb-2">
+          {dockNote != null && <p className="m-0 mb-2 min-h-[19px] font-sans text-[14px]/[1.35] font-semibold" aria-live="polite">{dockNote}</p>}
           {verdict ? (
             <div className="grid gap-2.5" aria-live="polite">
               {/* no blurb about what was popular here: the score is stamped on the page, and the rankings wait for the review */}
