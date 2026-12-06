@@ -45,7 +45,7 @@ export const ladderValue = (inRow: number) => (TIERS.find((t) => t.run != null &
 /** What earns a tier in each section, for the legend: "#1 in the category", "8th+ in a row", ... */
 export function tierRule(m: Mode, t: Tier): string {
   const i = TIERS.indexOf(t), prev = i ? TIERS[i - 1] : null;
-  if (m === 'hot') return t.hot == null ? '' : t.hot === 0 ? 'The Scoop: #1 in the category' : t.hot >= 1 ? 'Anywhere else on the list' : `Top ${+(t.hot * 100).toFixed(1)}% of the category`;
+  if (m === 'hot') return t.hot == null ? '' : t.hot === 0 ? 'The Scoop: #1 in the category' : t.hot >= 1 ? 'Anywhere else on the list' : i === 1 ? `Top ${+(t.hot * 100).toFixed(1)}% (at least #2–${1 + HOT_SECOND})` : `Top ${+(t.hot * 100).toFixed(1)}% of the category`;
   if (t.run == null) return '';
   if (!prev || prev.run == null) return `${ordinal(t.run)}${t.run >= CAPS.pulse ? '' : '+'} in a row`;
   const to = prev.run - 1;
@@ -71,15 +71,22 @@ export function dayList(edition: Edition): number[] {
 }
 /** Where a view count would rank on the day's list (1 = most read). */
 export const rankOn = (edition: Edition, views: number) => 1 + dayList(edition).filter((v) => v > views).length;
+/** How many answers the tier under The Scoop always holds (#2 to #5), however short the list. */
+export const HOT_SECOND = 4;
 /**
  * What's Hot: the lowest rank in a category of `size` entries that still earns each tier. #1 alone is The
  * Scoop; each tier after reaches at least one rank further than the last, so short lists still have every tier.
+ * The tier under The Scoop always holds HOT_SECOND answers (#2 to #5), however short the list: with only #2 in it,
+ * #1 would be barely worth more than the next answer down. (A list too short for that keeps a rank for each tier.)
  */
 export function hotCuts(size: number): number[] {
   const cuts: number[] = [];
-  for (const t of tiersFor('hot')) {
+  const tiers = tiersFor('hot');
+  for (const [i, t] of tiers.entries()) {
     const prev = cuts[cuts.length - 1] ?? 0, share = t.hot ?? 1;
-    cuts.push(share === 0 ? 1 : share >= 1 ? Infinity : Math.max(prev + 1, Math.ceil(size * share)));
+    // The second tier's floor: HOT_SECOND answers, less only where that would leave a lower tier without a rank.
+    const floor = i === 1 ? Math.min(1 + HOT_SECOND, size - (tiers.length - 2)) : 0;
+    cuts.push(share === 0 ? 1 : share >= 1 ? Infinity : Math.max(prev + 1, floor, Math.ceil(size * share)));
   }
   return cuts;
 }
