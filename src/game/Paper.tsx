@@ -153,7 +153,9 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
         const colh = body ? Math.round(Math.max(110, Math.min(room - other - 9, 300))) : f.colh;
         const full = other + (body ? colh + 9 : 0);
         const k = Math.min(1, room / full);
-        const top = 6; // pinned under the HUD: the sheet's length changes with the answer, and the paper mustn't move when it does
+        // With copy (What's Hot) the answer replaces the question and the sheet's length changes: pinned under the HUD, so
+        // it doesn't move when it does. Without (Pulse) the page keeps its question and its length: centered on the desk.
+        const top = copy ? 6 : Math.max(6, (st.clientHeight - full * k) / 2 - 4);
         const n = { w, k, h: full, colh, top, sw: st.clientWidth };
         return Object.keys(n).every((key) => Math.abs(n[key as keyof typeof n] - f[key as keyof typeof f]) < 0.5) && Math.abs(n.k - f.k) < 0.002 ? f : n;
       });
@@ -162,7 +164,7 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
     ro.observe(st); ro.observe(sheet);
     measure();
     return () => ro.disconnect();
-  }, [scene.pageRef]);
+  }, [scene.pageRef, copy]);
 
   // The copy runs as far as the answer is worth: a 50 fills the whole sheet, a 5 is a line or two.
   const rows = Math.max(1, Math.floor((fit.colh - 14) / LINE_H));
@@ -275,8 +277,8 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
                 </div>
 
                 <div className="relative">{/* the headline, the art and the copy: what a stamp without copy lands over */}
-                  {last ? (
-                    // Answered: the answer is the headline.
+                  {last && copy ? (
+                    // Answered: the answer is the headline. (Without copy the question stays: the stamp and the art say how it went.)
                     <div key={`a${answered}`} className="mt-2 mb-2.5">
                       <div className="truncate font-sans text-[10px] font-semibold tracking-wider text-mute uppercase">{headline}</div>
                       <h2 className={`answer-head m-0 mt-0.5 font-serif text-[clamp(24px,6.4vw,32px)]/[1.06] font-extrabold ${missed ? 'is-miss' : ''}`}>
@@ -332,7 +334,7 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
       <div className={`dock relative z-10 mx-auto w-full max-w-[440px] px-2 pb-[max(8px,env(safe-area-inset-bottom))] ${keyboard ? 'dock-raised' : ''}`}
         style={keyboard ? { transform: `translateY(${-keyboard}px)` } : undefined}>
         <div className="dock-float px-1 pt-2 pb-2">
-          {dockNote != null && <p className="m-0 mb-2 min-h-[19px] text-center font-sans text-[14px]/[1.35] font-semibold" aria-live="polite">{dockNote}</p>}
+          {dockNote != null && <p className="m-0 mb-2 min-h-[19px] font-sans text-[14px]/[1.35] font-semibold" aria-live="polite">{dockNote}</p>}
           {verdict ? (
             <div className="grid gap-2.5" aria-live="polite">
               {/* no blurb about what was popular here: the score is stamped on the page, and the rankings wait for the review */}

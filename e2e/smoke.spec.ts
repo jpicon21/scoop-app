@@ -132,7 +132,9 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByRole('img', { name: /^(10 points, Streak ×1|No points)$/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
   expect(Math.abs((await dockTop()) - asked)).toBeLessThan(1);
-  expect(Math.abs((await paperTop()) - pinned)).toBeLessThan(1); // the paper is pinned: a longer or shorter headline doesn't move it
+  // the page keeps its question (the stamp and the numbers say how it went), so the paper doesn't move
+  await expect(page.getByRole('heading', { name: /^Did .+ get more views\?$/ })).toBeVisible();
+  expect(Math.abs((await paperTop()) - pinned)).toBeLessThan(1);
   await expect(page.getByRole('img', { name: /^Streak: [01] in a row$/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
   await page.getByRole('button', { name: 'Leave and file this section' }).click();

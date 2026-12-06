@@ -12,22 +12,26 @@ export const BOARD_NAME = 'Top Bylines';
 export const modeInfo = (m: Mode) => MODES.find((x) => x.id === m)!;
 
 /**
- * How each section works: two short lines under its headline, read in seconds. What each answer is worth
- * isn't spelled out here: the intro shows the scoring legend under the last line.
+ * How each section works: a few words a line, read at a glance. What each answer is worth isn't spelled out
+ * here: the intro shows the scoring legend at the foot.
  */
 export const RULES: Record<Mode, { h: string; points: string[] }> = {
   hot: {
     h: 'Hottest read',
     points: [
-      'We give you a category. You name what was most popular in it yesterday.',
-      `You have ${HOT_SECONDS} seconds. ${CAPS.hot} questions. The closer to #1, the more points:`,
+      'One category',
+      'Name what was MOST POPULAR in it',
+      `${HOT_SECONDS} seconds · ${CAPS.hot} questions`,
+      'Closer to #1, higher points',
     ],
   },
   pulse: {
     h: 'Higher or lower?',
     points: [
-      'We show you two topics. Guess if the second had more or fewer views.',
-      `${CAPS.pulse} guesses. Each right one in a row is worth more:`,
+      'Two topics',
+      'Guess if the second is HIGHER or LOWER',
+      `${CAPS.pulse} questions`,
+      'Longer streak, higher points',
     ],
   },
 };
