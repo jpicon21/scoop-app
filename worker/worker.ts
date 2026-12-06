@@ -106,7 +106,7 @@ export default {
   },
 
   async scheduled(c: ScheduledController, env: Env, ctx: ExecutionContext) {
-    const at = new Date(c.scheduledTime), hour = at.getUTCHours();
+    const at = new Date(c.scheduledTime);
     ctx.waitUntil((async () => {
       // A new day must be out by 3 AM Eastern, with full data. Wikimedia's day file is dated about 03:00 UTC but can
       // reach the job two hours later. At 12:15 AM and 1:15 AM Eastern, summer and winter (the cron runs at :15):
