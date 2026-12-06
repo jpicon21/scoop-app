@@ -3,7 +3,7 @@
 // it gives nothing away; the points come from the real rules.
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Mode, PulseItem } from '../../shared/types';
-import { HOT_HELP, HOT_QUESTIONS, HOT_NOUNS, hotValue, ladderValue, tierFor, tierRule } from '../../shared/game';
+import { HOT_QUESTIONS, HOT_NOUNS, hotValue, ladderValue, tierFor, tierRule } from '../../shared/game';
 import { fmt, short } from '../../shared/format';
 import { Button, Kicker } from '../components/ui';
 import { modeInfo } from './modes';
@@ -39,10 +39,9 @@ function HotExample() {
   const pts = hotValue(rank, size), rule = tierRule('hot', tierFor(pts));
   return (
     <>
-      <Step n={1} title="The question" text="A category, with what counts under it.">
+      <Step n={1} title="The question" text="A category: think of what was big in it yesterday.">
         <div className="border-y border-line py-2">
           <p className="m-0 font-serif text-[20px]/[1.15] font-extrabold">{HOT_QUESTIONS.film}</p>
-          <p className="m-0 mt-1 font-serif text-[14px]/[1.3] text-mute italic">{HOT_HELP.film}</p>
         </div>
       </Step>
       <Step n={2} title="You answer" text="Type the one in it you think the most people read about on Wikipedia yesterday, and file it.">
