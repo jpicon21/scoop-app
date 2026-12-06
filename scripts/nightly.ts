@@ -36,7 +36,7 @@ import type { DeepList, Edition, HotItem } from '../shared/types';
 import { CLAUDE_MODEL, catOf, claudePass, type Ent, type PassCache } from './claude-pass';
 import { fetchNews, matchNews, type NewsItem } from './news';
 import { SOURCES } from './sources';
-import { matchEntries, parseLinks, type Trend } from './trends';
+import { matchEntries, mergeTrends, parseLinks, type Trend } from './trends';
 import { MIN_SNAPS, parseTwitchNames, streamerItem, tallyTwitch, type Streamer, type TwitchNames, type TwitchSnap } from './twitch';
 import { parseProp, parseRedirect, resolveTitles } from './wikidump';
 import { releaseAt } from '../shared/day';
@@ -453,8 +453,8 @@ function hotItem(q: string, it: Read, v: number, cache: Cache, views: Map<string
   return a.length ? { n, v, a } : { n, v };
 }
 
-/** The names an item goes by: its label, its articles' titles and Wikidata's aliases. */
-const namesOf = (q: string, it: Read, cache: Cache) => [...new Set([cache.ents[q].l, ...it.titles.map(plainTitle), ...(cache.ents[q].a ?? [])].filter((x): x is string => !!x))];
+/** The names an item goes by: its label, its articles' titles (as written: "Golden (Harry Styles song)" says whose it is) and Wikidata's aliases. */
+const namesOf = (q: string, it: Read, cache: Cache) => [...new Set([cache.ents[q].l, ...it.titles.map((t) => t.replace(/_/g, ' ')), ...(cache.ents[q].a ?? [])].filter((x): x is string => !!x))];
 
 function buildLists(views: Map<string, number>, titles: string[], cache: Cache, news?: Map<string, number>, twitch?: Streamer[], trends?: Trends) {
   // Group titles (articles and redirects to them) by item.
@@ -561,7 +561,7 @@ async function sourceTrends(items: Map<string, Read>, cache: Cache): Promise<{ t
       let links = new Map<string, string[]>(), how = '';
       try { links = parseLinks((await sparql(src.query(entries))).results.bindings); } catch (e) { how = ` (Wikidata's ids failed: ${String(e)}${src.byTitle ? '; matched by title only' : ''})`; }
       const t = matchEntries(entries, links, answers, src);
-      for (const c of src.cats) trends.set(c, t);
+      for (const c of src.cats) trends.set(c, mergeTrends(trends.get(c), t));
       const top = [...t].sort((a, b) => b[1].boost - a[1].boost).slice(0, 5).map(([q, x]) => `${cache.ents[q].l ?? q} ×${x.boost.toFixed(2)}`);
       notes.push(`${src.name} (${src.cats.join(', ')}): ${entries.length} trending, ${t.size} matched to the ${answers.length} answers${how}${top.length ? `; raised most: ${top.join(', ')}` : ''}`);
     } catch (e) {

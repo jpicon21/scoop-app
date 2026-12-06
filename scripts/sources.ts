@@ -4,7 +4,8 @@
 //   video games       Steam: the 100 games with the most people playing
 //   books             Open Library: the day's 100 most-read and most-wanted books
 //   music, bands      ListenBrainz: the week's 100 most-listened artists
-//   albums            ListenBrainz: the week's 100 most-listened albums
+//   albums            ListenBrainz: the week's 100 most-listened albums; Apple Music: the 100 most played (US)
+//   songs             Apple Music: the 100 most played (US)
 // Requests carry a plain User-Agent: no contact details go to any of them.
 import { fetchTrending, linksQuery, MAX_BOOST, mediaEntries } from './anilist';
 import { idsQuery, type Entry } from './trends';
@@ -58,6 +59,17 @@ export function listenBrainzAlbums(json: any): Entry[] {
   return (json?.payload?.release_groups ?? []).filter((x: any) => str(x?.release_group_mbid)).map((x: any) => ({ key: str(x.release_group_mbid), titles: [], weight: num(x.listen_count) }));
 }
 
+/**
+ * Apple Music's most played (its public chart feed), in order → entries keyed by Apple's id (songs P10110, albums
+ * P2281; few items have one, so most match by title and artist), weighted by place.
+ */
+export function appleEntries(json: any): Entry[] {
+  const rows: any[] = (json?.feed?.results ?? []).filter((x: any) => str(x?.id) && str(x?.name));
+  // "MSG (feat. SZA)" and "FRESH (Deluxe)" match as "MSG" and "FRESH": matching drops what's in brackets.
+  return rows.map((x, i) => ({ key: str(x.id), titles: [str(x.name)], by: str(x.artistName).split(/,| & | feat/i)[0].trim(), weight: rows.length - i }));
+}
+const apple = (kind: 'songs' | 'albums') => `https://rss.marketingtools.apple.com/api/v2/us/music/most-played/100/${kind}.json`;
+
 const keysOf = (entries: Entry[]) => entries.map((e) => e.key);
 
 export const SOURCES: Source[] = [
@@ -86,5 +98,15 @@ export const SOURCES: Source[] = [
     name: 'ListenBrainz albums', cats: ['album'], max: 1.3, byTitle: false,
     fetch: async (f = fetch) => listenBrainzAlbums(await getJson('https://api.listenbrainz.org/1/stats/sitewide/release-groups?range=week&count=100', f)),
     query: (entries) => idsQuery('P436', keysOf(entries)),
+  },
+  {
+    name: 'Apple Music albums', cats: ['album'], max: 2, byTitle: true,
+    fetch: async (f = fetch) => appleEntries(await getJson(apple('albums'), f)),
+    query: (entries) => idsQuery('P2281', keysOf(entries)),
+  },
+  {
+    name: 'Apple Music songs', cats: ['song'], max: 2, byTitle: true,
+    fetch: async (f = fetch) => appleEntries(await getJson(apple('songs'), f)),
+    query: (entries) => idsQuery('P10110', keysOf(entries)),
   },
 ];

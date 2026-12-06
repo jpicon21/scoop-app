@@ -10,7 +10,7 @@
 import { norm } from '../shared/format';
 
 /** Something trending at a source: its id there (`key`, as in the links), the titles to match by, and how much. */
-export interface Entry { key: string; titles: string[]; weight: number; /** titles to accept as spellings when matched by id */ names?: string[] }
+export interface Entry { key: string; titles: string[]; weight: number; /** titles to accept as spellings when matched by id */ names?: string[]; /** whose it is (a song's or album's artist), to tell same-titled answers apart */ by?: string }
 /** What a source adds to one answer: how much its score is raised, and the titles the source knows it by. */
 export interface Trend { boost: number; trending: number; names: string[] }
 /** How many answers down a raise reaches. */
@@ -49,12 +49,30 @@ export function matchEntries(entries: Entry[], links: Map<string, string[]>, ite
   // A name several answers share (a film and its series) can't pick one.
   const byName = new Map<string, string | null>();
   if (opts.byTitle) for (const x of items) for (const k of new Set(x.names.map(norm).filter((k) => k.length >= 3))) byName.set(k, byName.has(k) && byName.get(k) !== x.q ? null : x.q);
+  // Whose each answer is, where an article's title says ("Golden (Harry Styles song)"), by title.
+  const owned = new Map<string, { q: string; by: string }[]>(), owners = new Map<string, string[]>();
+  if (opts.byTitle) for (const x of items) for (const n of x.names) {
+    const m = /^(.+?)\s*\((.+)\s(?:song|album|EP|mixtape|soundtrack)\)$/i.exec(n), by = m && norm(m[2]);
+    if (!m || !by) continue;
+    (owned.get(norm(m[1])) ?? owned.set(norm(m[1]), []).get(norm(m[1]))!).push({ q: x.q, by });
+    (owners.get(x.q) ?? owners.set(x.q, []).get(x.q)!).push(by);
+  }
+  const same = (a: string, b: string) => a.includes(b) || b.includes(a);
+  /** The answer a title means: the only one that goes by it, or, with an artist, the one that is theirs. */
+  const titled = (t: string, artist: string): string | undefined => {
+    const k = norm(t), hit = byName.get(k);
+    if (hit) return !artist || !owners.has(hit) || owners.get(hit)!.some((o) => same(o, artist)) ? hit : undefined; // someone else's
+    if (hit === null && artist) {
+      const qs = [...new Set((owned.get(k) ?? []).filter((o) => same(o.by, artist)).map((o) => o.q))];
+      if (qs.length === 1) return qs[0];
+    }
+  };
 
   const out = new Map<string, Trend>();
   for (const e of entries) {
     let q = (links.get(e.key) ?? []).find((x) => known.has(x));
     const byId = !!q;
-    if (!q) for (const t of e.titles) { const hit = byName.get(norm(t)); if (hit) { q = hit; break; } }
+    if (!q) for (const t of e.titles) { q = titled(t, norm(e.by ?? '')); if (q) break; }
     if (!q) continue;
     const x = out.get(q) ?? out.set(q, { boost: 1, trending: 0, names: [] }).get(q)!;
     x.trending += e.weight;
@@ -62,5 +80,16 @@ export function matchEntries(entries: Entry[], links: Map<string, string[]>, ite
   }
   const ranked = [...out.entries()].filter(([, x]) => x.trending > 0).sort((a, b) => b[1].trending - a[1].trending || (a[0] < b[0] ? -1 : 1));
   ranked.forEach(([, x], i) => { x.boost = Math.round((1 + (opts.max - 1) * Math.max(0, 1 - i / REACH)) * 1000) / 1000; });
+  return out;
+}
+
+/** Two sources' raises for one category: an answer keeps the larger, and both sources' titles. */
+export function mergeTrends(a: Map<string, Trend> | undefined, b: Map<string, Trend>): Map<string, Trend> {
+  if (!a) return b;
+  const out = new Map(a);
+  for (const [q, y] of b) {
+    const x = out.get(q);
+    out.set(q, x ? { boost: Math.max(x.boost, y.boost), trending: x.trending + y.trending, names: [...new Set([...x.names, ...y.names])] } : y);
+  }
   return out;
 }

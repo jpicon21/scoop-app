@@ -1,7 +1,7 @@
 // Second sources for What's Hot: reading each one, and the shared matching and raise (scripts/sources.ts, scripts/trends.ts).
 import { describe, expect, it } from 'vitest';
-import { SOURCES, listenBrainzAlbums, listenBrainzArtists, openLibraryEntries, steamEntries } from '../scripts/sources';
-import { REACH, idsQuery, matchEntries, parseLinks } from '../scripts/trends';
+import { SOURCES, appleEntries, listenBrainzAlbums, listenBrainzArtists, openLibraryEntries, steamEntries } from '../scripts/sources';
+import { REACH, idsQuery, matchEntries, mergeTrends, parseLinks } from '../scripts/trends';
 
 const link = (id: string, i: string) => ({ id: { value: id }, i: { value: `http://www.wikidata.org/entity/${i}` } });
 
@@ -16,7 +16,9 @@ describe('reading the sources', () => {
       .toEqual([{ key: 'abc-1', titles: ['BTS'], weight: 9 }, { key: 'no id: RM, Youjeen', titles: ['RM, Youjeen'], weight: 4 }]);
     expect(listenBrainzAlbums({ payload: { release_groups: [{ release_group_mbid: 'rg-1', release_group_name: 'Golden', listen_count: 7 }, { release_group_name: 'Indigo', listen_count: 5 }] } }))
       .toEqual([{ key: 'rg-1', titles: [], weight: 7 }]);
-    for (const read of [steamEntries, openLibraryEntries, listenBrainzArtists, listenBrainzAlbums]) expect(read({})).toEqual([]);
+    expect(appleEntries({ feed: { results: [{ id: '1', name: 'MSG (feat. SZA)', artistName: 'Don Toliver & SZA' }, { id: '2', name: 'Golden', artistName: 'HUNTR/X, EJAE' }, { name: 'no id' }] } }))
+      .toEqual([{ key: '1', titles: ['MSG (feat. SZA)'], by: 'Don Toliver', weight: 2 }, { key: '2', titles: ['Golden'], by: 'HUNTR/X', weight: 1 }]);
+    for (const read of [appleEntries, steamEntries, openLibraryEntries, listenBrainzArtists, listenBrainzAlbums]) expect(read({})).toEqual([]);
   });
 
   it('asks Wikidata only for well-formed ids', () => {
@@ -25,7 +27,7 @@ describe('reading the sources', () => {
   });
 
   it('every source raises, never lowers, sends no contact details, and fails loudly when it is down', async () => {
-    expect(SOURCES.map((s) => s.cats.join('+'))).toEqual(['anime', 'game', 'book', 'music+band', 'album']);
+    expect(SOURCES.map((s) => s.cats.join('+'))).toEqual(['anime', 'game', 'book', 'music+band', 'album', 'album', 'song']);
     for (const s of SOURCES) expect(s.max).toBeGreaterThan(1);
     const seen: string[] = [];
     const down = (async (url: unknown, init: RequestInit) => { seen.push(`${url} ${JSON.stringify(init.headers)}`); return new Response('no', { status: 404 }); }) as typeof fetch;
@@ -50,5 +52,28 @@ describe('matching and the raise', () => {
     expect([...loose.keys()].sort()).toEqual(['Q1', 'Q2']); // "Golden" is two answers: no guess
     expect(loose.get('Q2')!.boost).toBe(1.3);
     expect(loose.get('Q1')!.boost).toBeCloseTo(1 + 0.3 * (1 - 1 / REACH), 3);
+  });
+
+  it("tells same-titled songs apart by the artist an article's title names, and passes on someone else's song", () => {
+    const songs = [
+      { q: 'Q1', names: ['Golden', 'Golden (Harry Styles song)'] },
+      { q: 'Q2', names: ['Golden', 'Golden (Huntr/x song)'] },
+      { q: 'Q3', names: ['Vogue', 'Vogue (Madonna song)'] },
+      { q: 'Q4', names: ['Jingle Bell Rock'] },
+    ];
+    const e = (title: string, by: string, weight: number) => ({ key: title + by, titles: [title], by, weight });
+    const t = matchEntries([e('Golden', 'HUNTR/X', 9), e('VOGUE (feat. FKA twigs)', 'Don Toliver', 8), e('Jingle Bell Rock', 'Bobby Helms', 7), e('Golden', 'Somebody Else', 6)], new Map(), songs, { max: 2, byTitle: true });
+    expect([...t.keys()].sort()).toEqual(['Q2', 'Q4']); // Madonna's Vogue isn't Don Toliver's
+    expect(t.get('Q2')!.boost).toBe(2);
+  });
+
+  it('two sources for one category: an answer keeps the larger raise', () => {
+    const a = new Map([['Q1', { boost: 1.3, trending: 5, names: ['A'] }], ['Q2', { boost: 1.2, trending: 1, names: [] }]]);
+    const b = new Map([['Q1', { boost: 1.9, trending: 2, names: ['B'] }], ['Q3', { boost: 2, trending: 9, names: [] }]]);
+    const m = mergeTrends(a, b);
+    expect(m.get('Q1')).toEqual({ boost: 1.9, trending: 7, names: ['A', 'B'] });
+    expect(m.get('Q2')!.boost).toBe(1.2);
+    expect(m.get('Q3')!.boost).toBe(2);
+    expect(mergeTrends(undefined, b)).toBe(b);
   });
 });
