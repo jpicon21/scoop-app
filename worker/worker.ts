@@ -4,7 +4,7 @@ import { memo } from './memo';
 import { available, config, getMe, googleAuth, logout, register, rename, setPin, signInWithPin } from './players';
 import { history, myRuns, submitAnonRun, submitRun } from './runs';
 import { leaderboard, stats } from './leaderboard';
-import { addFriend, getFriends, getInvite, removeFriend } from './friends';
+import { addFriend, friendPage, getFriends, getInvite, removeFriend } from './friends';
 import { checkHot, editionExists, hotList, putEdition, putHot } from './hot';
 import { snapTwitch, twitchDay } from './twitch';
 import { easternHour, ensureNightly, nightlyRunning } from './nightly';
@@ -100,6 +100,8 @@ export default {
     }
 
     if (p.startsWith('/api/')) return error(404, 'not found');
+    // A friend link's page carries its own link preview ("@name wants to be friends").
+    if (p.startsWith('/friend/') && req.method === 'GET') return friendPage(req, env, p.split('/')[2]);
     return env.ASSETS.fetch(req);
   },
 
