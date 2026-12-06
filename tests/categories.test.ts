@@ -47,6 +47,8 @@ describe('the category table', () => {
     expect(categoryOfQuestion('Name an athlete or coach in the news')).toBe('newsSport');
     expect(categoryOfQuestion('Name a movie')).toBe('film'); // the wording before "What movie was trending yesterday?"
     expect(categoryOfQuestion('What movie was trending yesterday?')).toBe('film');
+    expect(CATEGORIES.actor.q).toBe('What actor/actress was trending yesterday?'); // "/" for "or"
+    for (const c of Object.values(CATEGORIES)) if (!c.retired) expect(c.q).not.toMatch(/ or |,/);
   });
   it('has seasons with a window and Wikidata tags, outside the rotation', () => {
     expect(SEASONAL).toEqual(expect.arrayContaining(['xmas', 'horror', 'romance']));

@@ -174,6 +174,8 @@ export const HOT_NOUNS: Record<string, string> = Object.fromEntries(Object.entri
 /** Where a category's answers come from, for "\"X\" wasn't ___". */
 export const hotListName = (cat: string) => (CATEGORIES[cat]?.news ? "in yesterday's news" : CATEGORIES[cat]?.source === 'twitch' ? "on yesterday's most-watched list" : "on yesterday's most-read list");
 export const HOT_QUESTIONS: Record<string, string> = Object.fromEntries(Object.entries(CATEGORIES).map(([k, c]) => [k, c.q]));
+/** Under a category's question in play, where the question alone doesn't say what counts (`fuzzy`): what does. */
+export const HOT_HELP: Record<string, string | undefined> = Object.fromEntries(Object.entries(CATEGORIES).map(([k, c]) => [k, c.fuzzy ? c.help : undefined]));
 export interface HotEntry extends HotItem { rank: number; keys: string[] }
 export type HotLists = Record<string, HotEntry[]>;
 const PEOPLE = new Set(Object.keys(CATEGORIES).filter((k) => CATEGORIES[k].people));
