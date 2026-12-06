@@ -200,18 +200,17 @@ export function TrendChart({ segments, avg, className = 'h-[200px] md:h-[240px]'
 interface KeyRow { icon: React.ReactNode; value: React.ReactNode; text: React.ReactNode; on?: boolean }
 
 /**
- * A small titled key (Levels, Scoring): icon, number, meaning, one per line, always open. `wide` makes room for
- * ranges ("499–600"); `big` is the readable size for a section's intro (the review's keys are small print).
+ * A small titled key (Levels, Scoring): icon, number, meaning, one per line, always open. The icon and number columns
+ * are as wide as their widest entry (one grid, shared by the rows), so a range like "350–455" never wraps, whatever
+ * the screen or its text size. `big` is the readable size for a section's intro (the review's keys are small print).
  */
-export function KeyTable({ title, rows, wide, big, className = '' }: { title: string; rows: KeyRow[]; wide?: boolean; big?: boolean; className?: string }) {
-  // `big`: the intro's legend. Otherwise the review's keys: small print (ranges like 499–600 still fit their column).
-  const cols = big ? (wide ? 'grid-cols-[20px_64px_minmax(0,1fr)]' : 'grid-cols-[20px_32px_minmax(0,1fr)]') : wide ? 'grid-cols-[14px_46px_minmax(0,1fr)]' : 'grid-cols-[14px_28px_minmax(0,1fr)]';
+export function KeyTable({ title, rows, big, className = '' }: { title: string; rows: KeyRow[]; big?: boolean; className?: string }) {
   const heading = <h3 className={`m-0 font-sans font-semibold tracking-[.12em] text-mute uppercase ${big ? 'text-[10px]' : 'text-[7px]'}`}>{title}</h3>;
   const list = (
-    <ul className="m-0 list-none p-0">
+    <ul className={`m-0 grid list-none grid-cols-[auto_auto_minmax(0,1fr)] p-0 ${big ? 'gap-x-4' : 'gap-x-3.5'}`}>
       {rows.map((r, i) => (
-        <li key={i} className={`grid items-baseline border-b border-line last:border-b-0 ${big ? 'gap-x-4 py-1' : 'gap-x-3 py-[2px]'} ${cols} ${r.on ? 'font-semibold text-press' : ''}`}>
-          <span>{r.icon}</span><b className="tabular-nums">{r.value}</b><span>{r.text}{r.on && ' · you'}</span>
+        <li key={i} className={`col-span-3 grid grid-cols-subgrid items-baseline border-b border-line last:border-b-0 ${big ? 'py-1' : 'py-[2px]'} ${r.on ? 'font-semibold text-press' : ''}`}>
+          <span>{r.icon}</span><b className="whitespace-nowrap tabular-nums">{r.value}</b><span>{r.text}{r.on && ' · you'}</span>
         </li>
       ))}
     </ul>
@@ -223,7 +222,7 @@ export function KeyTable({ title, rows, wide, big, className = '' }: { title: st
 export function LevelKey({ mode, points, edition, className = '' }: { mode: Mode; points: number; edition: Edition; className?: string }) {
   const ladder = deskLadder(mode, edition), mine = rankFor(points, ladder);
   return (
-    <KeyTable title="Levels" wide className={className}
+    <KeyTable title="Levels" className={className}
       rows={ladder.slice().reverse().map((r) => ({ icon: r.icon, value: rankRange(r, ladder), text: r.note ? <>{r.name} – <i>{r.note}</i></> : r.name, on: r === mine }))} />
   );
 }
