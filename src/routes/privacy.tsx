@@ -39,8 +39,9 @@ function Privacy() {
       <h2 id="sources" className="scroll-mt-3">Where the questions come from</h2>
       <p>
         Each edition is built from public data: Wikipedia page view counts (Wikimedia) and Wikidata, news coverage from
-        the <a href="https://www.gdeltproject.org" target="_blank" rel="noreferrer">GDELT Project</a>, and live channel
-        counts from Twitch. Nothing about you is sent to them.
+        the <a href="https://www.gdeltproject.org" target="_blank" rel="noreferrer">GDELT Project</a>, live channel
+        counts from Twitch, and what's trending in anime and manga
+        from <a href="https://anilist.co" target="_blank" rel="noreferrer">AniList</a>. Nothing about you is sent to them.
       </p>
 
       <h2>Credits</h2>
