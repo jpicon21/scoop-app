@@ -68,7 +68,7 @@ const ENT_SPREAD = 30;
 /** Forget a title that hasn't been among the candidates for this many days (and items no title points to). */
 const KEEP_UNSEEN = 60;
 /** Bump when the category rules in worker/build.ts change: every cached item is sorted again (labels and Claude's work are kept). */
-const RULES_VERSION = 3;
+const RULES_VERSION = 4;
 
 // ---------------------------------------------------------------- args and env
 const args = process.argv.slice(2);

@@ -105,8 +105,13 @@ export const CATEGORIES: Record<string, Category> = {
     q: 'What YouTuber/streamer/influencer was trending yesterday?', noun: 'online creators', kind: 'online creator', tag: 'Internet', people: true,
     fuzzy: true, help: 'Anyone famous mainly online: YouTube, Twitch, TikTok, Instagram, podcasts.', was: ['Name a YouTuber, streamer or influencer'],
     about: 'a person known mainly as a YouTuber, streamer, podcaster, influencer or other online creator',
-    words: /\b(youtuber|streamer|livestreamer|influencer|podcaster|podcast|vlogger|blogger|tiktoker|content creator|(internet|social media|online) (personality|celebrity))\b/i,
-    occ: ['Q17125263', 'Q50279140', 'Q2906862', 'Q15077007', 'Q2045208'], // YouTuber, Twitch streamer, influencer, podcaster, Internet celebrity
+    words: /\b(youtuber|vtuber|streamer|livestreamer|influencer|podcaster|podcast|vlogger|blogger|tiktoker|instagrammer|viner|let's player|speedrunner|mukbang\w*|(content|digital|video|online|web) creator|web video producer|(internet|social media|online|youtube|tiktok|instagram|twitch|web) (personality|celebrity|star|sensation|comedian|video producer))\b/i,
+    occ: [
+      'Q17125263', 'Q50279140', 'Q2906862', 'Q15077007', 'Q2045208', // YouTuber, Twitch streamer, influencer, podcaster, Internet celebrity
+      'Q4110598', 'Q94791573', 'Q57414145', 'Q109459317', 'Q55155641', // vlogger, TikToker, online streamer, content creator, VTuber
+      'Q111263847', 'Q120122399', 'Q23680154', 'Q110990999', 'Q45217546', // digital creator, Minecraft YouTuber, beauty YouTuber, Instagrammer, Instagram blogger
+      'Q119583369', 'Q41685600', 'Q55611490', 'Q118371929', // Kick streamer, Viner, fashion influencer, web video producer
+    ],
     weak: ['Q8246794'], // blogger
   },
   model: {
