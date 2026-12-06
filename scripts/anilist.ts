@@ -9,18 +9,16 @@
 // season dropped. An answer's trend is the sum over everything matched to it.
 //
 // AniList's API is free for projects earning under its commercial limit (see the README's "Sources").
-import { norm } from '../shared/format';
+import { matchEntries, type Entry, type Trend } from './trends';
 
 export interface Media { id: number; type: 'ANIME' | 'MANGA'; titles: string[]; trending: number }
-/** What AniList adds to one answer: how much its score is raised, and the titles AniList knows it by. */
-export interface Trend { boost: number; trending: number; names: string[] }
 
 const API = 'https://graphql.anilist.co';
 /** Trending titles read per night: anime, then manga. */
 export const TOP = { ANIME: 300, MANGA: 200 } as const;
 const PER_PAGE = 50;
-/** The most a score is raised (the answer trending most), and how many answers down the raise reaches. */
-export const MAX_BOOST = 2, BOOSTED = 100;
+/** The most a score is raised (the answer trending most). */
+export const MAX_BOOST = 2;
 /** AniList allows 30 requests a minute. */
 const GAP_MS = 2500;
 
@@ -91,58 +89,25 @@ export function baseTitle(t: string): string {
 /** A media's key in the links: its kind and AniList id. */
 export const mediaKey = (m: Pick<Media, 'id' | 'type'>) => `${m.type === 'ANIME' ? 'a' : 'm'}${m.id}`;
 
-/** The SPARQL for Wikidata's items with these AniList ids, each with the series it is part of or based on. */
-export function linksQuery(media: Media[]): string {
-  const vals = (type: Media['type']) => media.filter((m) => m.type === type).map((m) => `"${m.id}"`).join(' ');
+/** The SPARQL for Wikidata's items with these AniList ids (media keys), each with the series it is part of or based on. */
+export function linksQuery(keys: string[]): string {
+  const vals = (k: string) => keys.filter((x) => x[0] === k && /^\d+$/.test(x.slice(1))).map((x) => `"${x.slice(1)}"`).join(' ');
   return `SELECT ?k ?id ?i ?up WHERE {
-  { VALUES ?id { ${vals('ANIME')} } ?i wdt:P8729 ?id . BIND("a" AS ?k) }
+  { VALUES ?id { ${vals('a')} } ?i wdt:P8729 ?id . BIND("a" AS ?k) }
   UNION
-  { VALUES ?id { ${vals('MANGA')} } ?i wdt:P8731 ?id . BIND("m" AS ?k) }
+  { VALUES ?id { ${vals('m')} } ?i wdt:P8731 ?id . BIND("m" AS ?k) }
   OPTIONAL { ?i wdt:P179|wdt:P144 ?up }
 }`;
 }
 
-/** Reads that query's results: per media key, the items it could be (its own first, then the series'). */
-export function parseLinks(bindings: Record<string, { value: string }>[]): Map<string, string[]> {
-  const q = (u?: string) => (u && /\/Q\d+$/.test(u) ? u.slice(u.lastIndexOf('/') + 1) : '');
-  const own = new Map<string, string[]>(), up = new Map<string, string[]>();
-  for (const b of bindings) {
-    const key = `${b.k?.value}${b.id?.value}`, i = q(b.i?.value), u = q(b.up?.value);
-    if (!b.k?.value || !b.id?.value || !i) continue;
-    const a = own.get(key) ?? own.set(key, []).get(key)!;
-    if (!a.includes(i)) a.push(i);
-    if (u) { const x = up.get(key) ?? up.set(key, []).get(key)!; if (!x.includes(u)) x.push(u); }
-  }
-  return new Map([...own].map(([k, a]) => [k, [...a, ...(up.get(k) ?? []).filter((u) => !a.includes(u))]]));
-}
+/** Media as a source's entries: matched by either title, with or without its season; the series' titles are its spellings. */
+export const mediaEntries = (media: Media[]): Entry[] => media.map((m) => ({ key: mediaKey(m), titles: m.titles.flatMap((t) => [t, baseTitle(t)]), names: m.titles.map(baseTitle), weight: m.trending }));
 
 /**
  * Matches what's trending to the game's answers (`items`: each anime answer's item and the names it goes by) and
- * works out each one's raise: answers are ranked by trend (summed over their seasons and manga), the first is
- * raised ×MAX_BOOST, falling evenly to no raise at the BOOSTED-th. `names`: AniList's titles for it, from media
- * matched by id only (a title match is a guess, and a guess shouldn't add accepted spellings).
+ * works out each one's raise (scripts/trends.ts), on the trend summed over its seasons and manga. AniList's titles
+ * for an answer, season dropped, become accepted spellings.
  */
 export function matchTrends(media: Media[], links: Map<string, string[]>, items: { q: string; names: string[] }[]): Map<string, Trend> {
-  const known = new Set(items.map((x) => x.q));
-  // A name several answers share (a film and its series) can't pick one.
-  const byName = new Map<string, string | null>();
-  for (const x of items) for (const k of new Set(x.names.map(norm).filter((k) => k.length >= 3))) byName.set(k, byName.has(k) && byName.get(k) !== x.q ? null : x.q);
-
-  const out = new Map<string, Trend>();
-  for (const m of media) {
-    let q = (links.get(mediaKey(m)) ?? []).find((x) => known.has(x)), byId = !!q;
-    if (!q) {
-      for (const t of m.titles.flatMap((t) => [t, baseTitle(t)])) {
-        const hit = byName.get(norm(t));
-        if (hit) { q = hit; break; }
-      }
-    }
-    if (!q) continue;
-    const x = out.get(q) ?? out.set(q, { boost: 1, trending: 0, names: [] }).get(q)!;
-    x.trending += m.trending;
-    if (byId) for (const t of m.titles.map(baseTitle)) if (!x.names.includes(t)) x.names.push(t);
-  }
-  const ranked = [...out.entries()].filter(([, x]) => x.trending > 0).sort((a, b) => b[1].trending - a[1].trending || (a[0] < b[0] ? -1 : 1));
-  ranked.forEach(([, x], i) => { x.boost = Math.round((1 + (MAX_BOOST - 1) * Math.max(0, 1 - i / BOOSTED)) * 1000) / 1000; });
-  return out;
+  return matchEntries(mediaEntries(media), links, items, { max: MAX_BOOST, byTitle: true });
 }

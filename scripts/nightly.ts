@@ -20,7 +20,7 @@
 //   3d. Twitch: the Worker notes the top 1,000 live channels every hour (worker/twitch.ts); the day's add up to hours
 //      watched per channel, for "Name a Twitch streamer" (scripts/twitch.ts).
 //
-// Usage: npm run nightly -- [--date 2026-12-03] [--dump file.bz2] [--upload] [--force] [--wait 120] [--claude | --no-claude] [--no-anilist]
+// Usage: npm run nightly -- [--date 2026-12-03] [--dump file.bz2] [--upload] [--force] [--wait 120] [--claude | --no-claude] [--no-sources]
 // Env: SCOOP_URL + ADMIN_TOKEN (for --upload), CONTACT (a contact for the Wikimedia User-Agent).
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -35,7 +35,8 @@ import { makeRng } from '../shared/rng';
 import type { DeepList, Edition, HotItem } from '../shared/types';
 import { CLAUDE_MODEL, catOf, claudePass, type Ent, type PassCache } from './claude-pass';
 import { fetchNews, matchNews, type NewsItem } from './news';
-import { fetchTrending, linksQuery, matchTrends, parseLinks, type Trend } from './anilist';
+import { SOURCES } from './sources';
+import { matchEntries, parseLinks, type Trend } from './trends';
 import { MIN_SNAPS, parseTwitchNames, streamerItem, tallyTwitch, type Streamer, type TwitchNames, type TwitchSnap } from './twitch';
 import { parseProp, parseRedirect, resolveTitles } from './wikidump';
 import { releaseAt } from '../shared/day';
@@ -455,7 +456,7 @@ function hotItem(q: string, it: Read, v: number, cache: Cache, views: Map<string
 /** The names an item goes by: its label, its articles' titles and Wikidata's aliases. */
 const namesOf = (q: string, it: Read, cache: Cache) => [...new Set([cache.ents[q].l, ...it.titles.map(plainTitle), ...(cache.ents[q].a ?? [])].filter((x): x is string => !!x))];
 
-function buildLists(views: Map<string, number>, titles: string[], cache: Cache, news?: Map<string, number>, twitch?: Streamer[], trends?: Map<string, Trend>) {
+function buildLists(views: Map<string, number>, titles: string[], cache: Cache, news?: Map<string, number>, twitch?: Streamer[], trends?: Trends) {
   // Group titles (articles and redirects to them) by item.
   const items = new Map<string, Read>();
   for (const t of titles) {
@@ -481,8 +482,8 @@ function buildLists(views: Map<string, number>, titles: string[], cache: Cache, 
   for (const [c, arr] of byCat) {
     if (!HOT_QUESTIONS[c] || CATEGORIES[c]?.retired) continue;
     arr.sort((x, y) => y[1].v - x[1].v);
-    // Anime and manga: views, raised for what's trending on AniList too (scripts/anilist.ts).
-    const up = c === TREND_CAT && trends?.size ? trends : undefined;
+    // Views, raised for what a second source has trending too (scripts/sources.ts).
+    const up = trends?.get(c)?.size ? trends.get(c) : undefined;
     const score = (q: string, it: Read) => Math.round(it.v * (up?.get(q)?.boost ?? 1));
     if (up) {
       plainHeat[c] = arr.slice(0, HEAT_TOP).reduce((s, [, it]) => s + it.v, 0);
@@ -543,26 +544,31 @@ async function gdeltZip(url: string): Promise<Buffer | null> {
   }
 }
 
-// ---------------------------------------------------------------- 3e. AniList
-/** The category AniList's trend raises. */
-const TREND_CAT: Cat = 'anime';
+// ---------------------------------------------------------------- 3e. Second sources
+/** Each raised category's answers: how much each is raised, and the source's titles for it. */
+type Trends = Map<string, Map<string, Trend>>;
 /**
- * What's trending on AniList, matched to the day's anime and manga answers, and a line for the report. Never
- * throws: without it the list is ranked by views alone.
+ * What each source (scripts/sources.ts) has trending, matched to the day's answers in its categories, and a line
+ * each for the report. Never throws: a source that fails leaves its list ranked by views alone.
  */
-async function animeTrends(items: Map<string, Read>, cache: Cache): Promise<{ trends?: Map<string, Trend>; note: string }> {
-  try {
-    const answers = [...items].filter(([q]) => catOf(cache.ents[q]) === TREND_CAT).map(([q, it]) => ({ q, names: namesOf(q, it, cache) }));
-    if (!answers.length) return { note: 'no anime answers today' };
-    const media = await fetchTrending();
-    let links = new Map<string, string[]>(), how = '';
-    try { links = parseLinks((await sparql(linksQuery(media))).results.bindings); } catch (e) { how = ` (Wikidata's AniList IDs failed: ${String(e)}; matched by title only)`; }
-    const trends = matchTrends(media, links, answers);
-    const top = [...trends].sort((a, b) => b[1].boost - a[1].boost).slice(0, 5).map(([q, x]) => `${cache.ents[q].l ?? q} ×${x.boost.toFixed(2)}`);
-    return { trends, note: `${media.length} trending titles, ${trends.size} of ${answers.length} answers matched${how}${top.length ? `; raised most: ${top.join(', ')}` : ''}` };
-  } catch (e) {
-    return { note: `failed (${String(e)}); anime ranked by views alone` };
+async function sourceTrends(items: Map<string, Read>, cache: Cache): Promise<{ trends: Trends; notes: string[] }> {
+  const trends: Trends = new Map(), notes: string[] = [];
+  for (const src of SOURCES) {
+    try {
+      const answers = [...items].filter(([q]) => { const c = catOf(cache.ents[q]); return src.cats.includes(c) || src.cats.includes(parentOf(c) ?? ''); }).map(([q, it]) => ({ q, names: namesOf(q, it, cache) }));
+      if (!answers.length) { notes.push(`${src.name}: no answers in ${src.cats.join(', ')} today`); continue; }
+      const entries = await src.fetch();
+      let links = new Map<string, string[]>(), how = '';
+      try { links = parseLinks((await sparql(src.query(entries))).results.bindings); } catch (e) { how = ` (Wikidata's ids failed: ${String(e)}${src.byTitle ? '; matched by title only' : ''})`; }
+      const t = matchEntries(entries, links, answers, src);
+      for (const c of src.cats) trends.set(c, t);
+      const top = [...t].sort((a, b) => b[1].boost - a[1].boost).slice(0, 5).map(([q, x]) => `${cache.ents[q].l ?? q} ×${x.boost.toFixed(2)}`);
+      notes.push(`${src.name} (${src.cats.join(', ')}): ${entries.length} trending, ${t.size} matched to the ${answers.length} answers${how}${top.length ? `; raised most: ${top.join(', ')}` : ''}`);
+    } catch (e) {
+      notes.push(`${src.name}: failed (${String(e)}); ${src.cats.join(', ')} ranked by views alone`);
+    }
   }
+  return { trends, notes };
 }
 
 // ---------------------------------------------------------------- 3d. Twitch
@@ -708,10 +714,10 @@ async function main() {
 
   let { lists, ids, items, plainHeat } = buildLists(views, titles, cache, undefined, twitch.streamers);
 
-  // AniList: what anime and manga fans are on right now raises those answers' scores (views stay the base).
-  const anime = flag('no-anilist') ? { note: 'off' } as Awaited<ReturnType<typeof animeTrends>> : await animeTrends(items, cache);
-  const trends = anime.trends;
-  log(`anilist: ${anime.note}`);
+  // Second sources: what a category's fans are on right now raises those answers' scores (views stay the base).
+  const second = flag('no-sources') ? { trends: new Map() as Trends, notes: ['off'] } : await sourceTrends(items, cache);
+  const trends = second.trends;
+  for (const n of second.notes) log(`sources: ${n}`);
   if (trends?.size) ({ lists, ids, plainHeat } = buildLists(views, titles, cache, undefined, twitch.streamers, trends));
 
   // In the news: how many of the day's English-language news articles named each item (GDELT), for the in-the-news
@@ -786,9 +792,9 @@ async function main() {
 
   // Report: sizes and the top of each list, to eyeball before (or after) it goes out.
   const report = [`## Edition ${date}`, '', `What's Hot asks: ${asked.join(', ')}`, '', '| Category | Today | Last asked | Heat | Entries | Top 5 | Last |', '|---|---|---|---|---|---|---|',
-    ...Object.entries(lists).sort((a, b) => b[1]!.length - a[1]!.length).map(([c, l]) => `| ${c}${CATEGORIES[c]?.season ? ' (seasonal)' : ''} | ${asked.includes(c) ? '✓' : ''} | ${recent.asked[c] ? `${recent.asked[c]}d ago` : ''}${repeats.has(c) ? ' (repeats)' : ''} | ${surge[c] != null ? `×${surge[c].toFixed(2)}` : ''} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} ${CATEGORIES[c]?.news ? 'stories' : CATEGORIES[c]?.source === 'twitch' ? 'hours watched' : c === TREND_CAT && trends?.size ? 'views × AniList trend' : 'views'} |`),
+    ...Object.entries(lists).sort((a, b) => b[1]!.length - a[1]!.length).map(([c, l]) => `| ${c}${CATEGORIES[c]?.season ? ' (seasonal)' : ''} | ${asked.includes(c) ? '✓' : ''} | ${recent.asked[c] ? `${recent.asked[c]}d ago` : ''}${repeats.has(c) ? ' (repeats)' : ''} | ${surge[c] != null ? `×${surge[c].toFixed(2)}` : ''} | ${l!.length} | ${l!.slice(0, 5).map((x) => `${x.n} (${x.v})`).join(', ')} | ${l![l!.length - 1]?.v} ${CATEGORIES[c]?.news ? 'stories' : CATEGORIES[c]?.source === 'twitch' ? 'hours watched' : trends.get(c)?.size ? 'views × trend' : 'views'} |`),
     '', `Claude: ${useClaude ? CLAUDE_MODEL : 'off'}${cache.pending ? ` (batch ${cache.pending.id} pending)` : ''}`, `Pulse ${edition.pulse.length} · day list ${Object.values(edition.hot).flat().length}`,
-    `In the news (GDELT): ${newsNote}`, `Twitch: ${twitch.note}`, `AniList: ${anime.note}`, `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
+    `In the news (GDELT): ${newsNote}`, `Twitch: ${twitch.note}`, ...second.notes.map((n) => `Second source: ${n}`), `Took ${((Date.now() - t0) / 60e3).toFixed(1)} min`].join('\n');
   console.log('\n' + report + '\n');
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, report + '\n', { flag: 'a' });
 

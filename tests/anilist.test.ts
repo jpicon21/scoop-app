@@ -1,6 +1,7 @@
 // AniList for What's Hot's anime and manga: matching what's trending to the game's answers, and the raise (scripts/anilist.ts).
 import { describe, expect, it } from 'vitest';
-import { BOOSTED, MAX_BOOST, baseTitle, fetchTrending, linksQuery, matchTrends, mediaKey, parseLinks, parseMedia, type Media } from '../scripts/anilist';
+import { MAX_BOOST, baseTitle, fetchTrending, linksQuery, matchTrends, mediaKey, parseMedia, type Media } from '../scripts/anilist';
+import { REACH as BOOSTED, parseLinks } from '../scripts/trends';
 
 const m = (id: number, type: Media['type'], trending: number, ...titles: string[]): Media => ({ id, type, trending, titles });
 const wd = (k: string, id: number, i: string, up?: string) => ({ k: { value: k }, id: { value: String(id) }, i: { value: `http://www.wikidata.org/entity/${i}` }, ...(up ? { up: { value: `http://www.wikidata.org/entity/${up}` } } : {}) });
@@ -35,10 +36,10 @@ describe('reading AniList and Wikidata', () => {
   });
 
   it("asks Wikidata for the items with these ids, and reads a media's own item before the series it is part of", () => {
-    const q = linksQuery([m(7, 'ANIME', 1, 'A'), m(8, 'MANGA', 1, 'B'), m(9, 'ANIME', 1, 'C')]);
+    const q = linksQuery([m(7, 'ANIME', 1, 'A'), m(8, 'MANGA', 1, 'B'), m(9, 'ANIME', 1, 'C')].map(mediaKey));
     expect(q).toContain('VALUES ?id { "7" "9" } ?i wdt:P8729 ?id');
     expect(q).toContain('VALUES ?id { "8" } ?i wdt:P8731 ?id');
-    const links = parseLinks([wd('a', 7, 'Q10', 'Q1'), wd('a', 7, 'Q10', 'Q2'), wd('m', 8, 'Q1'), { k: { value: 'a' } } as never]);
+    const links = parseLinks([wd('a', 7, 'Q10', 'Q1'), wd('a', 7, 'Q10', 'Q2'), wd('m', 8, 'Q1'), { k: { value: 'a' } } as never, { id: { value: '5' } } as never]);
     expect(links.get(mediaKey(m(7, 'ANIME', 1, 'A')))).toEqual(['Q10', 'Q1', 'Q2']);
     expect(links.get('m8')).toEqual(['Q1']);
     expect(links.size).toBe(2);
