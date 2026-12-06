@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { CAPS, HOT_SECONDS, PERFECT_BONUS, RANKS, TIERS } from '../../shared/game';
+import { CAPS, HOT_SECOND, HOT_SECONDS, PERFECT_BONUS, RANKS, TIERS } from '../../shared/game';
 import { usePageTitle } from '../lib/pageTitle';
 import { PROSE } from '../components/prose';
 
@@ -42,7 +42,7 @@ function About() {
         {TIERS.map((t) => (
           <li key={t.name}>
             <b>{t.icon} {t.name}, {t.min} points:</b>{' '}
-            {t.hot === 0 ? 'the #1 answer in a category' : t.hot === 1 ? 'anything else on the list' : `the top ${t.hot * 100}% of a category`}
+            {t.hot === 0 ? 'the #1 answer in a category' : t.hot === 1 ? 'anything else on the list' : `the top ${t.hot * 100}% of a category${t === TIERS[1] ? ` (always at least #2 to #${1 + HOT_SECOND})` : ''}`}
             {' '}in What's Hot, or {t.run === 1 ? 'a right answer' : `${t.run} right in a row`}{t.run === TIERS[0].run ? ' and on' : ''} in Pulse.
           </li>
         ))}
