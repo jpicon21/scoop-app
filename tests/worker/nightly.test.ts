@@ -9,5 +9,6 @@ describe('easternHour', () => {
     expect(easternHour(new Date('2026-12-05T07:15:00Z'))).toBe(2); // the last resort, before 3 AM
     expect(easternHour(new Date('2026-07-05T06:15:00Z'))).toBe(2);
     expect(easternHour(new Date('2026-07-05T05:15:00Z'))).toBe(1);
+    expect(easternHour(new Date('2026-07-05T04:15:00Z'))).toBe(0); // 12:15 AM in summer too: the first try follows Eastern time
   });
 });
