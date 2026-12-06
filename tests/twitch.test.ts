@@ -1,7 +1,7 @@
 // Twitch for What's Hot: the nightly tally of the Worker's hourly snapshots (scripts/twitch.ts; the snapshot is in tests/worker).
 import { describe, expect, it } from 'vitest';
 import { MIN_SNAPS, parseTwitchNames, streamerItem, tallyTwitch, type TwitchSnap } from '../scripts/twitch';
-import { HOT_HELP, hotListName, prepHot } from '../shared/game';
+import { hotListName, prepHot } from '../shared/game';
 
 describe("the day's streamers", () => {
   const snap = (at: string, live: [string, string, number][]): TwitchSnap => ({ at, live });
@@ -38,7 +38,6 @@ describe("the day's streamers", () => {
   });
 
   it('says how the question is ranked', () => {
-    expect(HOT_HELP.twitch).toMatch(/hours people watched them yesterday/);
     expect(hotListName('twitch')).toBe("on yesterday's most-watched list");
   });
 });

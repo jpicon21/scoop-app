@@ -25,8 +25,8 @@ function About() {
 
       <h2>The two games</h2>
       <p>
-        <b>🔥 What's Hot.</b> You get a category, such as "Name a movie" or "Name a musician", and {HOT_SECONDS} seconds
-        to name something that was popular in it yesterday. The closer your answer is to #1 on the day's list, the more
+        <b>🔥 What's Hot.</b> You get a question about one category, such as "What movie was trending yesterday?", and {HOT_SECONDS} seconds
+        to name something that was popular in it. The closer your answer is to #1 on the day's list, the more
         it's worth. Guess as many times as you like until the clock runs out; small typos count. There
         are {CAPS.hot} questions.
       </p>

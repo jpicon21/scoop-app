@@ -45,6 +45,8 @@ describe('the category table', () => {
     // A question asked today is its own category, even where it was another one's wording before
     for (const k of Object.keys(CATEGORIES)) expect(categoryOfQuestion(CATEGORIES[k].q)).toBe(k);
     expect(categoryOfQuestion('Name an athlete or coach in the news')).toBe('newsSport');
+    expect(categoryOfQuestion('Name a movie')).toBe('film'); // the wording before "What movie was trending yesterday?"
+    expect(categoryOfQuestion('What movie was trending yesterday?')).toBe('film');
   });
   it('has seasons with a window and Wikidata tags, outside the rotation', () => {
     expect(SEASONAL).toEqual(expect.arrayContaining(['xmas', 'horror', 'romance']));

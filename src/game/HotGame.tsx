@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { HotMatch } from '../../shared/types';
-import { HOT_HELP, HOT_NOUNS, HOT_QUESTIONS, HOT_SECONDS, hotListName, TIMEOUT, capFor, hotStart, hotValue, partOf, suggests, typoOf } from '../../shared/game';
+import { HOT_NOUNS, HOT_QUESTIONS, HOT_SECONDS, hotListName, TIMEOUT, capFor, hotStart, hotValue, partOf, suggests, typoOf } from '../../shared/game';
 import { checkHot, useHotList } from '../lib/hotCheck';
 import { AnswerBox, Countdown, DockHint } from './Dock';
 import { Paper, type Story } from './Paper';
@@ -109,7 +109,6 @@ export function HotGame({ edition, answered, points, landed, answer, next }: Run
       points={points}
       stories={got}
       headline={HOT_QUESTIONS[cat]}
-      deck={HOT_HELP[cat]}
       verdict={verdict && { ...verdict, last: answered >= cap, onNext }}
       controls={
         <>
