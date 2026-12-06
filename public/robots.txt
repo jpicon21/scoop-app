@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /account
+Disallow: /settings
+Disallow: /history
+Disallow: /friend/
+
+Sitemap: https://dailyscoop.app/sitemap.xml

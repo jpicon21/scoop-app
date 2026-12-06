@@ -1,6 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { configQuery } from '../lib/api';
+import { usePageTitle } from '../lib/pageTitle';
+import { PROSE } from '../components/prose';
 
 export const Route = createFileRoute('/privacy')({ component: Privacy });
 
@@ -8,10 +10,11 @@ const UPDATED = 'December 5, 2026';
 
 /** The privacy policy: what the game keeps, and what Google's ads and sign-in do. */
 function Privacy() {
+  usePageTitle('/privacy');
   const { data } = useQuery(configQuery);
   const contact = data?.contact;
   return (
-    <article className="page grid gap-3 pb-6 font-serif text-[15px] leading-snug [&_h2]:m-0 [&_h2]:mt-2 [&_h2]:font-display [&_h2]:text-[18px] [&_p]:m-0 [&_ul]:m-0 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:mb-1">
+    <article className={PROSE}>
       <h1 className="m-0 font-display text-[26px] leading-none font-black">Privacy</h1>
       <p className="font-sans text-[12px] text-mute">Last updated {UPDATED}</p>
 
