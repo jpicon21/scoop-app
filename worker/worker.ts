@@ -9,6 +9,8 @@ import { checkHot, editionExists, hotList, putEdition, putHot } from './hot';
 import { snapTwitch, twitchDay } from './twitch';
 import { easternHour, ensureNightly, nightlyRunning } from './nightly';
 import { nextRelease, releasedDate } from '../shared/day';
+import { PAGES } from '../shared/pages';
+import { sitePage } from './pages';
 
 const userAgent = (env: Env) => `ScoopGame/0.1 (https://github.com/; ${env.CONTACT})`;
 
@@ -102,6 +104,8 @@ export default {
     if (p.startsWith('/api/')) return error(404, 'not found');
     // A friend link's page carries its own link preview ("@name wants to be friends").
     if (p.startsWith('/friend/') && req.method === 'GET') return friendPage(req, env, p.split('/')[2]);
+    // The public pages carry their own title and description (search engines and ad reviewers don't run the app).
+    if (req.method === 'GET' && PAGES[p]) return sitePage(req, env, p);
     return env.ASSETS.fetch(req);
   },
 

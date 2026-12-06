@@ -162,6 +162,21 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await page.goto('/privacy');
   await expect(page.getByRole('heading', { name: 'Privacy' })).toBeVisible();
 
+  // The pages a newcomer (or a reviewer) looks for: About and Contact, from the footer, each with its own title
+  await page.goto('/');
+  await page.locator('footer').getByRole('link', { name: 'About' }).click();
+  await expect(page.getByRole('heading', { name: 'About The Daily Scoop' })).toBeVisible();
+  await expect(page).toHaveTitle(/^About The Daily Scoop/);
+  await page.goto('/');
+  await page.locator('footer').getByRole('link', { name: 'Contact' }).click();
+  await expect(page.getByRole('heading', { name: 'Contact', exact: true })).toBeVisible();
+  // ...and served with their own title and description, for readers that don't run the app
+  const about = await (await page.request.get('/about')).text();
+  expect(about).toContain('<title>About The Daily Scoop');
+  expect(about).toContain('rel="canonical"');
+  expect(await (await page.request.get('/robots.txt')).text()).toContain('Sitemap:');
+  expect(await (await page.request.get('/sitemap.xml')).text()).toContain('/about</loc>');
+
   expect(errors).toEqual([]);
 });
 
