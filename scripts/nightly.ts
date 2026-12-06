@@ -211,7 +211,7 @@ async function fetchDump(): Promise<string> {
     const h = await fetch(DUMP_URL, { method: 'HEAD', headers: { 'User-Agent': UA } });
     if (h.ok) break;
     if (Date.now() > deadline) throw new Error(`dump not published yet: ${DUMP_URL}`);
-    log('dump not out yet, waiting 5 minutes');
+    log(`dump not out yet (${h.status} from ${h.headers.get('server') ?? 'the dump server'}), waiting 5 minutes`);
     await sleep(5 * 60e3);
   }
   download(DUMP_URL, file);
@@ -562,7 +562,7 @@ async function sourceTrends(items: Map<string, Read>, cache: Cache): Promise<{ t
       try { links = parseLinks((await sparql(src.query(entries))).results.bindings); } catch (e) { how = ` (Wikidata's ids failed: ${String(e)}${src.byTitle ? '; matched by title only' : ''})`; }
       const t = matchEntries(entries, links, answers, src);
       for (const c of src.cats) trends.set(c, mergeTrends(trends.get(c), t));
-      const top = [...t].sort((a, b) => b[1].boost - a[1].boost).slice(0, 5).map(([q, x]) => `${cache.ents[q].l ?? q} ×${x.boost.toFixed(2)}`);
+      const top = [...t].sort((a, b) => b[1].boost - a[1].boost).slice(0, 5).map(([q, x]) => `${cache.ents[q].l || answers.find((a) => a.q === q)?.names[0] || q} ×${x.boost.toFixed(2)}`);
       notes.push(`${src.name} (${src.cats.join(', ')}): ${entries.length} trending, ${t.size} matched to the ${answers.length} answers${how}${top.length ? `; raised most: ${top.join(', ')}` : ''}`);
     } catch (e) {
       notes.push(`${src.name}: failed (${String(e)}); ${src.cats.join(', ')} ranked by views alone`);
