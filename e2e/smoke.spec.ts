@@ -192,6 +192,11 @@ test('a friend link makes two bylines friends, and they share a Friends board', 
   const link = new URL(await page.getByLabel('Your friend link').inputValue()).pathname;
   expect(link).toMatch(/^\/friend\/[0-9a-f]{16}$/);
   const mine = await store();
+  // Shared in a message, the link's preview says who's asking (the page's og tags, set by the Worker).
+  const html = await (await page.request.get(link)).text();
+  expect(html).toContain(`<meta property="og:title" content="@${name} wants to be friends on The Daily Scoop">`);
+  expect(html).toContain('/og-friend.png');
+  expect(await (await page.request.get('/account')).text()).toContain('<meta property="og:title" content="The Daily Scoop">');
 
   // Your own link, and one that isn't anyone's.
   await page.goto(link);

@@ -74,3 +74,25 @@ export async function removeFriend(req: Request, env: Env, username: string) {
     .bind(p.id, decodeURIComponent(username).toLowerCase()).run();
   return json(await list(env, p.id));
 }
+
+/**
+ * A friend link's page, `/friend/<code>`: the app, with the link preview (iMessage, Slack, X...) rewritten to say who
+ * is asking: "@name wants to be friends on The Daily Scoop", over the friend card (public/og-friend.png). A code
+ * that isn't anyone's gets the plain page (the app says the link isn't valid).
+ */
+export async function friendPage(req: Request, env: Env, code: string): Promise<Response> {
+  const [page, o] = await Promise.all([env.ASSETS.fetch(req), owner(env, code)]);
+  if (!o || !(page.headers.get('content-type') || '').includes('text/html')) return page;
+  const site = env.SITE_URL?.replace(/\/$/, '') || new URL(req.url).origin;
+  const title = `@${o.username} wants to be friends on The Daily Scoop`;
+  const about = `Open this to become friends with @${o.username}, and see how you rank against each other every day.`;
+  const content: Record<string, string> = {
+    'og:title': title, 'og:description': about, 'og:url': `${site}/friend/${code}`,
+    'og:image': `${site}/og-friend.png`, 'og:image:alt': `${title}. A friend invitation.`,
+  };
+  return new HTMLRewriter()
+    .on('meta[property]', { element(e) { const v = content[e.getAttribute('property') ?? '']; if (v) e.setAttribute('content', v); } })
+    .on('meta[name="description"]', { element(e) { e.setAttribute('content', about); } })
+    .on('title', { element(e) { e.setInnerContent(title); } })
+    .transform(page);
+}
