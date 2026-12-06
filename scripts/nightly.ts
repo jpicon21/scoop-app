@@ -28,7 +28,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { addDays, buildEdition, classify, eligibleTitle, ymd, type Cat } from '../worker/build';
-import { HOT_QUESTIONS, hotKeyBuckets, prepHot } from '../shared/game';
+import { HOT_QUESTIONS, hotKeyBuckets, prepHot, reachableHot } from '../shared/game';
 import { CATEGORIES, MIN_LIST, NOT_LISTED, REPEAT_DAYS, REPEAT_TOP, SEASON_TAGS, SURGE, newsCatsOf, parentOf, pickCategories, repeatsOf, surgeOf } from '../shared/categories';
 import { norm } from '../shared/format';
 import { makeRng } from '../shared/rng';
@@ -781,7 +781,8 @@ async function main() {
   const deep: Record<string, DeepList> = {};
   const buckets: Record<string, string> = {};
   for (const c of asked) {
-    const items = lists[c];
+    // Only answers that can be typed count: the size sets the tiers and is the number the review shows.
+    const items = lists[c] && reachableHot(c, lists[c]!);
     if (!items || items.length < 6) continue;
     deep[c] = { size: items.length, top: items.slice(0, TOP) };
     const ranked = prepHot({ [c]: items })[c];

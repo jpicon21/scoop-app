@@ -62,13 +62,13 @@ function PulseExample() {
   const pct = (v: number) => Math.max(3, Math.sqrt(v / Math.max(A.v, B.v)) * 100), pts = ladderValue(1);
   return (
     <>
-      <Step n={1} title="The question" text={<>More or fewer readers than {A.n}?</>}>
+      <Step n={1} title="The question" text={<>Did {B.n} get more views than {A.n}?</>}>
         <div className="grid border-y border-line">
           <Card item={A}><Num value={fmt(A.v)} label="views" /><Bar pct={pct(A.v)} tone="bg-ink" /></Card>
           <Card item={B} second><Num value="?" label="views" className="text-mute" /><Bar pct={0} tone="bg-ink" /></Card>
         </div>
       </Step>
-      <Step n={2} title="You answer" text={<>Did {B.n} get more views? You think so: Higher.</>}>
+      <Step n={2} title="You answer" text={<>You think {B.n} did: Higher.</>}>
         <div className="pointer-events-none" aria-hidden><Choices first={{ label: '▲ Higher', onClick: () => {} }} second={{ label: '▼ Lower', onClick: () => {} }} /></div>
       </Step>
       <Step n={3} title="You score" text={<>{B.n} had {fmt(B.v)} views, {short(B.v - A.v)} more: right, <b>{pts} points</b>. Every right guess in a row is worth more, and from the 8th on each is The Scoop, worth 75; a miss starts the streak again.</>}>

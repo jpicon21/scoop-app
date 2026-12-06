@@ -77,6 +77,16 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
 
   // What's Hot: name the category's #1, then leave: the section is filed with that one answer.
   await expect(page.getByText(HOT_QUESTIONS[cat]).first()).toBeVisible();
+  // The on-screen keyboard lies over the paper: the paper keeps its size and the answer box rides above the keyboard.
+  const sheet = page.locator('.desk-sheet'), box = page.getByLabel('Your answer');
+  const before = (await sheet.boundingBox())!, full = page.viewportSize()!.height, kb = 300;
+  await page.evaluate((h) => { const vv = (globalThis as any).visualViewport; Object.defineProperty(vv, 'height', { configurable: true, get: () => h }); vv.dispatchEvent(new Event('resize')); }, full - kb);
+  await expect.poll(async () => { const b = (await box.boundingBox())!; return b.y + b.height; }).toBeLessThanOrEqual(full - kb);
+  const during = (await sheet.boundingBox())!;
+  expect(Math.abs(during.height - before.height)).toBeLessThan(2);
+  expect(Math.abs(during.y - before.y)).toBeLessThan(2);
+  await page.evaluate(() => { const vv = (globalThis as any).visualViewport; delete vv.height; vv.dispatchEvent(new Event('resize')); });
+  await expect.poll(async () => { const b = (await box.boundingBox())!; return b.y + b.height; }).toBeGreaterThan(full - kb);
   // A name one letter short is filled in for you, with "Did you mean" above the box.
   await page.getByLabel('Your answer').fill(long.n.slice(0, -1));
   await page.getByLabel('Your answer').press('Enter');
@@ -112,8 +122,15 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await page.getByRole('button', { name: "Let's play →" }).click();
   await expect(page.getByRole('heading', { name: 'Save your runs?' })).toHaveCount(0);
   // Pulse: the stamp lands straight away (no pencil) and the coffee shows the streak.
+  // The question is the page's headline; under the paper only the streak and the two buttons, which don't move on answering.
+  await expect(page.getByRole('heading', { name: /^Did .+ get more views\?$/ })).toBeVisible();
+  await expect(page.getByText('No streak yet')).toBeVisible();
+  const dockTop = async () => (await page.locator('.dock').boundingBox())!.y;
+  const asked = await dockTop();
   await page.getByRole('button', { name: '▲ Higher' }).click();
   await expect(page.getByRole('img', { name: /^(10 points, Streak ×1|No points)$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
+  expect(Math.abs((await dockTop()) - asked)).toBeLessThan(1);
   await expect(page.getByRole('img', { name: /^Streak: [01] in a row$/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
   await page.getByRole('button', { name: 'Leave and file this section' }).click();
