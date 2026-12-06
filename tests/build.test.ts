@@ -74,6 +74,7 @@ describe('classify', () => {
     // the finer categories
     expect(classify(e(['Q5'], ['Q937857']))).toEqual({ cat: 'soccer', grim: false }); // association football player
     expect(classify(e(['Q5'], ['Q17125263', 'Q33999']))).toEqual({ cat: 'creator', grim: false }); // YouTuber first, then actor
+    for (const o of ['Q4110598', 'Q94791573', 'Q57414145', 'Q55155641']) expect([o, classify(e(['Q5'], [o])).cat]).toEqual([o, 'creator']); // vlogger, TikToker, online streamer, VTuber
     expect(classify(e(['Q5'], ['Q1259917']))).toEqual({ cat: 'music', grim: false }); // violinist (was filed under politics)
     expect(classify(e(['Q7889']))).toEqual({ cat: 'game', grim: false }); // video game
     expect(classify(e(['Q15632617']))).toEqual({ cat: 'character', grim: false }); // fictional human

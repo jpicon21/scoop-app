@@ -25,6 +25,10 @@ describe('the category table', () => {
     expect(byDescription('American basketball player', ['sport', 'basketball'])).toBe('basketball');
     expect(byDescription('American professional wrestler', ['actor', 'fighter'])).toBe('fighter');
     expect(byDescription('American YouTuber and podcaster', ['creator', 'host'])).toBe('creator');
+    // Online creators go by many names
+    for (const d of ['American YouTube personality (born 1986)', 'Japanese VTuber', 'British TikTok star', 'American digital creator', 'Swedish speedrunner', 'Indian Instagram celebrity'])
+      expect([d, byDescription(d, ['creator'])]).toEqual([d, 'creator']);
+    expect(byDescription('American actress and singer', ['creator', 'actor'])).toBe('actor');
     expect(byDescription('member of the British royal family and Duchess of Sussex since 2018', ['actor', 'royal'])).toBe('royal');
     expect(byDescription('British businessman, chairman of the United Kingdom', ['royal', 'exec'])).toBe('exec'); // not "King" in "Kingdom"
     expect(byDescription('American landscape photographer', ['music', 'author'])).toBeUndefined();
