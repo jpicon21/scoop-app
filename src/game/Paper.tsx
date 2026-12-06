@@ -153,7 +153,7 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
         const colh = body ? Math.round(Math.max(110, Math.min(room - other - 9, 300))) : f.colh;
         const full = other + (body ? colh + 9 : 0);
         const k = Math.min(1, room / full);
-        const top = Math.max(6, (st.clientHeight - full * k) / 2 - 4);
+        const top = 6; // pinned under the HUD: the sheet's length changes with the answer, and the paper mustn't move when it does
         const n = { w, k, h: full, colh, top, sw: st.clientWidth };
         return Object.keys(n).every((key) => Math.abs(n[key as keyof typeof n] - f[key as keyof typeof f]) < 0.5) && Math.abs(n.k - f.k) < 0.002 ? f : n;
       });

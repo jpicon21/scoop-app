@@ -127,10 +127,12 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByText('No streak yet')).toBeVisible();
   const dockTop = async () => (await page.locator('.dock').boundingBox())!.y;
   const asked = await dockTop();
+  const paperTop = async () => (await page.locator('.desk-sheet').boundingBox())!.y, pinned = await paperTop();
   await page.getByRole('button', { name: '▲ Higher' }).click();
   await expect(page.getByRole('img', { name: /^(10 points, Streak ×1|No points)$/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
   expect(Math.abs((await dockTop()) - asked)).toBeLessThan(1);
+  expect(Math.abs((await paperTop()) - pinned)).toBeLessThan(1); // the paper is pinned: a longer or shorter headline doesn't move it
   await expect(page.getByRole('img', { name: /^Streak: [01] in a row$/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Next question →' })).toBeVisible();
   await page.getByRole('button', { name: 'Leave and file this section' }).click();
