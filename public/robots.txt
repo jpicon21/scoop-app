@@ -1,6 +1,6 @@
+# /api/ stays open: the page loads today's edition from it, and a crawler that can't sees a broken page.
 User-agent: *
 Allow: /
-Disallow: /api/
 Disallow: /account
 Disallow: /settings
 Disallow: /history
