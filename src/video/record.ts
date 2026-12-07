@@ -10,7 +10,7 @@ import { DURATION, createScene } from './scene';
 export const SIZE = { w: 1080, h: 1920 };
 export interface Clip { file: File; url: string; mp4: boolean }
 
-const TYPES = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+const TYPES = ['video/mp4;codecs=avc1.42E028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
 /** The best format this browser records, or null when it can't record a canvas at all. */
 export function recordingType(): string | null {
   if (typeof MediaRecorder === 'undefined' || !('captureStream' in HTMLCanvasElement.prototype)) return null;
@@ -112,7 +112,7 @@ export async function play(canvas: HTMLCanvasElement, data: VideoData, opts: { r
 
   try {
     await new Promise<void>((done) => {
-      let t0 = 0;
+      const t0 = performance.now();
       const tick = () => {
         if (opts.signal.aborted) return done();
         const t = (performance.now() - t0) / 1000;
@@ -133,6 +133,7 @@ export async function play(canvas: HTMLCanvasElement, data: VideoData, opts: { r
     await stopped;
     const mp4 = type!.startsWith('video/mp4');
     const file = new File(chunks, `daily-scoop.${mp4 ? 'mp4' : 'webm'}`, { type: mp4 ? 'video/mp4' : 'video/webm' });
+    if (!file.size) throw new Error("This browser couldn't make the video."); // never hand over an empty file
     return { file, url: URL.createObjectURL(file), mp4 };
   } finally {
     scene.dispose();

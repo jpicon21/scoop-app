@@ -154,7 +154,11 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   const video = page.getByRole('dialog', { name: 'Share video' });
   await expect(video.getByRole('status')).toContainText('Printing your edition');
   await expect(video.getByRole('button', { name: 'Share video' })).toBeEnabled({ timeout: 40_000 });
-  expect(await video.locator('video').evaluate((v: any) => new Promise<number>((r) => { if (v.readyState >= 1) r(v.videoWidth); else v.onloadedmetadata = () => r(v.videoWidth); }))).toBe(1080);
+  const made = await video.locator('video').evaluate((v: any) => new Promise<{ w: number; d: number }>((r) => { const done = () => r({ w: v.videoWidth, d: v.duration }); if (v.readyState >= 1) done(); else v.onloadedmetadata = done; }));
+  expect(made.w).toBe(1080);
+  // Most of the video at least: 7.7 s made frame by frame; a real-time recording on a machine with no graphics card
+  // starts late (about 5.9 s on GitHub's runner), and some browsers report its length as Infinity.
+  expect(made.d).toBeGreaterThan(4);
   await video.getByRole('button', { name: 'Close' }).click();
   await expect(video).toBeHidden();
   await expect(page.getByRole('tab', { name: /Spike Watch/ })).toHaveCount(0);
