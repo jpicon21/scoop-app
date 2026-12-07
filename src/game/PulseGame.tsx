@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PulseItem } from '../../shared/types';
 import { capFor, ladderValue, pulseCorrect, pulseStart } from '../../shared/game';
 import { fmt, short } from '../../shared/format';
-import { Choices, DockText } from './Dock';
+import { Choices } from './Dock';
 import { Paper, type Story } from './Paper';
 import type { RunProps } from './types';
 
@@ -61,7 +61,8 @@ export function PulseGame({ edition, answered, points, inRow, answer, next }: Ru
       copy={false}
       tally="check"
       mug={{ value: inRow, label: 'streak', aria: `Streak: ${inRow} in a row` }}
-      headline={<>More or fewer readers than {a.n}?</>}
+      headline={<>Did {b.n} get more views?</>}
+      dockNote={inRow > 0 ? `🔥 ${inRow} in a row` : reveal && !reveal.ok ? 'Streak reset' : 'No streak yet'}
       art={
         <div className="grid grid-cols-[minmax(0,1fr)] border-y border-line md:grid-cols-2">
           <Card item={a}>
@@ -85,10 +86,7 @@ export function PulseGame({ edition, answered, points, inRow, answer, next }: Ru
           : `${b.n} had ${fmt(b.v)} views, ${b.v > a.v ? 'more' : 'fewer'} than ${a.n}. Streak reset.`,
       }}
       controls={
-        <div className="grid gap-2">
-          <DockText aside={inRow > 0 && `🔥 ${inRow} in a row`}>Did <b>{b.n}</b> get more views?</DockText>
-          <Choices first={{ label: '▲ Higher', onClick: () => go(true) }} second={{ label: '▼ Lower', onClick: () => go(false) }} />
-        </div>
+        <Choices first={{ label: '▲ Higher', onClick: () => go(true) }} second={{ label: '▼ Lower', onClick: () => go(false) }} />
       }
     />
   );

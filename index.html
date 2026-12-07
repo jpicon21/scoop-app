@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Daily Scoop">
-<meta name="description" content="A daily news game. Keep up with what everyone is reading.">
+<meta name="description" content="A free daily news game. Two quick games a day, built from what the world read yesterday: name what's hot, and guess higher or lower. New edition every day.">
 <!-- The link preview (iMessage, Slack, X...): the card is public/og.png, drawn by scripts/og-image.mts -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="The Daily Scoop">
@@ -23,10 +23,17 @@
 <meta name="google-adsense-account" content="ca-pub-3484197262840045">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>The Daily Scoop</title>
+<title>The Daily Scoop: the daily news game</title>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"The Daily Scoop","url":"https://dailyscoop.app/","description":"A free daily news game: two quick games a day, built from what the world read yesterday."}</script>
 </head>
 <body>
 <div id="root"></div>
+<!-- For readers and crawlers without JavaScript: what this is, and the pages that explain it. -->
+<noscript>
+  <h1>The Daily Scoop</h1>
+  <p>A free daily news game. Two quick games a day, built from what the world read yesterday: in What's Hot you get a category and name what was most popular in it; in Pulse you see two topics and guess whether the second had more or fewer views. A new edition comes out every day.</p>
+  <p>The game needs JavaScript to play. <a href="/about">About the game</a> · <a href="/contact">Contact</a> · <a href="/privacy">Privacy</a></p>
+</noscript>
 <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

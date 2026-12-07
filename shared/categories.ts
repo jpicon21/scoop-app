@@ -11,10 +11,12 @@
 // never asks two of the same family.
 
 export interface Category {
-  /** The question: short, plain and the same shape for every category ("Name a ___"). */
+  /** The question: short, plain and the same shape for every category ("What ___ was trending yesterday?", with "/" for "or"). */
   q: string;
-  /** Under the question: what counts, so it's clear what's being asked. */
+  /** What counts as an answer: the category's definition. Shown under the question only where `fuzzy`. */
   help?: string;
+  /** The question alone doesn't say what counts ("the song, not who sings it"): `help` shows under it in play. */
+  fuzzy?: boolean;
   /** Earlier wordings of the question, so reviews of old runs still find their category. */
   was?: string[];
   /** Short plural, for "#3 in movies". */
@@ -70,54 +72,59 @@ export interface Category {
 export const CATEGORIES: Record<string, Category> = {
   // ---------------------------------------------------------------- people
   actor: {
-    q: 'Name an actor or actress', noun: 'actors', kind: 'actor', tag: 'Film & TV', people: true, cap: 8000,
-    help: 'Film, TV or stage: anyone known mainly for acting.', was: ['Name an actor or actress in the news'],
+    q: 'What actor/actress was trending yesterday?', noun: 'actors', kind: 'actor', tag: 'Film & TV', people: true, cap: 8000,
+    help: 'Film, TV or stage: anyone known mainly for acting.', was: ['Name an actor or actress', 'Name an actor or actress in the news'],
     about: 'a person known mainly as an actor or actress',
     words: /\b(actor|actress|actors|film star|movie star)\b/i,
     // actor, film actor, television actor, voice actor, stage actor, character actor, child actor
     occ: ['Q33999', 'Q10800557', 'Q10798782', 'Q2405480', 'Q2259451', 'Q948329', 'Q970153'],
   },
   comedian: {
-    q: 'Name a comedian', noun: 'comedians', kind: 'comedian', tag: 'Comedy', people: true,
-    help: 'Stand-ups, sketch and sitcom comedians.', was: ['Name a comedian in the news'],
+    q: 'What comedian was trending yesterday?', noun: 'comedians', kind: 'comedian', tag: 'Comedy', people: true,
+    help: 'Stand-ups, sketch and sitcom comedians.', was: ['Name a comedian', 'Name a comedian in the news'],
     about: 'a person known mainly as a comedian or stand-up',
     words: /\b(comedian|comedienne|comic|humou?rist|stand-up|satirist|entertainer)\b/i,
     occ: ['Q245068', 'Q18545066'], // comedian, stand-up comedian
   },
   director: {
-    q: 'Name a film or TV director', noun: 'directors', kind: 'director', tag: 'Film & TV', people: true,
-    help: 'Directors, filmmakers and showrunners (not actors).', was: ['Name a film or TV director in the news'],
+    q: 'What film/TV director was trending yesterday?', noun: 'directors', kind: 'director', tag: 'Film & TV', people: true,
+    fuzzy: true, help: 'Directors, filmmakers and showrunners (not actors).', was: ['Name a film or TV director', 'Name a film or TV director in the news'],
     about: 'a person known mainly as a film or TV director, filmmaker or showrunner',
     words: /\b(director|filmmaker|film-maker|showrunner|cinematographer|animator)\b/i,
     weak: ['Q2526255', 'Q3455803', 'Q2059704', 'Q1440873', 'Q1414443'], // film director, director, TV director, showrunner, filmmaker
   },
   host: {
-    q: 'Name a TV host or journalist', noun: 'TV hosts and journalists', kind: 'TV host', tag: 'Media', people: true,
-    help: 'Talk show, game show and radio hosts, news anchors, reporters, sports commentators.', was: ['Name a TV host or journalist in the news'],
+    q: 'What TV host/journalist was trending yesterday?', noun: 'TV hosts and journalists', kind: 'TV host', tag: 'Media', people: true,
+    fuzzy: true, help: 'Talk show, game show and radio hosts, news anchors, reporters, sports commentators.', was: ['Name a TV host or journalist', 'Name a TV host or journalist in the news'],
     about: 'a person known mainly as a TV or radio host, presenter, news anchor, sports commentator or journalist',
     words: /\b(host|presenter|broadcaster|anchor|newsreader|journalist|commentator|pundit|sportscaster|reporter|correspondent|newscaster|(television|tv|radio|media) personality|talk show)\b/i,
     // television presenter, presenter, news presenter, radio personality, television personality, journalist, sports commentator
     weak: ['Q947873', 'Q13590141', 'Q270389', 'Q2722764', 'Q44508716', 'Q1930187', 'Q2986228'],
   },
   creator: {
-    q: 'Name a YouTuber, streamer or influencer', noun: 'online creators', kind: 'online creator', tag: 'Internet', people: true,
-    help: 'Anyone famous mainly online: YouTube, Twitch, TikTok, Instagram, podcasts.', was: ['Name a YouTuber, streamer or influencer'],
+    q: 'What YouTuber/streamer/influencer was trending yesterday?', noun: 'online creators', kind: 'online creator', tag: 'Internet', people: true,
+    fuzzy: true, help: 'Anyone famous mainly online: YouTube, Twitch, TikTok, Instagram, podcasts.', was: ['Name a YouTuber, streamer or influencer'],
     about: 'a person known mainly as a YouTuber, streamer, podcaster, influencer or other online creator',
-    words: /\b(youtuber|streamer|livestreamer|influencer|podcaster|podcast|vlogger|blogger|tiktoker|content creator|(internet|social media|online) (personality|celebrity))\b/i,
-    occ: ['Q17125263', 'Q50279140', 'Q2906862', 'Q15077007', 'Q2045208'], // YouTuber, Twitch streamer, influencer, podcaster, Internet celebrity
+    words: /\b(youtuber|vtuber|streamer|livestreamer|influencer|podcaster|podcast|vlogger|blogger|tiktoker|instagrammer|viner|let's player|speedrunner|mukbang\w*|(content|digital|video|online|web) creator|web video producer|(internet|social media|online|youtube|tiktok|instagram|twitch|web) (personality|celebrity|star|sensation|comedian|video producer))\b/i,
+    occ: [
+      'Q17125263', 'Q50279140', 'Q2906862', 'Q15077007', 'Q2045208', // YouTuber, Twitch streamer, influencer, podcaster, Internet celebrity
+      'Q4110598', 'Q94791573', 'Q57414145', 'Q109459317', 'Q55155641', // vlogger, TikToker, online streamer, content creator, VTuber
+      'Q111263847', 'Q120122399', 'Q23680154', 'Q110990999', 'Q45217546', // digital creator, Minecraft YouTuber, beauty YouTuber, Instagrammer, Instagram blogger
+      'Q119583369', 'Q41685600', 'Q55611490', 'Q118371929', // Kick streamer, Viner, fashion influencer, web video producer
+    ],
     weak: ['Q8246794'], // blogger
   },
   model: {
-    q: 'Name a model or reality TV star', noun: 'models and reality stars', kind: 'celebrity', tag: 'Celebrity', people: true,
-    help: 'Models, reality show stars, socialites, beauty queens, fashion designers.', was: ['Name a model, socialite or reality star'],
+    q: 'What model/reality TV star was trending yesterday?', noun: 'models and reality stars', kind: 'celebrity', tag: 'Celebrity', people: true,
+    fuzzy: true, help: 'Models, reality show stars, socialites, beauty queens, fashion designers.', was: ['Name a model or reality TV star', 'Name a model, socialite or reality star'],
     about: 'a person known mainly as a model, fashion designer, socialite, beauty queen or reality TV star',
     words: /\b(model|supermodel|socialite|beauty queen|pageant|reality (television|tv)|fashion designer|designer)\b/i,
     occ: ['Q18581305', 'Q512314', 'Q27658988', 'Q3501317'], // beauty pageant contestant, socialite, reality television participant, fashion designer
     weak: ['Q4610556', 'Q3357567'], // model, fashion model
   },
   music: {
-    q: 'Name a singer, rapper or band', noun: 'music', kind: 'musician or band', tag: 'Music', people: true, cap: 8000,
-    help: 'Any musician or music group, any genre, new or old.', was: ['Name a musician or band in the news'],
+    q: 'What singer/rapper/band was trending yesterday?', noun: 'music', kind: 'musician or band', tag: 'Music', people: true, cap: 8000,
+    fuzzy: true, help: 'Any musician or music group, any genre, new or old.', was: ['Name a singer, rapper or band', 'Name a musician or band in the news'],
     about: 'a person known mainly as a singer, rapper, musician, songwriter, DJ, producer or composer',
     words: /\b(singer|musician|songwriter|singer-songwriter|rapper|composer|dj|disc jockey|guitarist|drummer|bassist|pianist|violinist|cellist|saxophonist|trumpeter|keyboardist|vocalist|frontman|frontwoman|conductor|bandleader|(record|music|hip hop) producer|recording artist)\b/i,
     // singer, musician, singer-songwriter, composer, songwriter, guitarist, drummer, disc jockey, recording artist,
@@ -127,15 +134,15 @@ export const CATEGORIES: Record<string, Category> = {
     weak: ['Q183945', 'Q822146'], // record producer, lyricist
   },
   band: {
-    q: 'Name a band or music group', noun: 'bands', kind: 'band', tag: 'Music', parent: 'music',
+    q: 'What band/music group was trending yesterday?', noun: 'bands', kind: 'band', tag: 'Music', parent: 'music',
     help: 'Bands, groups and duos, not solo artists.', was: ['Name a band or music group'],
     about: 'a band, music group or duo',
     // musical group, rock band, musical ensemble, musical duo, girl group, boy band
     types: ['Q215380', 'Q5741069', 'Q2088357', 'Q9212979', 'Q641066', 'Q216337'],
   },
   sport: {
-    q: 'Name an athlete or coach', noun: 'sports', kind: 'athlete', tag: 'Sports', people: true, cap: 8000,
-    help: 'Any sport: players, drivers, golfers, coaches, managers.', was: ['Name an athlete or coach in the news'],
+    q: 'What athlete/coach was trending yesterday?', noun: 'sports', kind: 'athlete', tag: 'Sports', people: true, cap: 8000,
+    fuzzy: true, help: 'Any sport: players, drivers, golfers, coaches, managers.', was: ['Name an athlete or coach', 'Name an athlete or coach in the news'],
     about: 'a person known mainly as an athlete, coach or sports manager in a sport not listed separately (tennis, golf, racing, cricket, hockey, ...)',
     words: /\b(athlete|player|golfer|cricketer|cyclist|swimmer|sprinter|runner|skier|skater|gymnast|jockey|racing driver|driver|tennis|coach|manager|sportsman|sportswoman|sportsperson|olympian|olympic|rugby|hockey|fencer|rower|chess|grandmaster|competitor|racer|bodybuilder)\b/i,
     // athlete, tennis player, cricketer, chess player, ice hockey player, head coach, futsal player, racing driver, racing automobile driver,
@@ -144,49 +151,49 @@ export const CATEGORIES: Record<string, Category> = {
       'Q11303721', 'Q10843402', 'Q15117302', 'Q41583', 'Q11513337', 'Q13381863', 'Q13382576', 'Q4009406'],
   },
   soccer: {
-    q: 'Name a soccer player or manager', noun: 'soccer', kind: 'soccer player', tag: 'Soccer', people: true, parent: 'sport',
+    q: 'What soccer player/manager was trending yesterday?', noun: 'soccer', kind: 'soccer player', tag: 'Soccer', people: true, parent: 'sport',
     help: 'Any league or country, past or present.', was: ['Name a soccer player or manager'],
     about: 'a soccer (association football) player, coach or manager',
     words: /\b(footballer|soccer|association football|football (player|manager|coach|executive|pundit|administrator|referee|club owner))\b/i,
     occ: ['Q937857', 'Q628099'], // association football player, association football coach
   },
   football: {
-    q: 'Name an NFL or college football player or coach', noun: 'American football', kind: 'football player', tag: 'Football', people: true, parent: 'sport',
-    help: 'American football, past or present.', was: ['Name an American football player or coach'],
+    q: 'What NFL/college football player/coach was trending yesterday?', noun: 'American football', kind: 'football player', tag: 'Football', people: true, parent: 'sport',
+    help: 'American football, past or present.', was: ['Name an NFL or college football player or coach', 'Name an American football player or coach'],
     about: 'an American football player or coach (NFL or college)',
     words: /\b(american football|canadian football|college football|professional football|gridiron|quarterback|linebacker|running back|wide receiver|nfl)\b/i,
     occ: ['Q19204627', 'Q42331263'], // American football player, American football coach
   },
   basketball: {
-    q: 'Name a basketball player or coach', noun: 'basketball', kind: 'basketball player', tag: 'Basketball', people: true, parent: 'sport',
+    q: 'What basketball player/coach was trending yesterday?', noun: 'basketball', kind: 'basketball player', tag: 'Basketball', people: true, parent: 'sport',
     help: 'NBA, WNBA, college or overseas, past or present.', was: ['Name a basketball player or coach'],
     about: 'a basketball player or coach',
     words: /\b(basketball|nba|wnba)\b/i,
     occ: ['Q3665646', 'Q5137571'], // basketball player, basketball coach
   },
   baseball: {
-    q: 'Name a baseball player or manager', noun: 'baseball', kind: 'baseball player', tag: 'Baseball', people: true, parent: 'sport',
+    q: 'What baseball player/manager was trending yesterday?', noun: 'baseball', kind: 'baseball player', tag: 'Baseball', people: true, parent: 'sport',
     help: 'MLB or anywhere else, past or present.', was: ['Name a baseball player or manager'],
     about: 'a baseball player or manager',
     words: /\b(baseball|pitcher|outfielder|infielder|shortstop|catcher|mlb)\b/i,
     occ: ['Q10871364'], // baseball player
   },
   fighter: {
-    q: 'Name a boxer, UFC fighter or pro wrestler', noun: 'combat sports', kind: 'fighter', tag: 'Fighting', people: true, parent: 'sport',
-    help: 'Boxing, MMA, WWE and other combat sports.', was: ['Name a boxer, UFC fighter or wrestler'],
+    q: 'What boxer/UFC fighter/pro wrestler was trending yesterday?', noun: 'combat sports', kind: 'fighter', tag: 'Fighting', people: true, parent: 'sport',
+    help: 'Boxing, MMA, WWE and other combat sports.', was: ['Name a boxer, UFC fighter or pro wrestler', 'Name a boxer, UFC fighter or wrestler'],
     about: 'a boxer, mixed martial artist (UFC) or professional wrestler (WWE)',
     words: /\b(boxer|wrestler|wrestling|mixed martial|mma|kickboxer|fighter|ufc|boxing|martial artist|muay thai)\b/i,
     occ: ['Q11338576', 'Q11607585', 'Q13474373'], // boxer, mixed martial arts fighter, professional wrestler
   },
   pol: {
-    q: 'Name a politician', noun: 'politics', kind: 'politician', tag: 'Politics', people: true, cap: 8000,
-    help: 'Presidents, prime ministers, senators, mayors, judges: any country, past or present.', was: ['Name a politician in the news'],
+    q: 'What politician was trending yesterday?', noun: 'politics', kind: 'politician', tag: 'Politics', people: true, cap: 8000,
+    help: 'Presidents, prime ministers, senators, mayors, judges: any country, past or present.', was: ['Name a politician', 'Name a politician in the news'],
     about: 'a person known mainly as a politician, head of state, judge, diplomat or government official',
     words: /\b(politician|president|vice president|prime minister|premier|senator|representative|congress(man|woman|person)?|governor|mayor|minister|secretary|statesman|stateswoman|stateperson|member of (parliament|the)|mp|chancellor|diplomat|ambassador|judge|justice|attorney general|solicitor general|prefect|political (adviser|advisor|aide|strategist|operative)|first lady|dictator|leader|official|civil servant|revolutionary|activist|lawyer|speaker)\b/i,
     occ: ['Q82955', 'Q193391', 'Q372436', 'Q30461', 'Q16533', 'Q132050'], // politician, diplomat, statesperson, president, judge, governor
   },
   royal: {
-    q: 'Name a king, queen or royal', noun: 'royals', kind: 'royal', tag: 'Royals', people: true,
+    q: 'What king/queen/royal was trending yesterday?', noun: 'royals', kind: 'royal', tag: 'Royals', people: true,
     help: 'Any royal family, today or in history.', was: ['Name a king, queen or royal'],
     about: 'a king, queen, prince, princess or other royal or noble, now or in history',
     words: /\b(king|queen|emperor|empress|prince|princess|monarch|duke|duchess|pharaoh|sultan|tsar|czar|shah|royal|consort|crown|heir|regent|noble|nobleman|noblewoman|aristocrat|earl|countess|baron|baroness|ruler|khan|archduke|archduchess|empire|dynasty|house of|peer)\b/i,
@@ -194,8 +201,8 @@ export const CATEGORIES: Record<string, Category> = {
     weak: ['Q2478141'], // aristocrat
   },
   exec: {
-    q: 'Name a CEO, founder or investor', noun: 'business', kind: 'business figure', tag: 'Business', people: true,
-    help: 'Business leaders and billionaires.', was: ['Name a business leader or investor in the news'],
+    q: 'What CEO/founder/investor was trending yesterday?', noun: 'business', kind: 'business figure', tag: 'Business', people: true,
+    fuzzy: true, help: 'Business leaders and billionaires.', was: ['Name a CEO, founder or investor', 'Name a business leader or investor in the news'],
     about: 'a person known mainly as a business executive, founder, investor or billionaire',
     words: /\b(businessman|businesswoman|businessperson|business executive|entrepreneur|executive|ceo|investor|founder|co-founder|billionaire|banker|financier|industrialist|magnate|tycoon|venture capitalist|philanthropist|inventor|hedge fund|money manager)\b/i,
     // businessperson, entrepreneur, chief executive officer, banker, business executive, financier, music executive
@@ -203,8 +210,8 @@ export const CATEGORIES: Record<string, Category> = {
     weak: ['Q557880', 'Q12362622', 'Q205375', 'Q1062083'], // investor, philanthropist, inventor, billionaire
   },
   author: {
-    q: 'Name an author', noun: 'authors', kind: 'author', tag: 'Books', people: true,
-    help: 'Novelists, poets, playwrights: anyone known mainly for writing.', was: ['Name an author in the news'],
+    q: 'What author was trending yesterday?', noun: 'authors', kind: 'author', tag: 'Books', people: true,
+    help: 'Novelists, poets, playwrights: anyone known mainly for writing.', was: ['Name an author', 'Name an author in the news'],
     about: 'a person known mainly as a novelist, poet, playwright or other writer',
     words: /\b(writer|novelist|author|poet|playwright|dramatist|essayist|screenwriter|columnist|memoirist|lyricist)\b/i,
     occ: ['Q6625963', 'Q49757', 'Q4853732', 'Q18844224', 'Q214917'], // novelist, poet, children's writer, science fiction writer, playwright
@@ -213,54 +220,54 @@ export const CATEGORIES: Record<string, Category> = {
 
   // ---------------------------------------------------------------- works
   film: {
-    q: 'Name a movie', noun: 'movies', kind: 'movie', tag: 'Film', cap: 8000,
-    help: 'Any movie or film series, new or old.', was: ['Name a movie people are reading about'],
+    q: 'What movie was trending yesterday?', noun: 'movies', kind: 'movie', tag: 'Film', cap: 8000,
+    help: 'Any movie or film series, new or old.', was: ['Name a movie', 'Name a movie people are reading about'],
     about: 'a movie or film series',
     // film, feature film, animated film, television film, 3D film, short film, documentary film, film series
     types: ['Q11424', 'Q24869', 'Q202866', 'Q506240', 'Q229390', 'Q24862', 'Q93204', 'Q24856'],
   },
   tv: {
-    q: 'Name a TV show', noun: 'TV shows', kind: 'TV show', tag: 'TV',
-    help: 'Any series, reality show or miniseries, new or old (anime has its own).', was: ['Name a TV show people are reading about'],
+    q: 'What TV show was trending yesterday?', noun: 'TV shows', kind: 'TV show', tag: 'TV',
+    fuzzy: true, help: 'Any series, reality show or miniseries, new or old (anime has its own).', was: ['Name a TV show', 'Name a TV show people are reading about'],
     about: 'a TV series, show, miniseries or reality show (not anime)',
     // television series, miniseries, web series, television series episode, television series season, television program,
     // animated television series, animated series
     types: ['Q5398426', 'Q1259759', 'Q526877', 'Q21191270', 'Q3464665', 'Q15416', 'Q117467246', 'Q581714'],
   },
   anime: {
-    q: 'Name an anime or manga', noun: 'anime and manga', kind: 'anime', tag: 'Anime',
-    help: 'Series, films or manga.', was: ['Name an anime or manga'],
+    q: 'What anime/manga was trending yesterday?', noun: 'anime and manga', kind: 'anime', tag: 'Anime',
+    fuzzy: true, help: 'Series, films or manga.', was: ['Name an anime or manga'],
     about: 'an anime series or film, or a manga',
     types: ['Q63952888', 'Q21198342', 'Q20650540', 'Q1107'], // anime television series, manga series, anime film, anime
   },
   game: {
-    q: 'Name a video game', noun: 'video games', kind: 'video game', tag: 'Gaming',
+    q: 'What video game was trending yesterday?', noun: 'video games', kind: 'video game', tag: 'Gaming',
     help: 'Any game or game series, any platform.', was: ['Name a video game'],
     about: 'a video game or video game series',
     types: ['Q7889', 'Q7058673', 'Q112144412'], // video game, video game series, esports discipline
   },
   song: {
-    q: 'Name a song', noun: 'songs', kind: 'song', tag: 'Music',
-    help: 'The song itself, not who sings it. New or old.', was: ['Name a song people are reading about'],
+    q: 'What song was trending yesterday?', noun: 'songs', kind: 'song', tag: 'Music',
+    fuzzy: true, help: 'The song itself, not who sings it. New or old.', was: ['Name a song', 'Name a song people are reading about'],
     about: 'a song or single',
     types: ['Q134556', 'Q7366', 'Q105543609', 'Q207628'], // single, song, musical work/composition, composed musical work
   },
   album: {
-    q: 'Name an album', noun: 'albums', kind: 'album', tag: 'Music',
-    help: 'The album itself, not who made it. New or old.', was: ['Name an album people are reading about'],
+    q: 'What album was trending yesterday?', noun: 'albums', kind: 'album', tag: 'Music',
+    fuzzy: true, help: 'The album itself, not who made it. New or old.', was: ['Name an album', 'Name an album people are reading about'],
     about: 'an album or EP',
     types: ['Q482994', 'Q208569', 'Q169930', 'Q4176708'], // album, studio album, extended play, soundtrack album
   },
   book: {
-    q: 'Name a book', noun: 'books', kind: 'book', tag: 'Books',
-    help: 'The book itself, not its author: novels, nonfiction, series.', was: ['Name a book people are reading about'],
+    q: 'What book was trending yesterday?', noun: 'books', kind: 'book', tag: 'Books',
+    fuzzy: true, help: 'The book itself, not its author: novels, nonfiction, series.', was: ['Name a book', 'Name a book people are reading about'],
     about: 'a book, novel, book series or comic series',
     // literary work, novel, novel series, written work, book, comic book series, non-fiction literary work
     types: ['Q7725634', 'Q8261', 'Q1667921', 'Q47461344', 'Q571', 'Q14406742', 'Q20540385'],
   },
   character: {
-    q: 'Name a fictional character', noun: 'characters', kind: 'fictional character', tag: 'Characters',
-    help: 'From movies, TV, books, comics or games: the character, not the actor.', was: ['Name a fictional character'],
+    q: 'What fictional character was trending yesterday?', noun: 'characters', kind: 'fictional character', tag: 'Characters',
+    fuzzy: true, help: 'From movies, TV, books, comics or games: the character, not the actor.', was: ['Name a fictional character'],
     about: 'a fictional character (from film, TV, books, comics, games or anime)',
     // fictional character, fictional human, film character, television character, literary character, comics character,
     // animated character, video game character
@@ -269,29 +276,29 @@ export const CATEGORIES: Record<string, Category> = {
 
   // ---------------------------------------------------------------- companies, products, teams
   company: {
-    q: 'Name a company or brand', noun: 'companies', kind: 'company', tag: 'Business',
-    help: 'Any business: tech, retail, airlines, carmakers, studios, food and drink.', was: ['Name a company or brand in the news'],
+    q: 'What company/brand was trending yesterday?', noun: 'companies', kind: 'company', tag: 'Business',
+    help: 'Any business: tech, retail, airlines, carmakers, studios, food and drink.', was: ['Name a company or brand', 'Name a company or brand in the news'],
     about: 'a company, brand, airline, carmaker, studio or TV channel',
     // business, company, enterprise, public company, brand, trademark, video game developer, television channel, airline,
     // automobile manufacturer, film production company
     types: ['Q4830453', 'Q783794', 'Q6881511', 'Q891723', 'Q431289', 'Q167270', 'Q210167', 'Q2001305', 'Q46970', 'Q786820', 'Q1762059'],
   },
   app: {
-    q: 'Name an app or website', noun: 'apps and websites', kind: 'website', tag: 'Tech',
-    help: 'Apps, websites, social networks, AI chatbots, software.', was: ['Name an app, website or social network'],
+    q: 'What app/website was trending yesterday?', noun: 'apps and websites', kind: 'website', tag: 'Tech',
+    help: 'Apps, websites, social networks, AI chatbots, software.', was: ['Name an app or website', 'Name an app, website or social network'],
     about: 'an app, website, social network, online service or piece of software',
     // website, software, service on Internet, application software, online service, mobile app, social networking service
     types: ['Q35127', 'Q7397', 'Q1668024', 'Q166142', 'Q19967801', 'Q620615', 'Q3220391'],
   },
   car: {
-    q: 'Name a car model', noun: 'cars', kind: 'car', tag: 'Cars',
-    help: 'A model, like a pickup or a sports car, not the carmaker.', was: ['Name a car people are reading about'],
+    q: 'What car model was trending yesterday?', noun: 'cars', kind: 'car', tag: 'Cars',
+    fuzzy: true, help: 'A model, like a pickup or a sports car, not the carmaker.', was: ['Name a car model', 'Name a car people are reading about'],
     about: 'a car model',
     types: ['Q3231690', 'Q59773381'], // car model, car model series
   },
   team: {
-    q: 'Name a sports team', noun: 'teams', kind: 'sports team', tag: 'Sports',
-    help: 'Clubs and national teams in any sport or league.', was: ['Name a sports team or club'],
+    q: 'What sports team was trending yesterday?', noun: 'teams', kind: 'sports team', tag: 'Sports',
+    fuzzy: true, help: 'Clubs and national teams in any sport or league.', was: ['Name a sports team', 'Name a sports team or club'],
     about: 'a sports team, club or national team',
     // association football club, American football team, basketball team, college sports team, baseball team, ice hockey team,
     // national association football team, sports team, sports club
@@ -300,28 +307,28 @@ export const CATEGORIES: Record<string, Category> = {
 
   // ---------------------------------------------------------------- the world
   country: {
-    q: 'Name a country', noun: 'countries', kind: 'country', tag: 'World',
-    help: 'Any country in the world, today or in history.', was: ['Name a country in the news'],
+    q: 'What country was trending yesterday?', noun: 'countries', kind: 'country', tag: 'World',
+    help: 'Any country in the world, today or in history.', was: ['Name a country', 'Name a country in the news'],
     about: 'a country, now or in history',
     types: ['Q6256', 'Q3624078', 'Q112099', 'Q3024240'], // country, sovereign state, island country, historical country
   },
   city: {
-    q: 'Name a city', noun: 'cities', kind: 'city', tag: 'World',
-    help: 'Any city or town in the world.', was: ['Name a city in the news'],
+    q: 'What city was trending yesterday?', noun: 'cities', kind: 'city', tag: 'World',
+    help: 'Any city or town in the world.', was: ['Name a city', 'Name a city in the news'],
     about: 'a city or town',
     // big city, city, city in the United States, largest city, metropolis, port city, national capital, county seat
     types: ['Q1549591', 'Q515', 'Q1093829', 'Q51929311', 'Q200250', 'Q2264924', 'Q108178728', 'Q62049'],
   },
   animal: {
-    q: 'Name an animal', noun: 'animals', kind: 'animal', tag: 'Nature',
-    help: 'Any animal, species or breed (plants count too).', was: ['Name an animal people are reading about'],
+    q: 'What animal was trending yesterday?', noun: 'animals', kind: 'animal', tag: 'Nature',
+    fuzzy: true, help: 'Any animal, species or breed (plants count too).', was: ['Name an animal', 'Name an animal people are reading about'],
     about: 'an animal, plant or other species, or a breed',
     types: ['Q16521', 'Q39367', 'Q43577', 'Q55983715'], // taxon, dog breed, cat breed, organisms known by a particular common name
   },
 
   // ---------------------------------------------------------------- seasonal
   xmas: {
-    q: 'Name a Christmas movie, song or character', help: 'Anything Christmas: movies, songs, carols, characters, traditions.',
+    q: 'What Christmas movie/song/character was trending yesterday?', was: ['Name a Christmas movie, song or character'], fuzzy: true, help: 'Anything Christmas: movies, songs, carols, characters, traditions.',
     noun: 'Christmas', kind: 'Christmas classic', tag: 'Christmas',
     season: {
       from: '11-25', to: '12-26',
@@ -331,7 +338,7 @@ export const CATEGORIES: Record<string, Category> = {
     },
   },
   horror: {
-    q: 'Name a horror movie, show or game', help: 'Horror and slasher movies, shows, games and books, new or old.',
+    q: 'What horror movie/show/game was trending yesterday?', was: ['Name a horror movie, show or game'], fuzzy: true, help: 'Horror and slasher movies, shows, games and books, new or old.',
     noun: 'horror', kind: 'horror story', tag: 'Halloween',
     season: {
       from: '10-01', to: '10-31',
@@ -341,7 +348,7 @@ export const CATEGORIES: Record<string, Category> = {
     },
   },
   romance: {
-    q: 'Name a romantic movie or show', help: 'Romance and rom-coms: movies, shows and books, new or old.',
+    q: 'What romantic movie/show was trending yesterday?', was: ['Name a romantic movie or show'], fuzzy: true, help: 'Romance and rom-coms: movies, shows and books, new or old.',
     noun: 'romance', kind: 'love story', tag: "Valentine's",
     season: {
       from: '02-01', to: '02-14',
@@ -353,34 +360,34 @@ export const CATEGORIES: Record<string, Category> = {
 
   // ---------------------------------------------------------------- in the news (GDELT: articles that named them yesterday)
   news: {
-    q: 'Name a person in the news', help: 'Anyone news stories named yesterday: politicians, celebrities, athletes, business leaders.',
+    q: 'Who was in the news yesterday?', was: ['Name a person in the news'], fuzzy: true, help: 'Anyone news stories named yesterday: politicians, celebrities, athletes, business leaders.',
     noun: 'people in the news', kind: 'person', tag: 'News', people: true,
     news: { of: ['actor', 'comedian', 'director', 'host', 'creator', 'model', 'music', 'sport', 'pol', 'royal', 'exec', 'author'] }, blocks: ['newsPol', 'newsSport', 'newsStar'],
   },
   newsPol: {
-    q: 'Name a politician in the news', help: 'Presidents, lawmakers, officials and royals, any country.',
+    q: 'What politician was in the news yesterday?', was: ['Name a politician in the news'], help: 'Presidents, lawmakers, officials and royals, any country.',
     noun: 'politicians in the news', kind: 'political figure', tag: 'Politics', people: true,
     news: { of: ['pol', 'royal'] }, blocks: ['pol', 'royal'],
   },
   newsSport: {
-    q: 'Name an athlete or coach in the news', help: 'Any sport, any league.',
+    q: 'What athlete/coach was in the news yesterday?', was: ['Name an athlete or coach in the news'], help: 'Any sport, any league.',
     noun: 'athletes in the news', kind: 'athlete', tag: 'Sports', people: true,
     news: { of: ['sport'] }, blocks: ['sport'],
   },
   newsStar: {
-    q: 'Name a celebrity in the news', help: 'Actors, musicians, comedians, TV hosts, directors, models, influencers.',
+    q: 'What celebrity was in the news yesterday?', was: ['Name a celebrity in the news'], fuzzy: true, help: 'Actors, musicians, comedians, TV hosts, directors, models, influencers.',
     noun: 'celebrities in the news', kind: 'celebrity', tag: 'Celebrity', people: true,
     news: { of: ['actor', 'comedian', 'director', 'host', 'creator', 'model', 'music'] },
   },
   newsBiz: {
-    q: 'Name a company or business leader in the news', help: 'Companies, brands, apps, CEOs, founders and investors.',
+    q: 'What company/business leader was in the news yesterday?', was: ['Name a company or business leader in the news'], fuzzy: true, help: 'Companies, brands, apps, CEOs, founders and investors.',
     noun: 'business in the news', kind: 'business', tag: 'Business',
     news: { of: ['exec', 'company', 'app'] }, blocks: ['exec', 'company', 'app'],
   },
 
   // ---------------------------------------------------------------- from elsewhere
   twitch: {
-    q: 'Name a Twitch streamer', help: 'Anyone who streamed on Twitch yesterday, any language: their name or their channel name.',
+    q: 'What Twitch streamer was trending yesterday?', was: ['Name a Twitch streamer'], fuzzy: true, help: 'Anyone who streamed on Twitch yesterday, any language: their name or their channel name.',
     noun: 'Twitch streamers', kind: 'online creator', tag: 'Internet', source: 'twitch', blocks: ['creator'],
   },
 
@@ -404,7 +411,11 @@ export function newsCatsOf(cat: string): string[] {
 }
 /** The category a question asks about (its wording now or before). */
 export function categoryOfQuestion(q: string): string | undefined {
-  return Object.keys(CATEGORIES).find((k) => CATEGORIES[k].q === q || CATEGORIES[k].was?.includes(q));
+  // Today's wording first: a category's old wording (`was`) can be another category's question now.
+  const keys = Object.keys(CATEGORIES);
+  // Among old wordings the later category wins: "... in the news" was once the plain categories' wording, and is
+  // the in-the-news ones' (listed last) since.
+  return keys.find((k) => CATEGORIES[k].q === q) ?? [...keys].reverse().find((k) => CATEGORIES[k].was?.includes(q));
 }
 
 /** Wikidata genre/subject/type → the seasonal categories it puts an item in (its own category aside). */

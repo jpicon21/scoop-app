@@ -25,6 +25,10 @@ describe('the category table', () => {
     expect(byDescription('American basketball player', ['sport', 'basketball'])).toBe('basketball');
     expect(byDescription('American professional wrestler', ['actor', 'fighter'])).toBe('fighter');
     expect(byDescription('American YouTuber and podcaster', ['creator', 'host'])).toBe('creator');
+    // Online creators go by many names
+    for (const d of ['American YouTube personality (born 1986)', 'Japanese VTuber', 'British TikTok star', 'American digital creator', 'Swedish speedrunner', 'Indian Instagram celebrity'])
+      expect([d, byDescription(d, ['creator'])]).toEqual([d, 'creator']);
+    expect(byDescription('American actress and singer', ['creator', 'actor'])).toBe('actor');
     expect(byDescription('member of the British royal family and Duchess of Sussex since 2018', ['actor', 'royal'])).toBe('royal');
     expect(byDescription('British businessman, chairman of the United Kingdom', ['royal', 'exec'])).toBe('exec'); // not "King" in "Kingdom"
     expect(byDescription('American landscape photographer', ['music', 'author'])).toBeUndefined();
@@ -42,6 +46,13 @@ describe('the category table', () => {
     expect(categoryOfQuestion('Name an actor or actress in the news')).toBe('actor'); // the wording before
     expect(categoryOfQuestion('Name a company, app or game in the news')).toBe('tech'); // retired
     expect(categoryOfQuestion('Name a planet')).toBeUndefined();
+    // A question asked today is its own category, even where it was another one's wording before
+    for (const k of Object.keys(CATEGORIES)) expect(categoryOfQuestion(CATEGORIES[k].q)).toBe(k);
+    expect(categoryOfQuestion('Name an athlete or coach in the news')).toBe('newsSport');
+    expect(categoryOfQuestion('Name a movie')).toBe('film'); // the wording before "What movie was trending yesterday?"
+    expect(categoryOfQuestion('What movie was trending yesterday?')).toBe('film');
+    expect(CATEGORIES.actor.q).toBe('What actor/actress was trending yesterday?'); // "/" for "or"
+    for (const c of Object.values(CATEGORIES)) if (!c.retired) expect(c.q).not.toMatch(/ or |,/);
   });
   it('has seasons with a window and Wikidata tags, outside the rotation', () => {
     expect(SEASONAL).toEqual(expect.arrayContaining(['xmas', 'horror', 'romance']));

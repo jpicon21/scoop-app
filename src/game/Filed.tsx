@@ -29,7 +29,7 @@ function HotCard({ edition, entry: e, n, open, onToggle }: { edition: Edition; e
     return mine ? [...all, mine] : all;
   }, [cat, list, size, picked, e.opts]);
   return (
-    <QuestionCard entry={e} n={n} opts={opts} open={open} search={cat ? { total: size, loading } : undefined}
+    <QuestionCard entry={e} n={n} opts={opts} open={open} search={cat ? { total: loading ? size : list.length, loading } : undefined}
       onToggle={(on) => { if (on) setSeen(true); onToggle(on); }} />
   );
 }

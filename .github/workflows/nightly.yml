@@ -14,10 +14,12 @@ on:
   # Several times, since GitHub's schedule can start late or skip one: each run after the day is out stops at once.
   # The Worker's cron also starts this job every hour until 1:15 AM Eastern if the day is missing (worker/nightly.ts).
   schedule:
-    - cron: '30 3 * * *'
-    - cron: '10 4 * * *'
-    - cron: '50 4 * * *'
-    - cron: '35 5 * * *'
+    # From 05:20 UTC (12:20 AM Eastern in winter, 1:20 AM in summer; the Worker's own start is 12:15 AM Eastern all year): Wikimedia's day file is
+    # dated about 03:00 UTC but has reached the job as late as 05:05, and an earlier start only waits.
+    - cron: '20 5 * * *'
+    - cron: '50 5 * * *'
+    - cron: '20 6 * * *'
+    - cron: '50 6 * * *'
   workflow_dispatch:
     inputs:
       date:

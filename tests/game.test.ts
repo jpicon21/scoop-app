@@ -7,7 +7,7 @@ import {
   CAPS, EDITION_PAR, RANKS, HOT_MAX, InvalidRun, PERFECT_BONUS, TIERS, TIMEOUT, capFor, editionBonus, hotCuts, hotKeyBuckets,
   hotStart, hotValue, ladderMax, tiersFor, ladderValue, localMatch, matchKeys, maxPoints, pulseCorrect, pulseStart, replay,
   resolverFromHits, sectionMax, tierRule, likeness, suggests, SUGGEST_AT, editsWithin, partOf, listFromBuckets, prepHot,
-  deskLadder, rankFor, rankRange,
+  deskLadder, rankFor, rankRange, reachableHot,
 } from '../shared/game';
 import { norm } from '../shared/format';
 
@@ -22,7 +22,7 @@ describe('tiers', () => {
 
   it('describes each tier for the scoring key', () => {
     expect(tierRule('hot', TIERS[0])).toBe('The Scoop: #1 in the category');
-    expect(tierRule('hot', TIERS[1])).toBe('Top 0.1% of the category');
+    expect(tierRule('hot', TIERS[1])).toBe('Top 0.1% (at least #2–5)');
     expect(tierRule('hot', TIERS[2])).toBe('Top 1% of the category');
     expect(tierRule('hot', TIERS[4])).toBe('Anywhere else on the list');
     expect(tiersFor('hot').map((t) => t.min)).toEqual([75, 50, 35, 25, 10]);
@@ -48,8 +48,15 @@ describe('What\'s Hot values', () => {
   it('scales with the list: a 4,500-entry category', () => {
     expect(hotCuts(4500)).toEqual([1, 5, 45, 900, Infinity]);
   });
-  it('keeps every tier on a short list, one rank each', () => {
-    expect([1, 2, 3, 4, 5, 6].map((r) => hotValue(r, 6))).toEqual([75, 50, 35, 25, 10, 10]);
+  it('always has four 50-point answers (#2 to #5), however short the list', () => {
+    expect(hotCuts(900)).toEqual([1, 5, 9, 180, Infinity]);
+    expect(hotCuts(2000)).toEqual([1, 5, 20, 400, Infinity]);
+    expect([1, 2, 5, 6].map((r) => hotValue(r, 900))).toEqual([75, 50, 50, 35]);
+    expect(hotCuts(50)).toEqual([1, 5, 6, 10, Infinity]);
+  });
+  it('keeps every tier on a list too short for that', () => {
+    expect([1, 2, 3, 4, 5, 6].map((r) => hotValue(r, 6))).toEqual([75, 50, 50, 35, 25, 10]);
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map((r) => hotValue(r, 8))).toEqual([75, 50, 50, 50, 50, 35, 25, 10]);
   });
 });
 
@@ -274,5 +281,22 @@ describe('"Did you mean" for part of a longer name', () => {
     t = performance.now();
     expect(partOf(list, 'zzqqx wwvvy uutts')).toBeNull(); // nothing close: the slow path, mostly skipped by the letter-pair check
     expect(performance.now() - t).toBeLessThan(250);
+  });
+});
+
+describe('answers that can be given', () => {
+  it("drops an answer whose every name is a better-ranked answer's, so sizes, ranks and the list agree", () => {
+    const cars = [
+      { n: 'Toyota Corolla', v: 900, a: ['Corolla'] },
+      { n: 'Toyota Corolla (E210)', v: 500 },            // reads as "Toyota Corolla": can never be typed
+      { n: 'Honda Civic', v: 400 },
+      { n: 'Corolla', v: 300, a: ['Toyota Corolla'] },    // both names taken
+      { n: 'Toyota Corolla Cross', v: 200, a: ['Corolla'] }, // one name of its own
+    ];
+    const kept = reachableHot('car', cars);
+    expect(kept.map((x) => x.n)).toEqual(['Toyota Corolla', 'Honda Civic', 'Toyota Corolla Cross']);
+    const ranked = prepHot({ car: kept }).car;
+    // every rank is in the list the app rebuilds from the stored keys
+    expect(listFromBuckets(Object.values(hotKeyBuckets(ranked))).map((e) => e.rank)).toEqual([1, 2, 3]);
   });
 });

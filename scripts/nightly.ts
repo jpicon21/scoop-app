@@ -28,7 +28,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { addDays, buildEdition, classify, eligibleTitle, ymd, type Cat } from '../worker/build';
-import { HOT_QUESTIONS, hotKeyBuckets, prepHot } from '../shared/game';
+import { HOT_QUESTIONS, hotKeyBuckets, prepHot, reachableHot } from '../shared/game';
 import { CATEGORIES, MIN_LIST, NOT_LISTED, REPEAT_DAYS, REPEAT_TOP, SEASON_TAGS, SURGE, newsCatsOf, parentOf, pickCategories, repeatsOf, surgeOf } from '../shared/categories';
 import { norm } from '../shared/format';
 import { makeRng } from '../shared/rng';
@@ -68,7 +68,7 @@ const ENT_SPREAD = 30;
 /** Forget a title that hasn't been among the candidates for this many days (and items no title points to). */
 const KEEP_UNSEEN = 60;
 /** Bump when the category rules in worker/build.ts change: every cached item is sorted again (labels and Claude's work are kept). */
-const RULES_VERSION = 3;
+const RULES_VERSION = 4;
 
 // ---------------------------------------------------------------- args and env
 const args = process.argv.slice(2);
@@ -211,7 +211,7 @@ async function fetchDump(): Promise<string> {
     const h = await fetch(DUMP_URL, { method: 'HEAD', headers: { 'User-Agent': UA } });
     if (h.ok) break;
     if (Date.now() > deadline) throw new Error(`dump not published yet: ${DUMP_URL}`);
-    log('dump not out yet, waiting 5 minutes');
+    log(`dump not out yet (${h.status} from ${h.headers.get('server') ?? 'the dump server'}), waiting 5 minutes`);
     await sleep(5 * 60e3);
   }
   download(DUMP_URL, file);
@@ -562,7 +562,7 @@ async function sourceTrends(items: Map<string, Read>, cache: Cache): Promise<{ t
       try { links = parseLinks((await sparql(src.query(entries))).results.bindings); } catch (e) { how = ` (Wikidata's ids failed: ${String(e)}${src.byTitle ? '; matched by title only' : ''})`; }
       const t = matchEntries(entries, links, answers, src);
       for (const c of src.cats) trends.set(c, mergeTrends(trends.get(c), t));
-      const top = [...t].sort((a, b) => b[1].boost - a[1].boost).slice(0, 5).map(([q, x]) => `${cache.ents[q].l ?? q} ×${x.boost.toFixed(2)}`);
+      const top = [...t].sort((a, b) => b[1].boost - a[1].boost).slice(0, 5).map(([q, x]) => `${cache.ents[q].l || answers.find((a) => a.q === q)?.names[0] || q} ×${x.boost.toFixed(2)}`);
       notes.push(`${src.name} (${src.cats.join(', ')}): ${entries.length} trending, ${t.size} matched to the ${answers.length} answers${how}${top.length ? `; raised most: ${top.join(', ')}` : ''}`);
     } catch (e) {
       notes.push(`${src.name}: failed (${String(e)}); ${src.cats.join(', ')} ranked by views alone`);
@@ -781,7 +781,8 @@ async function main() {
   const deep: Record<string, DeepList> = {};
   const buckets: Record<string, string> = {};
   for (const c of asked) {
-    const items = lists[c];
+    // Only answers that can be typed count: the size sets the tiers and is the number the review shows.
+    const items = lists[c] && reachableHot(c, lists[c]!);
     if (!items || items.length < 6) continue;
     deep[c] = { size: items.length, top: items.slice(0, TOP) };
     const ranked = prepHot({ [c]: items })[c];

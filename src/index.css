@@ -173,6 +173,9 @@
   .dock-float :focus-visible, .dock-float :focus { outline: none; }
   .dock-float input:focus { border-color: var(--color-ink); }
   .hint-line { color: #fff3b0; }
+  /* Raised over the paper by the keyboard: a strip of desk behind the controls, so they read on newsprint. */
+  .dock-raised { transition: transform .12s ease-out; }
+  .dock-raised::before { content: ''; position: absolute; inset: -22px 0 0; z-index: -1; background: linear-gradient(to bottom, rgb(28 20 14 / 0), rgb(28 20 14 / .94) 22px); }
   .dock-float button, .dock-float input { text-shadow: none; box-shadow: 0 10px 22px -6px rgb(0 0 0 / .75), 0 3px 6px rgb(0 0 0 / .4); }
   .dock-track { background: rgb(244 240 230 / .3); box-shadow: 0 1px 3px rgb(0 0 0 / .5); }
   /* Perfect score: newsprint confetti and a stamp slammed onto the desk. */
@@ -409,5 +412,3 @@
 .ad-rail-r { left: calc(50% + 230px + (50% - 230px) / 2); }
 /* never during a live question */
 body:has(.scene) .ad-rail { display: none; }
-/* the badge, mug, notepad and pencil sit where the ads go */
-body.has-rails :is(.dd-lanyard, .dd-clips, .dd-mug, .dd-ring, .dd-pad, .dd-pencil) { display: none; }

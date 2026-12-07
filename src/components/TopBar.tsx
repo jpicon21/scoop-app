@@ -1,5 +1,5 @@
 // The site menu: a sticky note in the paper's top-left corner, on every screen size.
-// Opens a bigger sticky note with the three places to go.
+// Opens a bigger sticky note with the places to go.
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from '@tanstack/react-router';
 
@@ -7,6 +7,7 @@ const LINKS = [
   { to: '/', label: "Today's newspaper", exact: true },
   { to: '/leaderboard', label: 'Leaderboard' },
   { to: '/account', label: 'Account' },
+  { to: '/about', label: 'About' },
 ] as const;
 
 export function TopBar() {
