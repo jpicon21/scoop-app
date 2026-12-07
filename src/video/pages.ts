@@ -30,10 +30,13 @@ export async function loadFonts() {
     .map((f) => document.fonts.load(f).catch(() => [])));
 }
 
+/** The pages are drawn at twice their layout size, so print stays sharp when the camera is close in a 1080p video. */
+const SHARP = 2;
 const sheet = (w: number, h: number) => {
   const c = document.createElement('canvas');
-  c.width = w; c.height = h;
+  c.width = w * SHARP; c.height = h * SHARP;
   const g = c.getContext('2d')!;
+  g.scale(SHARP, SHARP);
   g.fillStyle = PAPER; g.fillRect(0, 0, w, h);
   g.textBaseline = 'alphabetic';
   return { c, g };

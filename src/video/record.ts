@@ -6,21 +6,22 @@
 import { loadFonts, type VideoData } from './pages';
 import { DURATION, createScene } from './scene';
 
-export const SIZE = { w: 720, h: 1280 };
+/** Full HD, upright: what Stories, TikTok and Snapchat show at. */
+export const SIZE = { w: 1080, h: 1920 };
 export interface Clip { file: File; url: string; mp4: boolean }
 
-const TYPES = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+const TYPES = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
 /** The best format this browser records, or null when it can't record a canvas at all. */
 export function recordingType(): string | null {
   if (typeof MediaRecorder === 'undefined' || !('captureStream' in HTMLCanvasElement.prototype)) return null;
   return TYPES.find((t) => MediaRecorder.isTypeSupported(t)) ?? null;
 }
 
-const FPS = 30, BITRATE = 6_000_000;
+const FPS = 30, BITRATE = 12_000_000;
 /** Frames drawn before deciding whether this device is fast enough for the fast path. */
 const TRIAL = 15;
-/** H.264 at 720×1280 needs level 3.1; Baseline first (plays everywhere), then Main and High. */
-const CODECS = ['avc1.42001f', 'avc1.4d001f', 'avc1.640028'];
+/** H.264 at 1080×1920 needs level 4; Baseline first (plays everywhere), then Main and High. */
+const CODECS = ['avc1.420028', 'avc1.4d0028', 'avc1.640028'];
 
 /** The encoder settings this browser accepts for the fast path, or null (then the real-time recorder is used). */
 async function encoderConfig(): Promise<VideoEncoderConfig | null> {
@@ -103,7 +104,7 @@ export async function play(canvas: HTMLCanvasElement, data: VideoData, opts: { r
   let recorder: MediaRecorder | null = null;
   const chunks: Blob[] = [];
   if (type) {
-    recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 6_000_000 });
+    recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: BITRATE });
     recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   }
   scene.frame(0);

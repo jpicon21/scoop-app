@@ -147,7 +147,7 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   const video = page.getByRole('dialog', { name: 'Share video' });
   await expect(video.getByRole('status')).toContainText('Printing your edition');
   await expect(video.getByRole('button', { name: 'Share video' })).toBeEnabled({ timeout: 40_000 });
-  expect(await video.locator('video').evaluate((v: any) => new Promise<number>((r) => { if (v.readyState >= 1) r(v.videoWidth); else v.onloadedmetadata = () => r(v.videoWidth); }))).toBe(720);
+  expect(await video.locator('video').evaluate((v: any) => new Promise<number>((r) => { if (v.readyState >= 1) r(v.videoWidth); else v.onloadedmetadata = () => r(v.videoWidth); }))).toBe(1080);
   await video.getByRole('button', { name: 'Close' }).click();
   await expect(video).toBeHidden();
   await expect(page.getByRole('tab', { name: /Spike Watch/ })).toHaveCount(0);

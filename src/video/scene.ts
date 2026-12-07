@@ -302,7 +302,7 @@ export function createScene(canvas: HTMLCanvasElement, data: VideoData) {
     look.set(PW / 2, 0, 0);
     right.localToWorld(look);
     const shake = stampIn > 0 ? Math.sin(t * 90) * 0.012 * (1 - clamp01(span(t, 5.78, 6.05))) : 0;
-    camera.position.set(mix(0, look.x, push) + shake, mix(1.38, look.y + 0.02, push), mix(8.4, look.z + 3.42, push));
+    camera.position.set(mix(0, look.x, push) + shake, mix(1.38, look.y + 0.02, push), mix(8.4, look.z + 2.3, push)); // close enough that the page nearly fills the frame: it's read on a phone
     camera.lookAt(mix(0, look.x, push) + shake, mix(1.18, look.y + 0.02, push), mix(0, look.z, push));
 
     renderer.clear();
