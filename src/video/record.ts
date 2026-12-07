@@ -1,7 +1,8 @@
 // Makes the share video. Where the browser can encode video itself (WebCodecs: current Safari, Chrome, Edge), every
 // frame is drawn and encoded as fast as the device goes and written to an MP4 (mp4-muxer), so a 7.5 s video takes a
-// second or two. Elsewhere it plays in real time on the canvas and MediaRecorder captures it: MP4 where that browser
-// can make one, else WebM, which plays and saves but Instagram and TikTok turn away.
+// second or two. Elsewhere, and on a device too slow to draw it faster than real time, it plays in real time on the
+// canvas and MediaRecorder captures it: MP4 where that browser can make one, else WebM, which plays and saves but
+// Instagram and TikTok turn away.
 import { loadFonts, type VideoData } from './pages';
 import { DURATION, createScene } from './scene';
 
@@ -16,6 +17,8 @@ export function recordingType(): string | null {
 }
 
 const FPS = 30, BITRATE = 6_000_000;
+/** Frames drawn before deciding whether this device is fast enough for the fast path. */
+const TRIAL = 15;
 /** H.264 at 720×1280 needs level 3.1; Baseline first (plays everywhere), then Main and High. */
 const CODECS = ['avc1.42001f', 'avc1.4d001f', 'avc1.640028'];
 
@@ -40,9 +43,15 @@ async function renderFast(canvas: HTMLCanvasElement, scene: Scene, config: Video
   encoder.configure(config);
   try {
     const frames = Math.round(DURATION * FPS) + 5; // a beat on the last frame, so it isn't cut short
+    let t0 = 0;
     for (let i = 0; i < frames; i++) {
       if (signal.aborted) return null;
       if (failed) throw failed;
+      // A device that can't keep up with real time (no graphics card: every frame is drawn in software) would take
+      // longer this way than recording it as it plays, which just skips frames. Checked once, half a second in,
+      // timed from the second frame (the first also compiles the shaders).
+      if (i === 1) t0 = performance.now();
+      if (i === TRIAL + 1 && performance.now() - t0 > (TRIAL / FPS) * 1000) throw new Error('too slow to render ahead of real time');
       scene.frame(Math.min(i / FPS, DURATION));
       const frame = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
       encoder.encode(frame, { keyFrame: i % FPS === 0 });
@@ -102,7 +111,7 @@ export async function play(canvas: HTMLCanvasElement, data: VideoData, opts: { r
 
   try {
     await new Promise<void>((done) => {
-      const t0 = performance.now();
+      let t0 = 0;
       const tick = () => {
         if (opts.signal.aborted) return done();
         const t = (performance.now() - t0) / 1000;
