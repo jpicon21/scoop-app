@@ -173,18 +173,18 @@ export function scorePage(d: VideoData) {
   return c;
 }
 
-/** The frame that stays put over the whole video: the nameplate above, where to play below. */
+/** The frame that stays put over the whole video: where to play, in a band at the foot. */
 export function frameOverlay(w: number, h: number) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d')!;
   g.textAlign = 'center';
   const band = (y: number, bh: number) => { g.fillStyle = BG; g.fillRect(0, y, w, bh); };
-  band(0, h * 0.105); band(h * 0.93, h * 0.07);
-  g.fillStyle = INK; g.font = `900 ${Math.round(w * 0.1)}px ${DISPLAY}`; g.fillText('The Daily Scoop', w / 2, h * 0.072);
-  g.fillRect(w * 0.06, h * 0.09, w * 0.88, Math.max(3, h * 0.004)); g.fillRect(w * 0.06, h * 0.098, w * 0.88, Math.max(1, h * 0.0012));
-  g.fillRect(w * 0.06, h * 0.935, w * 0.88, Math.max(1, h * 0.0012));
-  g.font = `600 ${Math.round(w * 0.05)}px ${SANS}`; g.fillText('dailyscoop.app', w / 2, h * 0.972);
+  // no nameplate above: the paper he holds carries it; just where to play, below
+  band(h * 0.92, h * 0.08);
+  g.fillStyle = INK;
+  g.fillRect(w * 0.06, h * 0.925, w * 0.88, Math.max(1, h * 0.0012));
+  g.font = `600 ${Math.round(w * 0.062)}px ${SANS}`; g.fillText('dailyscoop.app', w / 2, h * 0.972);
   return c;
 }
 

@@ -79,7 +79,14 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByText(HOT_QUESTIONS[cat]).first()).toBeVisible();
   // The on-screen keyboard lies over the paper: the paper keeps its size and the answer box rides above the keyboard.
   const sheet = page.locator('.desk-sheet'), box = page.getByLabel('Your answer');
-  const before = (await sheet.boundingBox())!, full = page.viewportSize()!.height, kb = 300;
+  // measured once the paper has stopped moving (it's still settling for a moment after the question appears)
+  let before = (await sheet.boundingBox())!;
+  await expect.poll(async () => {
+    const b = (await sheet.boundingBox())!, still = Math.abs(b.y - before.y) < 0.5 && Math.abs(b.height - before.height) < 0.5;
+    before = b;
+    return still;
+  }, { intervals: [150] }).toBe(true);
+  const full = page.viewportSize()!.height, kb = 300;
   await page.evaluate((h) => { const vv = (globalThis as any).visualViewport; Object.defineProperty(vv, 'height', { configurable: true, get: () => h }); vv.dispatchEvent(new Event('resize')); }, full - kb);
   await expect.poll(async () => { const b = (await box.boundingBox())!; return b.y + b.height; }).toBeLessThanOrEqual(full - kb);
   const during = (await sheet.boundingBox())!;
