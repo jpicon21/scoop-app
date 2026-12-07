@@ -412,5 +412,3 @@
 .ad-rail-r { left: calc(50% + 230px + (50% - 230px) / 2); }
 /* never during a live question */
 body:has(.scene) .ad-rail { display: none; }
-/* the badge, mug, notepad and pencil sit where the ads go */
-body.has-rails :is(.dd-lanyard, .dd-clips, .dd-mug, .dd-ring, .dd-pad, .dd-pencil) { display: none; }

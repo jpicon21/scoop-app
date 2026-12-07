@@ -21,14 +21,8 @@ export function SideAds() {
     return () => { window.removeEventListener('resize', onResize); clearTimeout(t); };
   }, []);
 
-  // The desk decor under the ads steps aside while they're up.
-  const show = on && !!size;
-  useEffect(() => {
-    document.body.classList.toggle('has-rails', show);
-    return () => document.body.classList.remove('has-rails');
-  }, [show]);
-
-  if (!show) return null;
+  // The desk decor stays: the ads lie on top of it, like a flyer on the desk.
+  if (!on || !size) return null;
   return (
     <>
       <AdSlot key={`l${size.w}`} placement="rail" size={size} className="ad-rail ad-rail-l" />
