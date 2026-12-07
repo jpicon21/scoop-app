@@ -1,7 +1,7 @@
-// Share text (src/lib/share.ts): one section's, and every section played today at once.
+// Share text (src/lib/share.ts): every section played today at once.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { RunLog } from '../../shared/types';
-import { editionShareText, sectionShareText } from '../../src/lib/share';
+import { editionShareText } from '../../src/lib/share';
 
 const log = (mode: RunLog['mode'], points: number, streak: number, pts: number[]): RunLog => ({
   mode, points, streak, right: pts.filter(Boolean).length, bonus: 0, end: 'quit',
@@ -12,7 +12,7 @@ describe('share text', () => {
   beforeAll(() => { vi.stubGlobal('location', { origin: 'https://dailyscoop.app' }); });
   afterAll(() => { vi.unstubAllGlobals(); });
 
-  it('the edition share is the masthead, the total, then each section played, as its own share shows it', () => {
+  it('the edition share is the masthead, the total, then each section played', () => {
     const hot = log('hot', 85, 0, [50, 0, 35]), pulse = log('pulse', 35, 2, [10, 25, 0]);
     expect(editionShareText('2026-12-05', [{ mode: 'hot', log: hot }, { mode: 'pulse', log: pulse }], 120, 0)).toBe([
       'The Daily Scoop. Vol. I, No. 3',
@@ -26,8 +26,6 @@ describe('share text', () => {
       '',
       'https://dailyscoop.app',
     ].join('\n'));
-    // the same lines a single section's share has
-    expect(sectionShareText('2026-12-05', 'pulse', pulse)).toBe('The Daily Scoop. Vol. I, No. 3\nPulse · 35 pts · 🔥 2\n\n📻  📺  ❌\n\nhttps://dailyscoop.app');
   });
 
   it('shows the Front Page bonus when every question was right', () => {

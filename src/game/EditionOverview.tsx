@@ -7,7 +7,7 @@ import { capFor, editionBonus, hasStreak, PERFECT_BONUS, rankFor, tierFor } from
 import type { Logs, Results } from '../lib/results';
 import { statsQuery } from '../lib/api';
 import { rankCell } from '../components/Overview';
-import { ShareButton } from '../components/ShareCard';
+import { ShareMenu } from './ShareMenu';
 import { editionShareText } from '../lib/share';
 import { issueNo, localDate } from '../lib/format';
 import { usePlayer } from '../lib/player';
@@ -28,6 +28,7 @@ export function EditionOverview({ edition, results, logs }: { edition: Edition; 
   const rank = rankCell(stats?.edition, stats?.binSize ?? 20, points).value;
   const player = usePlayer();
   const [video, setVideo] = useState<VideoData | null>(null);
+  const [menu, setMenu] = useState(false);
 
   // Nothing played yet today: a welcome in place of the tally.
   if (!filed) return (
@@ -62,11 +63,12 @@ export function EditionOverview({ edition, results, logs }: { edition: Edition; 
         <b className="block font-serif text-[15px]">Today's edition</b>
         <b className="text-press">{points} pts</b> · <span className="text-[9.5px] align-[1px]">✅</span> {right}/{cap}{bonus ? ` · 🗞️ +${PERFECT_BONUS}` : ''}{rank !== '—' ? <> · {rank}</> : null} · {filed}/{MODE_IDS.length} played
       </div>
-      <button type="button" aria-label="Make a video of today's edition" title="Share as a video" onClick={() => setVideo(videoData())}
+      {/* one Share: it asks whether to send the video or the text */}
+      <button type="button" aria-label="Share today's edition" title="Share today's edition" onClick={() => setMenu(true)}
         className="inline-flex h-6 shrink-0 cursor-pointer items-center rounded-[2px] border-[1.5px] border-ink bg-transparent px-2 font-sans text-[12px] font-semibold text-ink hover:bg-ink hover:text-paper">
-        Video
+        Share
       </button>
-      <ShareButton word text={shareText} label="Share today's edition" />
+      {menu && <ShareMenu text={shareText} onVideo={() => { setMenu(false); setVideo(videoData()); }} onClose={() => setMenu(false)} />}
       {video && <Suspense fallback={null}><VideoDialog data={video} text={shareText} onClose={() => setVideo(null)} /></Suspense>}
     </div>
   );

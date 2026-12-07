@@ -94,13 +94,13 @@ export function createScene(canvas: HTMLCanvasElement, data: VideoData) {
   const coat = part(new THREE.CylinderGeometry(0.36, 0.5, 0.95, 28), toon(COAT), 0.04);
   coat.position.y = 0.93;
   const shoulders = part(new THREE.SphereGeometry(0.4, 28, 18), toon(COAT), 0.04);
-  shoulders.scale.set(1.08, 0.62, 0.9);
-  shoulders.position.y = 1.36;
+  shoulders.scale.set(1.08, 0.55, 0.9); // low enough that the mouth clears them when he looks down
+  shoulders.position.y = 1.3;
   const belt = part(new THREE.CylinderGeometry(0.435, 0.45, 0.08, 28), toon('#8a6a3a'), 0);
   belt.position.y = 0.86;
   const shirt = part(new THREE.SphereGeometry(0.16, 16, 12), toon('#fbf8f0'), 0);
-  shirt.scale.set(1, 1.25, 0.5);
-  shirt.position.set(0, 1.36, 0.3);
+  shirt.scale.set(1, 1.1, 0.5);
+  shirt.position.set(0, 1.24, 0.3); // its top below the chin: any higher and it reads as a white moustache
   const tie = part(new THREE.ConeGeometry(0.07, 0.3, 4), toon(PRESS), 0);
   tie.rotation.x = Math.PI;
   tie.position.set(0, 1.24, 0.385);
@@ -143,7 +143,7 @@ export function createScene(canvas: HTMLCanvasElement, data: VideoData) {
   // Two mouths, swapped by mood: a grin and a round "oh".
   const grin = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.02, 8, 20, Math.PI), flat(INK));
   grin.rotation.z = Math.PI; // the half ring's open side up: a smile
-  grin.position.set(0, -0.17, 0.3);
+  grin.position.set(0, -0.18, 0.3);
   const oh = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), flat('#5a1a14'));
   oh.scale.set(1, 1.2, 0.4);
   oh.position.set(0, -0.2, 0.31);
@@ -218,7 +218,7 @@ export function createScene(canvas: HTMLCanvasElement, data: VideoData) {
   // The FILED stamp, on the score page.
   const stamp = new THREE.Mesh(new THREE.PlaneGeometry(0.23, 0.115), new THREE.MeshBasicMaterial({ map: tex(filedStamp()), transparent: true, side: THREE.DoubleSide }));
   disposables.push(stamp.geometry, stamp.material as THREE.Material);
-  stamp.position.set(PW * 0.17, PH * 0.075, -0.006); // beside the title, clear of the score
+  stamp.position.set(PW * 0.76, PH * 0.06, -0.006); // on the lines under the byline box, at the top-left of the first section
   stamp.rotation.set(0, Math.PI, -0.16);
   right.add(stamp);
 
@@ -250,7 +250,7 @@ export function createScene(canvas: HTMLCanvasElement, data: VideoData) {
     left.rotation.y = 0;
     paper.rotation.set(mix(-0.12, 0.06, turn), turn * Math.PI, 0);
     const lift = turn * 0.12 + Math.sin(turn * Math.PI) * 0.32;
-    paper.position.set(mix(PW / 2, 0, open), 1.05 + lift + body.position.y, mix(0.62, 0.74, open) + Math.sin(turn * Math.PI) * 0.12);
+    paper.position.set(mix(PW / 2, 0, open), 0.98 + lift + body.position.y, mix(0.62, 0.74, open) + Math.sin(turn * Math.PI) * 0.12);
 
     // Hands on the paper's outer edges, wherever they are; sleeves from the shoulders to them.
     paper.updateMatrixWorld(true);
@@ -282,7 +282,7 @@ export function createScene(canvas: HTMLCanvasElement, data: VideoData) {
     const reading = ease(span(t, 1.0, 1.4)) * (1 - ease(span(t, 3.4, 3.9)));
     const wow = ease(gasp) * (1 - ease(span(t, 3.5, 3.9)));
     const blink = Math.max(Math.sin(clamp01(span(t, 2.05, 2.25)) * Math.PI), Math.sin(clamp01(span(t, 6.3, 6.5)) * Math.PI));
-    head.rotation.x = reading * 0.3 - wow * 0.12 + Math.sin(t * 1.7) * 0.015;
+    head.rotation.x = reading * 0.22 - wow * 0.12 + Math.sin(t * 1.7) * 0.015;
     head.rotation.z = Math.sin(t * 1.3) * 0.03 + turn * 0.1 * (1 - push);
     head.position.y = 1.78 + wow * 0.05;
     hat.position.y = 0.24 + Math.sin(clamp01(span(t, 2.8, 3.35)) * Math.PI) * 0.16; // the hat jumps too

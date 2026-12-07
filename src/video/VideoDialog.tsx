@@ -1,9 +1,9 @@
-// The share video's dialog: makes the video (it plays as it records), then Share or Save. Loaded only when
+// The share video's dialog: makes the video out of sight behind a progress bar, shows it when it's ready, then Share or Save. Loaded only when
 // a player asks for a video, so the 3D library isn't part of the app's first load.
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../components/ui';
 import type { VideoData } from './pages';
-import { play, recordingType, type Clip } from './record';
+import { canMakeVideo, play, type Clip } from './record';
 
 export default function VideoDialog({ data, text, onClose }: { data: VideoData; text: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null), canvas = useRef<HTMLCanvasElement>(null);
@@ -11,7 +11,7 @@ export default function VideoDialog({ data, text, onClose }: { data: VideoData; 
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const canRecord = recordingType() != null;
+  const canRecord = canMakeVideo();
 
   useEffect(() => { dialog.current?.showModal(); }, []);
   // Record once on opening; where the browser can't record, just play it.
@@ -50,14 +50,22 @@ export default function VideoDialog({ data, text, onClose }: { data: VideoData; 
       className="m-auto w-[min(92vw,360px)] border border-ink bg-paper p-3 text-ink backdrop:bg-ink/60">
       <div className="grid gap-3">
         <div className="relative mx-auto aspect-[9/16] w-full max-h-[62vh] max-w-[calc(62vh*9/16)] overflow-hidden border border-ink bg-bg">
-          {/* the recording plays here as it's made; then the finished clip, looping */}
-          <canvas ref={canvas} className={`absolute inset-0 size-full ${clip ? 'hidden' : ''}`} />
-          {clip && <video src={clip.url} className="absolute inset-0 size-full" autoPlay loop muted playsInline />}
+          {/* the video is made out of sight (the canvas is drawn on, never shown); a progress bar until it's ready, then the clip, looping */}
+          <canvas ref={canvas} aria-hidden className="pointer-events-none absolute inset-0 size-full opacity-0" />
+          {clip ? <video src={clip.url} className="absolute inset-0 size-full" autoPlay loop muted playsInline />
+            : !error && canRecord && (
+              <div role="status" className="absolute inset-0 grid place-content-center justify-items-center gap-3 px-6 text-center">
+                <p className="m-0 font-display text-[22px] leading-tight font-black">Printing your edition…</p>
+                <div className="h-1.5 w-40 overflow-hidden border border-ink bg-paper" aria-hidden>
+                  <div className="h-full bg-press" style={{ width: `${Math.round(progress * 100)}%` }} />
+                </div>
+                <p className="m-0 font-sans text-[12px] text-mute tabular-nums">{Math.round(progress * 100)}%</p>
+              </div>
+            )}
         </div>
         {error ? <p role="alert" className="m-0 font-sans text-sm text-press">{error}</p>
           : !canRecord ? <p className="m-0 font-sans text-sm text-mute">This browser can't save the video. Open The Daily Scoop in Safari or Chrome to share it.</p>
-          : !clip ? <p role="status" className="m-0 font-sans text-sm text-mute">Printing your edition… {Math.round(progress * 100)}%</p>
-          : !clip.mp4 ? <p className="m-0 font-sans text-sm text-mute">Saved as WebM here. Instagram and TikTok need MP4: make it on an iPhone or in a current Chrome.</p>
+          : clip && !clip.mp4 ? <p className="m-0 font-sans text-sm text-mute">Saved as WebM here. Instagram and TikTok need MP4: make it on an iPhone or in a current Chrome.</p>
           : null}
         <div className="flex gap-2">
           <Button tone="primary" className="flex-1" disabled={!clip} onClick={share}>Share video</Button>

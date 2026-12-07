@@ -120,8 +120,9 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   // Both sections filed: the edition bar shares them at once, and Spike Watch is gone.
   await expect(page.getByText("Today's edition", { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: "Share today's edition" })).toBeEnabled();
-  // the share video: it plays as it records, then can be shared or saved
-  await page.getByRole('button', { name: "Make a video of today's edition" }).click();
+  // the share video: made behind a progress bar, then shown, and can be shared or saved
+  await page.getByRole('button', { name: "Share today's edition" }).click();
+  await page.getByRole('dialog', { name: "Share today's edition" }).getByRole('button', { name: /Video/ }).click();
   const video = page.getByRole('dialog', { name: 'Share video' });
   await expect(video.getByRole('status')).toContainText('Printing your edition');
   await expect(video.getByRole('button', { name: 'Share video' })).toBeEnabled({ timeout: 40_000 });

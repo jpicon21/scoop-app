@@ -57,14 +57,33 @@ function fit(g: CanvasRenderingContext2D, text: string, font: (px: number) => st
 
 const W = 848, H = 1200, M = 56;
 
+/**
+ * The site's nameplate (components/Masthead.tsx): a small spaced "THE", "Daily Scoop" with its red full stop and one
+ * rule beneath; then a dateline, the volume on the left and the date on the right. Returns the y just under it.
+ */
+function masthead(g: CanvasRenderingContext2D, d: VideoData) {
+  g.textAlign = 'center'; g.fillStyle = INK; g.font = `700 21px ${SERIF}`;
+  const spaced = g as CanvasRenderingContext2D & { letterSpacing?: string };
+  spaced.letterSpacing = '9px'; g.fillText('THE', W / 2 + 4, 62); spaced.letterSpacing = '0px';
+  g.font = `900 104px ${DISPLAY}`;
+  const name = 'Daily Scoop', wName = g.measureText(name).width, wDot = g.measureText('.').width;
+  g.textAlign = 'left';
+  const x = (W - wName - wDot) / 2;
+  g.fillText(name, x, 156);
+  g.fillStyle = PRESS; g.fillText('.', x + wName, 156);
+  rule(g, M, 182, W - 2 * M, 5);
+  g.fillStyle = MUTE; g.font = `400 21px ${SANS}`;
+  g.fillText(d.issue, M, 216);
+  g.textAlign = 'right'; g.fillText(d.date, W - M, 216);
+  rule(g, M, 230, W - 2 * M, 2);
+  return 232;
+}
+
 /** The front page, seen while the paper is still folded. */
 export function coverPage(d: VideoData) {
   const { c, g } = sheet(W, H);
-  g.fillStyle = INK; g.textAlign = 'center';
-  g.font = `400 26px ${SANS}`; g.fillText(`${d.issue.toUpperCase()}  ·  ${d.date.toUpperCase()}`, W / 2, 70);
-  rule(g, M, 88, W - 2 * M, 2);
-  g.font = `900 112px ${DISPLAY}`; g.fillText('The Daily Scoop', W / 2, 200);
-  rule(g, M, 232, W - 2 * M, 8); rule(g, M, 246, W - 2 * M, 2);
+  masthead(g, d);
+  g.textAlign = 'center';
   g.fillStyle = PRESS; g.font = `900 150px ${DISPLAY}`; g.fillText('EXTRA!', W / 2, 410);
   g.fillStyle = INK; g.font = `700 56px ${SERIF}`; g.fillText("Today's scores are in", W / 2, 490);
   rule(g, M, 530, W - 2 * M, 2);
@@ -96,46 +115,58 @@ export function fillerPage(seed: number, head = 'Late edition') {
 export function scorePage(d: VideoData) {
   const { c, g } = sheet(W, H);
   const inner = W - 2 * M;
+  // The sections, pinned to the bottom just above the dare.
+  const FOOT = 128, GAP = 14, n = Math.max(1, d.sections.length);
+  const top = masthead(g, d) + 20;
+  const boxH = Math.min(218, (H - FOOT - GAP - (top + 300) - (n - 1) * GAP) / n);
+  const boxesTop = H - FOOT - GAP - n * boxH - (n - 1) * GAP;
+
+  // Above them, the story: a boxed item with who filed it and how they placed, and beside it the total in press
+  // red, set into columns of body text like the facing page. The FILED stamp lands on the lines under the box.
+  const bottom = boxesTop - 20, colL = Math.round(inner * 0.47), xR = M + colL + 26, colR = W - M - xR;
+  const lines: { text: string; font: (px: number) => string; px: number; color: string; h: number }[] = [
+    ...(d.byline ? [{ text: `@${d.byline}`, font: (px: number) => `700 ${px}px ${SERIF}`, px: 48, color: INK, h: 58 }] : []),
+    { text: `${d.title.icon} ${d.title.name}`, font: (px) => `700 ${px}px ${SERIF}`, px: 32, color: INK, h: 44 },
+    ...(d.rank ? [{ text: `${d.rank} today`, font: (px: number) => `400 ${px}px ${SANS}`, px: 32, color: MUTE, h: 46 }] : []),
+  ];
+  const sqH = Math.min(bottom - top - 104, 180);
+  g.fillStyle = '#ebe5d6'; g.fillRect(M, top, colL, sqH);
+  g.strokeStyle = INK; g.lineWidth = 3; g.strokeRect(M, top, colL, sqH);
   g.textAlign = 'center';
-  g.fillStyle = INK; g.font = `900 64px ${DISPLAY}`; g.fillText('The Daily Scoop', W / 2, 96);
-  g.font = `400 22px ${SANS}`; g.fillStyle = MUTE; g.fillText(`${d.issue.toUpperCase()}  ·  ${d.date.toUpperCase()}`, W / 2, 134);
-  rule(g, M, 154, inner, 6); rule(g, M, 166, inner, 2);
+  let ly = top + (sqH - lines.reduce((sum, l) => sum + l.h, 0)) / 2;
+  for (const l of lines) {
+    ly += l.h;
+    g.fillStyle = l.color; fit(g, l.text, l.font, l.px, colL - 36); g.fillText(l.text, M + colL / 2, ly - l.h * 0.22);
+  }
+  greek(g, M, top + sqH + 22, colL, bottom - (top + sqH + 22) + 8, 5);
 
-  g.fillStyle = INK; g.font = `600 26px ${SANS}`; g.fillText("TODAY'S EDITION", W / 2, 218);
-  if (d.byline) { fit(g, `@${d.byline}`, (px) => `700 ${px}px ${SERIF}`, 52, inner); g.fillText(`@${d.byline}`, W / 2, 278); }
-
-  // the total, in press red
-  const y0 = d.byline ? 420 : 390;
-  g.fillStyle = PRESS;
   const pts = d.points.toLocaleString('en-US');
-  const px = fit(g, pts, (p) => `900 ${p}px ${DISPLAY}`, 190, inner - 150);
-  const wNum = g.measureText(pts).width;
-  g.textAlign = 'left';
-  g.fillText(pts, (W - wNum - 110) / 2, y0);
-  g.font = `600 ${Math.round(px * 0.3)}px ${SANS}`; g.fillText('PTS', (W - wNum - 110) / 2 + wNum + 14, y0);
-  g.textAlign = 'center';
-  g.fillStyle = INK; g.font = `700 44px ${SERIF}`; g.fillText(`${d.title.icon} ${d.title.name}`, W / 2, y0 + 70);
-  const extras = [d.rank ? `${d.rank} today` : '', d.bonus ? `🗞️ Perfect edition +${d.bonus}` : ''].filter(Boolean).join('   ·   ');
-  if (extras) { g.fillStyle = MUTE; fit(g, extras, (p) => `400 ${p}px ${SANS}`, 28, inner); g.fillText(extras, W / 2, y0 + 118); }
+  const numTop = top + 62, numBottom = bottom - 62;
+  greek(g, xR, top, colR, 56, 9);
+  g.textAlign = 'center'; g.fillStyle = PRESS;
+  const px = fit(g, pts, (p) => `900 ${p}px ${DISPLAY}`, Math.min(190, (numBottom - numTop) * 1.25), colR);
+  g.fillText(pts, xR + colR / 2, (numTop + numBottom) / 2 + px * 0.35);
+  greek(g, xR, numBottom + 12, colR, bottom - numBottom - 4, 14);
 
-  // a box per section
-  let y = y0 + 160;
-  const boxH = Math.min(230, (H - 130 - y - (d.sections.length - 1) * 24) / Math.max(1, d.sections.length));
+  let y = boxesTop;
   for (const s of d.sections) {
     g.strokeStyle = INK; g.lineWidth = 3; g.strokeRect(M, y, inner, boxH);
-    g.textAlign = 'left'; g.fillStyle = INK; g.font = `900 44px ${DISPLAY}`; g.fillText(s.name, M + 24, y + 62);
-    g.textAlign = 'right'; g.fillStyle = PRESS; g.font = `900 44px ${DISPLAY}`; g.fillText(`${s.points} pts`, W - M - 24, y + 62);
+    g.textAlign = 'left'; g.fillStyle = INK; g.font = `900 42px ${DISPLAY}`; g.fillText(s.name, M + 24, y + 60);
+    g.textAlign = 'right'; g.fillStyle = PRESS; g.font = `900 42px ${DISPLAY}`; g.fillText(`${s.points} pts`, W - M - 24, y + 60);
     g.textAlign = 'left'; g.fillStyle = MUTE; g.font = `400 26px ${SANS}`;
-    g.fillText([`${s.right}/${s.of} right`, s.streak != null ? `🔥 best streak ${s.streak}` : ''].filter(Boolean).join('   ·   '), M + 24, y + 106);
+    g.fillText([`${s.right}/${s.of} right`, s.streak != null ? `🔥 best streak ${s.streak}` : ''].filter(Boolean).join('   ·   '), M + 24, y + 102);
     // one icon per question
-    const n = s.icons.length, size = Math.min(54, (inner - 48) / Math.max(1, n) - 8);
+    const size = Math.min(54, (inner - 48) / Math.max(1, s.icons.length) - 8);
     g.font = `${size}px ${SANS}`; g.fillStyle = INK;
-    s.icons.forEach((ic, i) => g.fillText(ic, M + 24 + i * (size + 8), y + boxH - 34));
-    y += boxH + 24;
+    s.icons.forEach((ic, i) => g.fillText(ic, M + 24 + i * (size + 8), y + boxH - 30));
+    y += boxH + GAP;
   }
 
-  rule(g, M, H - 104, inner, 2);
-  g.textAlign = 'center'; g.fillStyle = INK; g.font = `700 34px ${SERIF}`; g.fillText('Can you beat it?  dailyscoop.app', W / 2, H - 52);
+  // the dare, large; where to play is on the video's frame, not the page
+  rule(g, M, H - FOOT, inner, 2);
+  g.textAlign = 'center'; g.fillStyle = INK;
+  const dare = fit(g, 'CAN YOU BEAT IT?', (p) => `900 ${p}px ${DISPLAY}`, 84, inner * 0.9);
+  g.fillText('CAN YOU BEAT IT?', W / 2, H - FOOT / 2 + dare * 0.34);
   return c;
 }
 

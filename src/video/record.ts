@@ -1,6 +1,7 @@
-// Records the share video: plays the scene in real time on a canvas and captures it with MediaRecorder.
-// MP4 where the browser can make one (Safari, recent Chrome), which is what Instagram and TikTok take; WebM
-// otherwise, which plays and saves but those apps turn away.
+// Makes the share video. Where the browser can encode video itself (WebCodecs: current Safari, Chrome, Edge), every
+// frame is drawn and encoded as fast as the device goes and written to an MP4 (mp4-muxer), so a 7.5 s video takes a
+// second or two. Elsewhere it plays in real time on the canvas and MediaRecorder captures it: MP4 where that browser
+// can make one, else WebM, which plays and saves but Instagram and TikTok turn away.
 import { loadFonts, type VideoData } from './pages';
 import { DURATION, createScene } from './scene';
 
@@ -14,6 +15,59 @@ export function recordingType(): string | null {
   return TYPES.find((t) => MediaRecorder.isTypeSupported(t)) ?? null;
 }
 
+const FPS = 30, BITRATE = 6_000_000;
+/** H.264 at 720×1280 needs level 3.1; Baseline first (plays everywhere), then Main and High. */
+const CODECS = ['avc1.42001f', 'avc1.4d001f', 'avc1.640028'];
+
+/** The encoder settings this browser accepts for the fast path, or null (then the real-time recorder is used). */
+async function encoderConfig(): Promise<VideoEncoderConfig | null> {
+  if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return null;
+  for (const codec of CODECS) {
+    const config: VideoEncoderConfig = { codec, width: SIZE.w, height: SIZE.h, bitrate: BITRATE, framerate: FPS };
+    try { if ((await VideoEncoder.isConfigSupported(config)).supported) return config; } catch { /* try the next */ }
+  }
+  return null;
+}
+
+type Scene = ReturnType<typeof createScene>;
+
+/** Draws and encodes every frame as fast as the device goes. Null if stopped; throws if the encoder fails. */
+async function renderFast(canvas: HTMLCanvasElement, scene: Scene, config: VideoEncoderConfig, signal: AbortSignal, onProgress?: (k: number) => void): Promise<Clip | null> {
+  const { Muxer, ArrayBufferTarget } = await import('mp4-muxer');
+  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: SIZE.w, height: SIZE.h, frameRate: FPS }, fastStart: 'in-memory' });
+  let failed: Error | null = null;
+  const encoder = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => { failed = e; } });
+  encoder.configure(config);
+  try {
+    const frames = Math.round(DURATION * FPS) + 5; // a beat on the last frame, so it isn't cut short
+    for (let i = 0; i < frames; i++) {
+      if (signal.aborted) return null;
+      if (failed) throw failed;
+      scene.frame(Math.min(i / FPS, DURATION));
+      const frame = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
+      encoder.encode(frame, { keyFrame: i % FPS === 0 });
+      frame.close();
+      onProgress?.((i + 1) / frames);
+      // let the encoder catch up, and the page draw its progress
+      if (encoder.encodeQueueSize > 4 || i % 8 === 7) await new Promise((r) => setTimeout(r));
+      while (encoder.encodeQueueSize > 8 && !failed && !signal.aborted) await new Promise((r) => setTimeout(r, 4));
+    }
+    await encoder.flush();
+    if (failed) throw failed;
+    if (signal.aborted) return null;
+    muxer.finalize();
+    const file = new File([muxer.target.buffer], 'daily-scoop.mp4', { type: 'video/mp4' });
+    return { file, url: URL.createObjectURL(file), mp4: true };
+  } finally {
+    if (encoder.state !== 'closed') encoder.close();
+  }
+}
+
+/** Whether this browser can make the video at all (either way). */
+export function canMakeVideo(): boolean {
+  return typeof VideoEncoder !== 'undefined' || recordingType() != null;
+}
+
 /**
  * Plays the video on `canvas`. With `record`, resolves to the clip once it has played through; without, loops
  * until `signal` aborts (a preview) and resolves to null.
@@ -21,7 +75,19 @@ export function recordingType(): string | null {
 export async function play(canvas: HTMLCanvasElement, data: VideoData, opts: { record: boolean; signal: AbortSignal; onProgress?: (k: number) => void }): Promise<Clip | null> {
   canvas.width = SIZE.w; canvas.height = SIZE.h;
   await loadFonts();
+  // Closed (or, in development, React's second mount) while the fonts loaded: a scene made now would be disposed
+  // at once, and disposing it takes the canvas's WebGL context with it, breaking the scene that replaced it.
+  if (opts.signal.aborted) return null;
+  const config = opts.record ? await encoderConfig() : null;
+  if (opts.signal.aborted) return null;
   const scene = createScene(canvas, data);
+  if (config) {
+    try {
+      const clip = await renderFast(canvas, scene, config, opts.signal, opts.onProgress);
+      if (clip || opts.signal.aborted) { scene.dispose(); return clip; }
+    } catch { /* the encoder gave up: record it in real time instead */ }
+    opts.onProgress?.(0);
+  }
   const type = opts.record ? recordingType() : null;
   if (opts.record && !type) { scene.dispose(); throw new Error('This browser cannot record video.'); }
 

@@ -1,6 +1,6 @@
 // Spoiler-free share text: everyone plays the same edition, so no questions or answers.
 // Every section shows one icon per question (❌ for a miss); Pulse adds its longest streak.
-// One section at a time (sectionShareText), or every section played today at once (editionShareText).
+// Every section played today is shared at once (editionShareText).
 import type { RunLog } from '../../shared/types';
 import type { Mode } from '../../shared/types';
 import { hasStreak, tierFor } from '../../shared/game';
@@ -20,14 +20,9 @@ const sectionLine = (mode: Mode, log: RunLog | null) =>
 const answerRow = (log: RunLog | null) =>
   log?.entries.length ? log.entries.map((e) => (e.ok ? tierFor(e.pts).icon : '❌')).join('  ') : null;
 
-export function sectionShareText(date: string, mode: Mode, log: RunLog | null) {
-  const row = answerRow(log);
-  return [masthead(date), sectionLine(mode, log), '', ...(row ? [row, ''] : []), link()].join('\n');
-}
-
 /**
- * Every section played today in one share, each as its own share shows it (name and points, then its icons),
- * under the masthead and the edition's total: a quicker way than sharing them one by one.
+ * Every section played today in one share (name and points, then its icons), under the masthead and the
+ * edition's total.
  */
 export function editionShareText(date: string, played: { mode: Mode; log: RunLog | null }[], points: number, bonus: number) {
   const total = [plural(points, 'pt'), bonus ? `🗞️ +${bonus}` : null].filter(Boolean).join(' · ');
