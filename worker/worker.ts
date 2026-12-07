@@ -104,6 +104,9 @@ export default {
     if (p.startsWith('/api/')) return error(404, 'not found');
     // A friend link's page carries its own link preview ("@name wants to be friends").
     if (p.startsWith('/friend/') && req.method === 'GET') return friendPage(req, env, p.split('/')[2]);
+    // Google Search Console's ownership file. Answered here, not as a static file: those are redirected to the
+    // address without ".html", and Google's check doesn't follow redirects.
+    if (p === '/google2ba89ecf5438ab10.html') return new Response('google-site-verification: google2ba89ecf5438ab10.html', { headers: { 'content-type': 'text/html; charset=utf-8' } });
     // The public pages carry their own title and description (search engines and ad reviewers don't run the app).
     if (req.method === 'GET' && PAGES[p]) return sitePage(req, env, p);
     return env.ASSETS.fetch(req);

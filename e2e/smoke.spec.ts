@@ -173,6 +173,9 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   const about = await (await page.request.get('/about')).text();
   expect(about).toContain('<title>About The Daily Scoop');
   expect(about).toContain('rel="canonical"');
+  const verify = await page.request.get('/google2ba89ecf5438ab10.html', { maxRedirects: 0 });
+  expect(verify.status()).toBe(200);
+  expect(await verify.text()).toBe('google-site-verification: google2ba89ecf5438ab10.html');
   const robots = await (await page.request.get('/robots.txt')).text();
   expect(robots).toContain('Sitemap:');
   expect(robots).not.toContain('Disallow: /api'); // a crawler renders the page, and the page needs the API
