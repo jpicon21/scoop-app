@@ -92,8 +92,9 @@ export function Game({ edition }: { edition: Edition }) {
       )}
       <EditionOverview edition={edition} results={results} logs={logs} />
       <div className="-mx-[var(--gutter)] border-t border-ink"><SectionTabs edition={edition} current={current} results={results} points={points} onOpen={setCurrent} /></div>
-      {/* wider than the page's gutter: a narrow margin, so the charts and keys get nearly the full width */}
-      <section className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto pt-2.5">{body}</section>
+      {/* Out to the paper's edges, with a narrow margin inside (narrower than the page's gutter, so the charts and
+          keys get nearly the full width); the rules' story (Intro) runs through that margin, edge to edge. */}
+      <section className="-mx-[var(--gutter)] flex min-h-0 flex-1 flex-col overflow-y-auto px-[calc(var(--gutter)-8px)] pt-2.5">{body}</section>
       <Footer date={date} onReset={DEV ? () => { clearResults(date); setCurrent('hot'); } : undefined} />
       {asking && <PlayWithoutByline onPlay={() => { setAsking(null); start(asking); }} onClose={() => setAsking(null)} />}
       {playing && <PlayScene edition={edition} mode={playing} onDone={() => { setCurrent(playing); setPlaying(null); }} />}
