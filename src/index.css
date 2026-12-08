@@ -110,7 +110,7 @@
   /* A section's rules: short bullets in a red square. */
   /* ---- A section's how-to, set as one story filling the page (Intro.tsx): its headline in a double-ruled box, then body text that isn't
      there (grey bars) with the rules running in among the bars. ---- */
-  .story { --static: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .22 0 0 0 0 .22 0 0 0 0 .22 0 0 0 1.1 -.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") #bdbdbd; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 9px; overflow: hidden; --edge: calc(var(--gutter) - 8px); margin: -6px calc(-1 * var(--edge)) 0; /* edge to edge of the paper, 4px under the tabs */
+  .story { --static: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .22 0 0 0 0 .22 0 0 0 0 .22 0 0 0 1.1 -.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") #aaa; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 9px; overflow: hidden; --edge: calc(var(--gutter) - 8px); margin: -6px calc(-1 * var(--edge)) 0; /* edge to edge of the paper, 4px under the tabs */
     padding-bottom: 2px; }
   /* The headline in a double-ruled box on the paper's own colour. The same 8px lies between the box and the tabs above
      it (4px here on the story's 4px), the paper's edges, and the first bar under it (-1px here on the 9px gap). */
@@ -128,17 +128,16 @@
     border: 0; background: none; color: var(--color-ink); }
   .story-info::after { content: ''; position: absolute; inset: -15px; }
   .story-info:hover { color: var(--color-press); }
-  /* the static shows through whole bars only, evenly spaced */
-  .greek { display: block; flex: 1 1 0; min-height: 0; background: var(--static); clip-path: inset(0 0 1px 0); /* trims the mask's faint edge lines */
+  /* the static shows through whole bars only, evenly spaced, as wide as the headline's box */
+  .greek { display: block; flex: 1 1 0; min-height: 0; margin-inline: 8px; background: var(--static); clip-path: inset(0 0 1px 0); /* trims the mask's faint edge lines */
     -webkit-mask: linear-gradient(#000 0 5px, transparent 5px) 0 0 / 100% 12px no-repeat space; mask: linear-gradient(#000 0 5px, transparent 5px) 0 0 / 100% 12px no-repeat space; }
   /* the paragraph's last line stops short: the bars, kept only where the block's top and the left of its last line are */
   .greek-short { -webkit-mask: linear-gradient(#000 0 5px, transparent 5px) 0 0 / 100% 12px no-repeat space, linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 13px) no-repeat, linear-gradient(#000 0 0) 0 100% / 55% 13px no-repeat; mask: linear-gradient(#000 0 5px, transparent 5px) 0 0 / 100% 12px no-repeat space, linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 13px) no-repeat, linear-gradient(#000 0 0) 0 100% / 55% 13px no-repeat;
     -webkit-mask-composite: source-in, source-over; mask-composite: intersect, add; }
   /* a line with real text in it: the text sits among the bars, at body size, as part of the run */
   .story-line { display: flex; flex: none; align-items: center; gap: 8px; }
-  /* text that starts or ends a line keeps the page's margin; bars run to the paper's edge */
-  .story-line > .story-text:first-child { margin-left: var(--edge); }
-  .story-line > .story-text:last-child { margin-right: var(--edge); }
+  /* bars and text alike stop 8px short of the paper's edges, in line with the headline's box */
+  .story-line { margin-inline: 8px; }
   .story-bar { display: block; flex: 1 1 0; min-width: 10px; height: 5px; background: var(--static); }
   .story-text { flex: none; max-width: 100%; font-family: var(--font-serif); font-size: 15.5px; line-height: 1.25; font-weight: 600; color: var(--color-ink); }
   .story-link { cursor: pointer; border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--color-press); text-decoration: underline; text-underline-offset: 2px; }
@@ -203,9 +202,10 @@
   .dock-float :focus-visible, .dock-float :focus { outline: none; }
   .dock-float input:focus { border-color: var(--color-ink); }
   .hint-line { color: #fff3b0; }
-  /* Raised over the paper by the keyboard: a strip of desk behind the controls, so they read on newsprint. */
+  /* Raised over the paper by the keyboard: a light wash of desk behind the controls, so they read on newsprint
+     (the text's own shadows do the rest). It starts at the controls' top edge, clear of the question above. */
   .dock-raised { transition: transform .12s ease-out; }
-  .dock-raised::before { content: ''; position: absolute; inset: -22px 0 0; z-index: -1; background: linear-gradient(to bottom, rgb(28 20 14 / 0), rgb(28 20 14 / .94) 22px); }
+  .dock-raised::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to bottom, rgb(28 20 14 / 0), rgb(28 20 14 / .6) 26px); }
   .dock-float button, .dock-float input { text-shadow: none; box-shadow: 0 10px 22px -6px rgb(0 0 0 / .75), 0 3px 6px rgb(0 0 0 / .4); }
   .dock-track { background: rgb(244 240 230 / .3); box-shadow: 0 1px 3px rgb(0 0 0 / .5); }
   /* Perfect score: newsprint confetti and a stamp slammed onto the desk. */
@@ -238,6 +238,9 @@
 
   /* The sheet: fitted to the desk (Paper scales it), lying slightly tilted away. */
   .desk-fit { position: absolute; left: 50%; top: 6px; transform-origin: top center; perspective: 1600px; perspective-origin: 50% 0; }
+  /* Zooming out for the keyboard, and back (Paper.tsx). */
+  .desk-fit.is-eased { transition: transform .18s ease-out, top .18s ease-out; }
+  @media (prefers-reduced-motion: reduce) { .desk-fit.is-eased { transition: none; } }
   .paper-rest { position: relative; transform-style: preserve-3d; transform: rotateX(5deg); transform-origin: 50% 0; }
   .page.desk-sheet { color: var(--color-ink); min-height: 0; border: 1px solid rgb(28 26 22 / .22); border-radius: 2px; padding: 14px 14px 12px;
     box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), 0 26px 40px -18px rgb(0 0 0 / .8), 0 6px 14px -6px rgb(0 0 0 / .5); }

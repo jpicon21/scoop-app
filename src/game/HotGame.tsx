@@ -72,7 +72,9 @@ export function HotGame({ edition, answered, points, landed, answer, next }: Run
       setLeft(Math.max(0, s));
       if (s <= 0) { clearInterval(id); timeUp(); }
     }, 100);
-    input.current?.focus();
+    // With a real keyboard the box is ready to type in. On a touch screen it waits for a tap: focusing it would
+    // throw the on-screen keyboard up over the question as it appears.
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) input.current?.focus();
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [round, verdict == null, landed]);
