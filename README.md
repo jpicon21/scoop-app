@@ -117,8 +117,8 @@ A filed section's review (`src/game/Filed.tsx`) opens with your score for the se
 
 | Section | 📸 *Intern* | 👠 *Columnist* | 🐢 *Reporter* | 📺 *Anchor* | 🕷️ *Editor-in-Chief* |
 |---|---|---|---|---|---|
-| What's Hot | 0–150 | 151–250 | 251–350 | 351–499 | 500–600 |
-| Pulse | 0–50 | 51–150 | 151–250 | 251–349 | 350–505 |
+| What's Hot | 0–150 | 151–250 | 251–350 | 351–499 | 500+ |
+| Pulse | 0–50 | 51–150 | 151–250 | 251–349 | 350+ |
 
 Shown as a notched bar under each section tab (live as you play) with today's level and its job title under it, in the review's Levels key, and on the leaderboard.
 

@@ -135,7 +135,7 @@ export type Ladder = readonly Rank[];
 export const rankFor = (points: number, ladder: Ladder = RANKS): Rank => ladder.find((r) => points >= r.min) ?? ladder[ladder.length - 1];
 export const rankRange = (r: Rank, ladder: Ladder = RANKS) => {
   const i = ladder.indexOf(r);
-  if (i === 0) return r.max == null ? `${r.min}+` : r.max > r.min ? `${r.min}–${r.max}` : `${r.min}`; // the levels' top runs to a perfect score
+  if (i === 0) return `${r.min}+`; // the top is open-ended: a perfect score has its own celebration
   return r.min === ladder[i - 1].min - 1 ? `${r.min}` : `${r.min}–${ladder[i - 1].min - 1}`;
 };
 
@@ -147,8 +147,8 @@ export const sectionMax = (edition: Edition, m: Mode) => bestOf(m, capFor(editio
  * The levels for one section's points on a day (`edition`; a full day's without it), highest first: a newsroom
  * surname and their job (`note`, set in italics). Each section's levels start at set points on a full day (LEVELS):
  *   What's Hot  📸 Olsen (Intern) 0–150, 👠 Bradshaw (Columnist) 151–250, 🐢 O'Neil (Reporter) 251–350,
- *               📺 Burgundy (Anchor) 351–499, 🕷️ Jameson (Editor-in-Chief) 500–600
- *   Pulse       Intern 0–50, Columnist 51–150, Reporter 151–250, Anchor 251–349, Editor-in-Chief 350–505
+ *               📺 Burgundy (Anchor) 351–499, 🕷️ Jameson (Editor-in-Chief) 500+
+ *   Pulse       Intern 0–50, Columnist 51–150, Reporter 151–250, Anchor 251–349, Editor-in-Chief 350+
  * A short day (fewer questions) starts each at the same share of its own perfect score. The credit line is on the
  * privacy page.
  */

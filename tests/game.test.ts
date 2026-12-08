@@ -83,9 +83,9 @@ describe('levels', () => {
       ['🕷️', 'Jameson', 'Editor-in-Chief'], ['📺', 'Burgundy', 'Anchor'], ['🐢', "O'Neil", 'Reporter'],
       ['👠', 'Bradshaw', 'Columnist'], ['📸', 'Olsen', 'Intern'],
     ]);
-    expect(hot.map((r) => rankRange(r, hot))).toEqual(['500–600', '351–499', '251–350', '151–250', '0–150']);
+    expect(hot.map((r) => rankRange(r, hot))).toEqual(['500+', '351–499', '251–350', '151–250', '0–150']);
     const pulse = deskLadder('pulse');
-    expect(pulse.map((r) => rankRange(r, pulse))).toEqual(['350–505', '251–349', '151–250', '51–150', '0–50']);
+    expect(pulse.map((r) => rankRange(r, pulse))).toEqual(['350+', '251–349', '151–250', '51–150', '0–50']);
     for (const m of modes) expect(deskLadder(m, edition)[0].max).toBe(sectionMax(edition, m));
     expect(rankFor(150, hot).name).toBe('Olsen');
     expect(rankFor(151, hot).name).toBe('Bradshaw');
