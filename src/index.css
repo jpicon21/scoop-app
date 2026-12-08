@@ -124,11 +124,10 @@
   }
   /* ⓘ beside the headline: opens the game's scoring. No taller than the capitals, so the box keeps its height; the
      tap area reaches well past the circle. */
-  .story-info { position: relative; display: grid; flex: none; place-items: center; width: 20px; height: 20px; margin: -2px 0; padding: 0; cursor: pointer;
-    border: 1.5px solid var(--color-ink); border-radius: 50%; background: none; color: var(--color-ink);
-    font: italic 800 14px/1 var(--font-serif); }
-  .story-info::after { content: ''; position: absolute; inset: -13px; }
-  .story-info:hover { border-color: var(--color-press); color: var(--color-press); }
+  .story-info { position: relative; display: grid; flex: none; place-items: center; width: 14px; height: 14px; margin: 0; padding: 0; cursor: pointer;
+    border: 0; background: none; color: var(--color-ink); }
+  .story-info::after { content: ''; position: absolute; inset: -15px; }
+  .story-info:hover { color: var(--color-press); }
   /* the static shows through whole bars only, evenly spaced */
   .greek { display: block; flex: 1 1 0; min-height: 0; background: var(--static); clip-path: inset(0 0 1px 0); /* trims the mask's faint edge lines */
     -webkit-mask: linear-gradient(#000 0 5px, transparent 5px) 0 0 / 100% 12px no-repeat space; mask: linear-gradient(#000 0 5px, transparent 5px) 0 0 / 100% 12px no-repeat space; }

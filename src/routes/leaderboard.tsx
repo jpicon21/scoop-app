@@ -7,6 +7,7 @@ import { fmt } from '../../shared/format';
 import { editionQuery, leaderboardQuery, type StandingsParams } from '../lib/api';
 import { usePlayer } from '../lib/player';
 import { BOARD_NAME, MODES, modeInfo } from '../game/modes';
+import { InfoIcon } from '../components/ui';
 import { AdSlot } from '../components/AdSlot';
 
 const pick = <T extends string>(v: unknown, allowed: readonly T[]): T | undefined =>
@@ -181,7 +182,7 @@ function FriendsInfo() {
   return (
     <span className="absolute top-1 right-1.5" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
       <button type="button" aria-label="How to add friends" aria-expanded={open} onClick={() => setOpen((o) => !o)}
-        className="grid size-5 cursor-pointer place-items-center rounded-full border border-mute bg-transparent font-serif text-[11px] leading-none font-bold text-mute italic hover:border-ink hover:text-ink">i</button>
+        className="grid size-5 cursor-pointer place-items-center border-0 bg-transparent p-0 text-ink hover:text-press"><InfoIcon /></button>
       {open && (
         <span role="note" className="absolute top-full right-0 z-10 mt-1 block w-52 border border-ink bg-paper p-2 font-sans text-[12px]/[1.35] text-ink shadow-[2px_2px_0_var(--color-line)]">
           Add friends on your <Link to="/account" className="font-semibold text-inherit">Account page</Link>: send them your friend link, and when they open it you're on each other's Friends board.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Mode } from '../../shared/types';
-import { Button, Kicker } from '../components/ui';
+import { Button, InfoIcon, Kicker } from '../components/ui';
 import { ScoringKey } from '../components/Overview';
 import { Example } from './Example';
 import { RULES, modeInfo } from './modes';
@@ -62,7 +62,9 @@ export function Intro({ mode, onStart }: { mode: Mode; onStart: () => void }) {
       <section className="story">
         <div className="story-head">
           <h2 className="story-title">{R.h}</h2>
-          <button type="button" className="story-info" aria-label="How scoring works" onClick={() => setScoring(true)}>i</button>
+          <button type="button" className="story-info" aria-label="How scoring works" onClick={() => setScoring(true)}>
+            <InfoIcon />
+          </button>
         </div>
         <Greek grow={2} />
         {R.points.map((s, i) => (
