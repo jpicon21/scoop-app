@@ -84,8 +84,10 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
 
   // What's Hot: name the category's #1, then leave: the section is filed with that one answer.
   await expect(page.getByText(HOT_QUESTIONS[cat]).first()).toBeVisible();
-  // The on-screen keyboard lies over the paper: the paper keeps its size and the answer box rides above the keyboard.
+  // On a touch screen the answer box waits for a tap, so the keyboard doesn't jump up with the question.
   const sheet = page.locator('.desk-sheet'), box = page.getByLabel('Your answer');
+  if (test.info().project.name === 'phone') await expect(box).not.toBeFocused();
+  // With the on-screen keyboard up the answer box rides above it, and the paper zooms out so the question stays clear of the controls.
   // measured once the paper has stopped moving (it's still settling for a moment after the question appears)
   let before = (await sheet.boundingBox())!;
   await expect.poll(async () => {
@@ -96,11 +98,13 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   const full = page.viewportSize()!.height, kb = 300;
   await page.evaluate((h) => { const vv = (globalThis as any).visualViewport; Object.defineProperty(vv, 'height', { configurable: true, get: () => h }); vv.dispatchEvent(new Event('resize')); }, full - kb);
   await expect.poll(async () => { const b = (await box.boundingBox())!; return b.y + b.height; }).toBeLessThanOrEqual(full - kb);
-  const during = (await sheet.boundingBox())!;
-  expect(Math.abs(during.height - before.height)).toBeLessThan(2);
-  expect(Math.abs(during.y - before.y)).toBeLessThan(2);
+  const bottom = async (sel: string) => { const b = (await page.locator(sel).first().boundingBox())!; return b.y + b.height; };
+  await expect.poll(async () => (await bottom('.desk-sheet .paper-type')) - (await page.locator('.dock').boundingBox())!.y).toBeLessThanOrEqual(0);
+  expect((await sheet.boundingBox())!.height).toBeLessThanOrEqual(before.height + 1);
+  await page.screenshot({ path: test.info().outputPath('keyboard.png') });
   await page.evaluate(() => { const vv = (globalThis as any).visualViewport; delete vv.height; vv.dispatchEvent(new Event('resize')); });
   await expect.poll(async () => { const b = (await box.boundingBox())!; return b.y + b.height; }).toBeGreaterThan(full - kb);
+  await expect.poll(async () => Math.abs((await sheet.boundingBox())!.height - before.height)).toBeLessThan(2);
   // A name one letter short is filled in for you, with "Did you mean" above the box.
   await page.getByLabel('Your answer').fill(long.n.slice(0, -1));
   await page.getByLabel('Your answer').press('Enter');

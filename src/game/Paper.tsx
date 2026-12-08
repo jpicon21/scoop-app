@@ -46,6 +46,8 @@ const LINE = 0.15;
 const SCRIBBLE_MAX = 1.8;
 /** A scribbled line's height in the copy area (px). */
 const LINE_H = 16;
+/** With the keyboard up: the controls' soft top edge (px), and the paper left showing under the question. */
+const KB_GAP = 12, KB_CLEAR = 30;
 /** The stamp coming down. */
 const STAMP = 0.45;
 /** How far across each scribbled line runs: nearly full, with a short last line like the end of a paragraph. */
@@ -57,7 +59,7 @@ const lineWidth = (i: number, n: number, seed: number) => {
 /**
  * The screen: `h` is the visible part (it shrinks when the on-screen keyboard opens) and `top` where it starts;
  * `full` is the whole height without a keyboard (the tallest seen at this width), which is what the paper is fitted
- * to, so the keyboard lies over the paper instead of shrinking it.
+ * to; with the keyboard up the fitted paper is only scaled down (below), so the question stays clear of the controls.
  */
 function useViewport() {
   const seen = useRef({ w: 0, full: 0 });
@@ -141,7 +143,8 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
   const keyboard = vp.full - vp.h > 80 ? Math.round(vp.full - vp.h) : 0;
   const stage = useRef<HTMLDivElement>(null);
   // The copy area grows to fill the desk (within limits); past that, the whole sheet scales down.
-  const [fit, setFit] = useState({ w: 360, k: 1, h: 0, colh: 140, top: 6, sw: 380 });
+  // `sh`: the desk's height; `qb`: where the open question (headline and deck) ends on the sheet.
+  const [fit, setFit] = useState({ w: 360, k: 1, h: 0, colh: 140, top: 6, sw: 380, sh: 0, qb: 0 });
   useLayoutEffect(() => {
     const st = stage.current!, sheet = scene.pageRef.current!;
     const measure = () => {
@@ -149,12 +152,13 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
       const room = st.clientHeight - 14;
       const body = sheet.querySelector<HTMLElement>('.paper-body');
       const h = sheet.offsetHeight, other = h - (body?.offsetHeight ?? 0);
+      const ask = sheet.querySelector<HTMLElement>('.paper-type');
       setFit((f) => {
         const colh = body ? Math.round(Math.max(110, Math.min(room - other - 9, 300))) : f.colh;
         const full = other + (body ? colh + 9 : 0);
         const k = Math.min(1, room / full);
         const top = Math.max(6, (st.clientHeight - full * k) / 2 - 4);
-        const n = { w, k, h: full, colh, top, sw: st.clientWidth };
+        const n = { w, k, h: full, colh, top, sw: st.clientWidth, sh: st.clientHeight, qb: ask ? offsetIn(ask, sheet).y + ask.offsetHeight : f.qb };
         return Object.keys(n).every((key) => Math.abs(n[key as keyof typeof n] - f[key as keyof typeof f]) < 0.5) && Math.abs(n.k - f.k) < 0.002 ? f : n;
       });
     };
@@ -163,6 +167,16 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
     measure();
     return () => ro.disconnect();
   }, [scene.pageRef]);
+
+  // With the keyboard up the controls ride over the desk's lower part: the sheet zooms out just enough for the
+  // question to sit clear above them (the whole sheet, if that takes less), and no smaller than half.
+  const open = fit.sh - keyboard - KB_GAP;
+  const zoom = keyboard && fit.h ? Math.min(1, Math.max(open / (fit.h * fit.k), (open - 6 - KB_CLEAR) / (fit.qb * fit.k || 1), 0.5)) : 1;
+  const k = fit.k * zoom;
+  const top = keyboard ? Math.max(6, (open - fit.h * k) / 2 - 4) : fit.top;
+  /** Once a keyboard has come up, the sheet eases between its sizes (not before: the first fit shouldn't animate). */
+  const eased = useRef(false);
+  if (keyboard) eased.current = true;
 
   // The copy runs as far as the answer is worth: a 50 fills the whole sheet, a 5 is a line or two.
   const rows = Math.max(1, Math.floor((fit.colh - 14) / LINE_H));
@@ -264,7 +278,7 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
 
       {/* The desk, with the paper laid on it */}
       <div ref={stage} className="relative min-h-0 flex-1">
-        <div className="desk-fit" style={{ width: fit.w, top: fit.top, transform: `translateX(-50%) scale(${fit.k})` }}>
+        <div className={`desk-fit ${eased.current ? 'is-eased' : ''}`} style={{ width: fit.w, top, transform: `translateX(-50%) scale(${k})` }}>
           <div className="paper-rest">
             <section ref={scene.pageRef} className="page desk-sheet bg-paper grain" style={timing}>
               <div className="sheet-ink">
@@ -328,7 +342,7 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
 
       {verdict && ready && verdict.last && perfect && <PerfectScore section={md.nm} />}
 
-      {/* Answer controls. With the keyboard up they ride above it, over the paper, which stays its full size. */}
+      {/* Answer controls. With the keyboard up they ride above it, and the paper zooms out to keep the question clear of them. */}
       <div className={`dock relative z-10 mx-auto w-full max-w-[440px] px-2 pb-[max(8px,env(safe-area-inset-bottom))] ${keyboard ? 'dock-raised' : ''}`}
         style={keyboard ? { transform: `translateY(${-keyboard}px)` } : undefined}>
         <div className="dock-float px-1 pt-2 pb-2">
