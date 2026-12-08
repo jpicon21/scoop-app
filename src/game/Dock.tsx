@@ -44,6 +44,11 @@ export function AnswerBox({ inputRef, value, onChange, onSubmit, placeholder }: 
     <form onSubmit={onSubmit} autoComplete="off" className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
       <input
         ref={inputRef}
+        // A search box, by type and name: Android Chrome leaves those alone, where a plain text box (with "name" in
+        // its placeholder) gets the autofill bar for passwords, cards and addresses over the keyboard.
+        type="search"
+        name="q"
+        autoComplete="off"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label="Your answer"
@@ -53,7 +58,7 @@ export function AnswerBox({ inputRef, value, onChange, onSubmit, placeholder }: 
         spellCheck={false}
         enterKeyHint="go"
         maxLength={120}
-        className="min-h-[42px] w-full rounded-[2px] border-[1.5px] border-ink bg-field px-3 font-serif text-[16px] text-ink"
+        className="min-h-[42px] w-full appearance-none rounded-[2px] border-[1.5px] border-ink bg-field px-3 font-serif text-[16px] text-ink [&::-webkit-search-cancel-button]:hidden"
       />
       <Button tone="primary">File</Button>
     </form>
