@@ -108,9 +108,26 @@
   .steps li::before { content: counter(s); font: 900 20px/1 var(--font-display); min-width: 14px; color: var(--color-press); }
   .steps.compact { margin-bottom: 8px; }
   /* A section's rules: short bullets in a red square. */
-  .rules { list-style: none; margin: 0; padding: 0; font-size: 15.5px; line-height: 1.4; }
-  .rules li { position: relative; padding: 4px 0 4px 18px; }
-  .rules li::before { content: ""; position: absolute; left: 2px; top: calc(4px + .55em); width: 6px; height: 6px; background: var(--color-press); }
+  /* ---- A section's how-to, set like a story (Intro.tsx): two columns of body text that isn't there (grey bars),
+     with the rules printed in among them. Each rule starts as bars and turns into type. ---- */
+  .story { display: flex; flex: 1; min-height: 0; gap: 16px; overflow: hidden; border-top: 1px solid var(--color-ink); padding-top: 10px; }
+  .story-col { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 9px; }
+  .story-col + .story-col { border-left: 1px solid var(--color-line); padding-left: 16px; }
+  .greek { --bar: #c3bcab; display: block; flex: 1 1 0; min-height: 0;
+    background: linear-gradient(var(--bar) 0 5px, transparent 5px) 0 0 / 100% 12px no-repeat space; } /* whole bars only, evenly spaced */
+  /* the paragraph's last line stops short */
+  .greek-short { -webkit-mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 13px) no-repeat, linear-gradient(#000 0 0) 0 100% / 55% 13px no-repeat;
+    mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 13px) no-repeat, linear-gradient(#000 0 0) 0 100% / 55% 13px no-repeat; }
+  .story-pic { display: block; flex: none; height: clamp(44px, 12vh, 96px); border: 1px solid var(--color-line);
+    background: repeating-linear-gradient(135deg, #ddd6c6 0 6px, #e4decf 6px 12px); }
+  .story-rule { position: relative; margin: 0; flex: none; font-family: var(--font-serif); font-size: 16px; line-height: 1.22; font-weight: 700; color: var(--color-ink);
+    animation: story-type .45s both; }
+  .story-rule::before { content: ""; position: absolute; inset: 2px 0; pointer-events: none; opacity: 0;
+    background: linear-gradient(#c3bcab 0 5px, transparent 5px) 0 2px / 100% 12px repeat-y var(--color-paper);
+    animation: story-bars .45s both; animation-delay: inherit; }
+  @keyframes story-type { from { color: transparent; } to { color: var(--color-ink); } }
+  @keyframes story-bars { from { opacity: 1; } to { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .story-rule, .story-rule::before { animation: none; } }
   .steps.compact li { padding: 6px 0; font-size: 16px; line-height: 1.35; }
   .steps.compact li:last-child { border-bottom: 0; }
   .steps.compact li::before { font-size: 17px; }
@@ -118,9 +135,8 @@
   @media (max-height: 740px) {
     .steps.compact li { padding: 3px 0; font-size: 15px; line-height: 1.3; border-bottom: 0; }
     .steps.compact { margin-bottom: 4px; }
-    .rules { font-size: 14px; line-height: 1.32; }
-    .rules li { padding: 2px 0 2px 16px; }
-    .rules li::before { top: calc(2px + .5em); }
+    .story-rule { font-size: 14.5px; }
+    .story-col { gap: 7px; }
     .ladder-label { display: none; }
     .masthead { padding-bottom: 2px; }
     .masthead > span:last-child { font-size: 30px; }
