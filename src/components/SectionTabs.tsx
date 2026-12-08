@@ -20,7 +20,7 @@ export function SectionTabs({ edition, current, results, points, onOpen }: {
             role="tab"
             aria-selected={sel}
             onClick={() => !sel && onOpen(m.id)}
-            className={`@container flex min-h-11 cursor-pointer flex-col gap-px border-r border-line px-1.5 pt-1 pb-1.5 text-left last:border-r-0 focus-visible:-outline-offset-3 md:px-3 md:pt-1.5 ${sel ? 'bg-field shadow-[inset_0_-4px_0_var(--color-press)]' : ''}`}
+            className={`@container flex min-h-11 cursor-pointer flex-col gap-px border-r border-line px-1.5 pt-2 pb-2.5 text-left last:border-r-0 focus-visible:-outline-offset-3 md:px-3 md:pt-2.5 md:pb-3 ${sel ? 'bg-field shadow-[inset_0_-4px_0_var(--color-press)]' : ''}`}
           >
             {/* the name; a filed section that isn't the open one shows its score at the right (the open one's is in red below) */}
             <span className="flex items-baseline justify-between gap-2">

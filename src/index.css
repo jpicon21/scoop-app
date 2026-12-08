@@ -110,10 +110,10 @@
   /* A section's rules: short bullets in a red square. */
   /* ---- A section's how-to, set as one story filling the page (Intro.tsx): its headline in a grey box, then body text that isn't
      there (grey bars) with the rules running in among the bars. Each starts as bars and turns into type. ---- */
-  .story { --bar: #c0b8a6; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 9px; overflow: hidden; margin-top: 8px;
+  .story { --bar: #c6c6c6; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 9px; overflow: hidden; margin-top: 8px;
     padding-bottom: 2px; }
   /* the headline in a grey box, the story's only heading */
-  .story-head { margin: 0 0 3px; padding: 8px 10px 9px; background: #dfd8c8;
+  .story-head { margin: 0 0 3px; padding: 8px 10px 9px; background: #d4d4d4;
     font-family: var(--font-serif); font-size: clamp(22px, 5.4vw, 30px); line-height: 1.1; font-weight: 800; }
   .greek { display: block; flex: 1 1 0; min-height: 0;
     background: linear-gradient(var(--bar) 0 5px, transparent 5px) 0 0 / 100% 12px no-repeat space; } /* whole bars only, evenly spaced */

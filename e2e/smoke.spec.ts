@@ -57,7 +57,7 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await page.goto('/');
 
   // The whole front page, no sign-up first.
-  await expect(page.getByText('Welcome to The Daily Scoop.')).toBeVisible();
+  await expect(page.getByText('Choose a game and go for the high score!')).toBeVisible();
   await expect(page.getByText('Vol. I, No.')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('practice paper')).toHaveCount(0);
