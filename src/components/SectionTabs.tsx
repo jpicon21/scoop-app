@@ -20,9 +20,13 @@ export function SectionTabs({ edition, current, results, points, onOpen }: {
             role="tab"
             aria-selected={sel}
             onClick={() => !sel && onOpen(m.id)}
-            className={`@container flex min-h-11 cursor-pointer flex-col gap-px border-r border-line px-1.5 pt-1 pb-1.5 text-left last:border-r-0 focus-visible:-outline-offset-3 md:px-3 md:pt-1.5 ${sel ? 'bg-field shadow-[inset_0_-4px_0_var(--color-press)]' : ''}`}
+            className={`@container flex min-h-11 cursor-pointer flex-col gap-px border-r border-line px-1.5 pt-2 pb-2.5 text-left last:border-r-0 focus-visible:-outline-offset-3 md:px-3 md:pt-2.5 md:pb-3 ${sel ? 'bg-field shadow-[inset_0_-4px_0_var(--color-press)]' : ''}`}
           >
-            <span className="font-serif text-[13px]/[1.15] font-extrabold text-ink min-[380px]:text-[14px] sm:text-[15px] md:text-lg">{m.icon} {m.nm}</span>
+            {/* the name; a filed section that isn't the open one shows its score at the right (the open one's is in red below) */}
+            <span className="flex items-baseline justify-between gap-2">
+              <span className="font-serif text-[13px]/[1.15] font-extrabold text-ink min-[380px]:text-[14px] sm:text-[15px] md:text-lg">{m.icon} {m.nm}</span>
+              {done && !sel && <span className="shrink-0 font-sans text-[12px]/[1] font-bold text-press tabular-nums md:text-[13px]/[1]">{pts} pts</span>}
+            </span>
             {/* desk level: notched bar (one notch per title) filled up to today's points */}
             <span className="mt-1 flex gap-[2px]" title={`${title.name}${title.note ? `, ${title.note}` : ''} · ${pts} pts`} aria-hidden>
               {ladder.slice().reverse().map((x, k, all) => {
@@ -40,7 +44,6 @@ export function SectionTabs({ edition, current, results, points, onOpen }: {
             <span className={`font-sans text-[length:min(10px,8.5cqi)]/[1.25] tracking-[-.02em] whitespace-nowrap md:text-[length:min(12px,8.5cqi)] ${done ? 'font-semibold text-ink' : 'text-mute'}`}>
               {r == null ? 'Unread' : <>{title.name}{title.note && <> – <i className="font-normal">{title.note}</i></>}</>}
             </span>
-            {done && <span className="font-sans text-[11px] text-mute md:text-xs">{r} right · {pts} pts</span>}
           </button>
         );
       })}

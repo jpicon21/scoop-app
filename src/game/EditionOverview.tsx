@@ -3,7 +3,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { MODE_IDS, type Edition } from '../../shared/types';
-import { capFor, editionBonus, hasStreak, PERFECT_BONUS, rankFor, tierFor } from '../../shared/game';
+import { capFor, editionBonus, hasStreak, rankFor, tierFor } from '../../shared/game';
 import type { Logs, Results } from '../lib/results';
 import { statsQuery } from '../lib/api';
 import { rankCell } from '../components/Overview';
@@ -30,13 +30,10 @@ export function EditionOverview({ edition, results, logs }: { edition: Edition; 
   const [video, setVideo] = useState<VideoData | null>(null);
   const [menu, setMenu] = useState(false);
 
-  // Nothing played yet today: a welcome in place of the tally.
+  // Nothing played yet today: one line of welcome in place of the tally.
   if (!filed) return (
-    <div className="-mx-2 py-2">
-      <p className="m-0 font-serif text-[17px] leading-tight font-bold">Welcome to The Daily Scoop.</p>
-      <p className="m-0 mt-0.5 font-serif text-[14px] leading-snug text-ink/80">
-        Choose a game and go for the highest score. There are two to choose from below, and a new edition every day.
-      </p>
+    <div className="-ml-2 flex min-h-[38px] items-center py-1.5">
+      <p className="m-0 font-serif text-[15.5px] leading-tight font-bold">Choose a game and go for the high score!</p>
     </div>
   );
 
@@ -57,12 +54,12 @@ export function EditionOverview({ edition, results, logs }: { edition: Edition; 
     })),
   });
   return (
-    // the title, then the stats under it; nearer the left edge than the page's gutter (like the sections), Share at the right
-    <div className="-ml-2 flex min-h-[46px] items-center gap-3 py-1.5">
-      <div className="min-w-0 flex-1 font-sans text-[12.5px] leading-snug">
-        <b className="block font-serif text-[15px]">Today's edition</b>
-        <b className="text-press">{points} pts</b> · <span className="text-[9.5px] align-[1px]">✅</span> {right}/{cap}{bonus ? ` · 🗞️ +${PERFECT_BONUS}` : ''}{rank !== '—' ? <> · {rank}</> : null} · {filed}/{MODE_IDS.length} played
-      </div>
+    // one line: the title, the points, right answers and rank; nearer the left edge than the page's gutter (like the sections), Share at the right
+    <div className="-ml-2 flex min-h-[38px] items-center gap-2 py-1.5">
+      <p className="m-0 min-w-0 flex-1 overflow-hidden font-sans text-[12.5px] leading-snug text-ellipsis whitespace-nowrap">
+        <b className="font-serif text-[14.5px]">Today's Edition:</b>{' '}
+        <b className="text-press">{points} pts</b> · <span className="text-[9.5px] align-[1px]">✅</span> {right}/{cap}{rank !== '—' ? <> · {rank}</> : null}
+      </p>
       {/* one Share: it asks whether to send the video or the text */}
       <button type="button" aria-label="Share today's edition" title="Share today's edition" onClick={() => setMenu(true)}
         className="inline-flex h-6 shrink-0 cursor-pointer items-center rounded-[2px] border-[1.5px] border-ink bg-transparent px-2 font-sans text-[12px] font-semibold text-ink hover:bg-ink hover:text-paper">
