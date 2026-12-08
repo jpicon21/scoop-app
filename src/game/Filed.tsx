@@ -1,4 +1,4 @@
-// A filed section: your score in red and the Chart / Questions tabs, pinned; under them, scrolling, either your rank
+// A filed section: your score in red with the Chart / Questions tabs at its right, pinned; under them, scrolling, either your rank
 // among today's players over the points chart, or the questions (cards with every answer that would have counted, one
 // after another); at the foot, the section's levels (newsroom characters and their point ranges) and the scoring legend.
 import { useMemo, useState } from 'react';
@@ -49,18 +49,18 @@ export function Filed({ edition, mode, log }: { edition: Edition; mode: Mode; lo
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* your score, close under the section tabs (sharing is on Today's edition, for the whole day at once) */}
-      <div className="-mt-1 mb-2 shrink-0">
+      {/* your score, close under the section tabs, with Chart / Questions at the top right (sharing is on Today's edition, for the whole day at once) */}
+      <div className="-mt-1 mb-1 flex shrink-0 items-start justify-between gap-2">
         <p className="m-0 flex items-baseline gap-2" aria-label={`Your score: ${points} points`}>
           <span className="font-display text-[44px] leading-[.8] font-black text-press tabular-nums">{points}</span>
           <span className="font-sans text-[12px] font-semibold tracking-wider text-press uppercase">pts</span>
         </p>
-      </div>
-      <div role="tablist" aria-label="Review" className="flex shrink-0 self-start border border-ink font-sans text-[13px] font-semibold">
-        {(['chart', 'questions'] as const).map((v) => (
-          <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
-            className={`cursor-pointer px-3 py-1 capitalize ${view === v ? 'bg-ink text-paper' : 'hover:bg-line/50'}`}>{v}</button>
-        ))}
+        <div role="tablist" aria-label="Review" className="mt-1 flex shrink-0 border border-ink font-sans text-[13px] font-semibold">
+          {(['chart', 'questions'] as const).map((v) => (
+            <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
+              className={`cursor-pointer px-3 py-1 capitalize ${view === v ? 'bg-ink text-paper' : 'hover:bg-line/50'}`}>{v}</button>
+          ))}
+        </div>
       </div>
 
       {/* Everything under the score and tabs scrolls (they stay put): the chart or every question, then the keys. */}
