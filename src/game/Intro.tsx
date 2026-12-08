@@ -23,7 +23,7 @@ function Line({ at, delay, children }: { at: number; delay: number; children: Re
 }
 
 /**
- * A section's how-to, set as one newspaper story in a grey box: its headline, then body text that isn't there (grey
+ * A section's how-to, set as one newspaper story filling the page: its headline in a grey box, then body text that isn't there (grey
  * bars, as on the share video's pages) with the rules, and "See an example", running in among the bars as part of
  * the text. Each starts as bars and turns into type, one after another. "Let's play" stands alone at the foot.
  */
