@@ -6,12 +6,16 @@
 //   npx tsx scripts/rescore.ts                    local D1, dry run
 //   npx tsx scripts/rescore.ts --remote           production, dry run
 //   npx tsx scripts/rescore.ts --remote --apply   production, writes the new scores
+//   npx tsx scripts/rescore.ts --mode pulse       only that game's runs (when only its rules changed)
 import { execFileSync } from 'node:child_process';
 import { replay, resolverFromHits } from '../shared/game';
 import { MODE_IDS, type Edition, type HotMatch, type Mode } from '../shared/types';
 
 const remote = process.argv.includes('--remote'), apply = process.argv.includes('--apply');
 const where = remote ? '--remote' : '--local';
+const only = process.argv[process.argv.indexOf('--mode') + 1] as Mode | undefined;
+const modes = process.argv.includes('--mode') ? MODE_IDS.filter((m) => m === only) : MODE_IDS;
+if (!modes.length) throw new Error(`--mode takes one of: ${MODE_IDS.join(', ')}`);
 
 function d1<T>(sql: string): T[] {
   const out = execFileSync('npx', ['wrangler', 'd1', 'execute', 'scoop-db', where, '--json', '--command', sql], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -19,7 +23,7 @@ function d1<T>(sql: string): T[] {
 }
 
 interface Row { id: number; date: string; mode: Mode; streak: number; correct: number; points: number; ended: string; answers: string; hits: string | null }
-const runs = d1<Row>(`SELECT id, date, mode, streak, correct, points, ended, answers, hits FROM runs WHERE mode IN (${MODE_IDS.map((m) => `'${m}'`).join(', ')}) ORDER BY date, id`);
+const runs = d1<Row>(`SELECT id, date, mode, streak, correct, points, ended, answers, hits FROM runs WHERE mode IN (${modes.map((m) => `'${m}'`).join(', ')}) ORDER BY date, id`);
 const editions = new Map<string, Edition>();
 for (const date of new Set(runs.map((r) => r.date))) {
   const [row] = d1<{ data: string }>(`SELECT data FROM editions WHERE date = '${date.replace(/[^\d-]/g, '')}'`);

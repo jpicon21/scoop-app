@@ -201,7 +201,7 @@ interface KeyRow { icon: React.ReactNode; value: React.ReactNode; text: React.Re
 
 /**
  * A small titled key (Levels, Scoring): icon, number, meaning, one per line, always open. The icon and number columns
- * are as wide as their widest entry (one grid, shared by the rows), so a range like "350–455" never wraps, whatever
+ * are as wide as their widest entry (one grid, shared by the rows), so a range like "251–349" never wraps, whatever
  * the screen or its text size. `big` is the readable size for a section's intro (the review's keys are small print).
  */
 export function KeyTable({ title, rows, big, className = '' }: { title: string; rows: KeyRow[]; big?: boolean; className?: string }) {
