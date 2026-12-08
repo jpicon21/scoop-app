@@ -114,13 +114,21 @@
     padding-bottom: 2px; }
   /* The headline in a double-ruled box on the paper's own colour. The same 8px lies between the box and the tabs above
      it (4px here on the story's 4px), the paper's edges, and the first bar under it (-1px here on the 9px gap). */
-  .story-head { margin: 4px 8px -1px; padding: 11px 10px 9px; border: 4px double var(--color-ink); color: var(--color-ink);
-    font-family: var(--font-serif); font-size: 28px; line-height: 1.1; font-weight: 800; }
+  .story-head { display: flex; align-items: center; gap: 9px; margin: 4px 8px -1px; padding: 11px 10px 9px; border: 4px double var(--color-ink); color: var(--color-ink); }
+  .story-title { margin: 0; font-family: var(--font-serif); font-size: 28px; line-height: 1.1; font-weight: 800; }
   /* Centred top to bottom on the capitals: the line's own space (more below the letters than above) is cut away, so
      the 10px of padding is the same on every side. */
   @supports (text-box: trim-both cap alphabetic) {
-    .story-head { padding: 10px; text-box: trim-both cap alphabetic; }
+    .story-head { padding: 10px; }
+    .story-title { text-box: trim-both cap alphabetic; }
   }
+  /* ⓘ beside the headline: opens the game's scoring. No taller than the capitals, so the box keeps its height; the
+     tap area reaches well past the circle. */
+  .story-info { position: relative; display: grid; flex: none; place-items: center; width: 20px; height: 20px; margin: -2px 0; padding: 0; cursor: pointer;
+    border: 1.5px solid var(--color-ink); border-radius: 50%; background: none; color: var(--color-ink);
+    font: italic 800 14px/1 var(--font-serif); }
+  .story-info::after { content: ''; position: absolute; inset: -13px; }
+  .story-info:hover { border-color: var(--color-press); color: var(--color-press); }
   /* the static shows through whole bars only, evenly spaced */
   .greek { display: block; flex: 1 1 0; min-height: 0; background: var(--static); clip-path: inset(0 0 1px 0); /* trims the mask's faint edge lines */
     -webkit-mask: linear-gradient(#000 0 5px, transparent 5px) 0 0 / 100% 12px no-repeat space; mask: linear-gradient(#000 0 5px, transparent 5px) 0 0 / 100% 12px no-repeat space; }

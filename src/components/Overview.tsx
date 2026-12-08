@@ -228,10 +228,10 @@ export function LevelKey({ mode, points, edition, className = '' }: { mode: Mode
 }
 
 /** What each answer is worth in a game. `brief`: just the values, big (a game's intro); else small, with the bonus (the review). */
-export function ScoringKey({ mode, brief, className = '' }: { mode: Mode; brief?: boolean; className?: string }) {
+export function ScoringKey({ mode, brief, big, title = 'Scoring', className = '' }: { mode: Mode; brief?: boolean; big?: boolean; title?: string; className?: string }) {
   const tiers = tiersFor(mode).map((t) => { const r = tierRule(mode, t); return { icon: t.icon, value: t.min, text: r[0].toUpperCase() + r.slice(1) }; });
   return (
-    <KeyTable title="Scoring" big={brief} className={className} rows={brief ? tiers : [
+    <KeyTable title={title} big={brief || big} className={className} rows={brief ? tiers : [
       ...tiers,
       { icon: '🗞️', value: `+${PERFECT_BONUS}`, text: 'Every question right today' },
     ]} />
