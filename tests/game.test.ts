@@ -26,9 +26,10 @@ describe('tiers', () => {
     expect(tierRule('hot', TIERS[2])).toBe('Top 1% of the category');
     expect(tierRule('hot', TIERS[4])).toBe('Anywhere else on the list');
     expect(tiersFor('hot').map((t) => t.min)).toEqual([75, 50, 35, 25, 10]);
-    expect(tierRule('pulse', TIERS[0])).toBe('8th+ in a row');
-    expect(tierRule('pulse', TIERS[1])).toBe('6th–7th in a row');
-    expect(tierRule('pulse', TIERS[3])).toBe('2nd–3rd in a row');
+    expect(tierRule('pulse', TIERS[0])).toBe('7th+ in a row');
+    expect(tierRule('pulse', TIERS[1])).toBe('5th–6th in a row');
+    expect(tierRule('pulse', TIERS[2])).toBe('3rd–4th in a row');
+    expect(tierRule('pulse', TIERS[3])).toBe('2nd in a row');
     expect(tierRule('pulse', TIERS[4])).toBe('1st in a row');
   });
 
@@ -62,15 +63,15 @@ describe('What\'s Hot values', () => {
 
 describe('Pulse ladder', () => {
   it('climbs with the streak', () => {
-    expect(Array.from({ length: 10 }, (_, i) => ladderValue(i + 1))).toEqual([10, 25, 25, 35, 35, 50, 50, 75, 75, 75]);
+    expect(Array.from({ length: 10 }, (_, i) => ladderValue(i + 1))).toEqual([10, 25, 35, 35, 50, 50, 75, 75, 75, 75]);
   });
-  it('10 for 10 is 455', () => expect(ladderMax(10)).toBe(455));
+  it('10 for 10 is 505', () => expect(ladderMax(10)).toBe(505));
 });
 
 describe('newsroom titles', () => {
   it('are shares of a perfect day', () => {
-    expect(EDITION_PAR).toBe(600 + 455 + 150);
-    expect(RANKS.map((r) => r.min)).toEqual([1000, 850, 650, 500, 300, 100, 0]);
+    expect(EDITION_PAR).toBe(600 + 505 + 150);
+    expect(RANKS.map((r) => r.min)).toEqual([1050, 900, 700, 500, 300, 150, 0]);
   });
 });
 
@@ -84,7 +85,7 @@ describe('levels', () => {
     ]);
     expect(hot.map((r) => rankRange(r, hot))).toEqual(['500–600', '351–499', '251–350', '151–250', '0–150']);
     const pulse = deskLadder('pulse');
-    expect(pulse.map((r) => rankRange(r, pulse))).toEqual(['350–455', '251–349', '151–250', '51–150', '0–50']);
+    expect(pulse.map((r) => rankRange(r, pulse))).toEqual(['350–505', '251–349', '151–250', '51–150', '0–50']);
     for (const m of modes) expect(deskLadder(m, edition)[0].max).toBe(sectionMax(edition, m));
     expect(rankFor(150, hot).name).toBe('Olsen');
     expect(rankFor(151, hot).name).toBe('Bradshaw');
@@ -96,7 +97,7 @@ describe('levels', () => {
   });
   it("scales to the day's own questions on a short day", () => {
     // one Pulse question (perfect is 10): each level at the same share of it
-    expect(deskLadder('pulse', { ...edition, pulse: edition.pulse.slice(0, 2) }).map((r) => r.min)).toEqual([8, 6, 3, 1, 0]);
+    expect(deskLadder('pulse', { ...edition, pulse: edition.pulse.slice(0, 2) }).map((r) => r.min)).toEqual([7, 5, 3, 1, 0]);
   });
 });
 
@@ -196,7 +197,7 @@ describe('replay', () => {
     expect(log.streak).toBe(0); // no streaks outside Pulse
   });
 
-  it('Pulse: every guess right is 455, clear, streak 10', () => {
+  it('Pulse: every guess right is 505, clear, streak 10', () => {
     const { deck } = pulseStart(edition);
     let { a, b } = pulseStart(edition);
     const answers: string[] = [];
@@ -205,8 +206,8 @@ describe('replay', () => {
       a = b; b = deck.pop()!;
     }
     const log = replay(edition, 'pulse', answers);
-    expect(log).toMatchObject({ end: 'clear', right: 10, streak: 10, points: 455 });
-    expect(log.entries.at(-1)!.pts).toBe(75); // the 8th in a row on is The Scoop
+    expect(log).toMatchObject({ end: 'clear', right: 10, streak: 10, points: 505 });
+    expect(log.entries.at(-1)!.pts).toBe(75); // the 7th in a row on is The Scoop
     expect(log.points).toBe(sectionMax(edition, 'pulse'));
   });
 

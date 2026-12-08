@@ -12,26 +12,26 @@ import { CATEGORIES } from './categories';
  *               up the category's list they are as a percentage (top 0.1% = 50, 1% = 35, 20% = 25,
  *               anywhere else on the list = 10), so tiers stay in proportion however long the list is.
  *   Pulse       the streak itself: each right guess is worth its place in the current run of right
- *               guesses (ladderValue): the 1st is 10, the 2nd and 3rd 25, the 4th and 5th 35, the 6th and
- *               7th 50, and the 8th on is The Scoop (75). 10 questions; 10 for 10 is 455.
+ *               guesses (ladderValue): the 1st is 10, the 2nd 25, the 3rd and 4th 35, the 5th and 6th
+ *               50, and the 7th on is The Scoop (75). 10 questions; 10 for 10 is 505.
  * What's Hot has no streaks: each answer stands alone. A wrong answer scores 0 and the run goes on until every
  * question is answered. A game has no bonus; every question right in both on the same day adds PERFECT_BONUS to the
  * edition. (Spike Watch, a third game scored by how near the named story ranked, was retired Dec 5, 2026.)
  */
 /**
  * Value tiers. `hot` is the share of a What's Hot category (from the top) that earns `min` (0: only #1);
- * `run` how many right in a row a Pulse guess needs. The Scoop is #1 in a What's Hot category and the 8th right in
+ * `run` how many right in a row a Pulse guess needs. The Scoop is #1 in a What's Hot category and the 7th right in
  * a row (and on) in Pulse.
  */
 export const TIERS = [
-  { min: 75, icon: '📣', name: 'The Scoop', hot: 0, run: 8 },
-  { min: 50, icon: '🚨', name: 'Breaking', hot: 0.001, run: 6 },
-  { min: 35, icon: '📡', name: 'Exclusive', hot: 0.01, run: 4 },
+  { min: 75, icon: '📣', name: 'The Scoop', hot: 0, run: 7 },
+  { min: 50, icon: '🚨', name: 'Breaking', hot: 0.001, run: 5 },
+  { min: 35, icon: '📡', name: 'Exclusive', hot: 0.01, run: 3 },
   { min: 25, icon: '📺', name: 'Headline', hot: 0.2, run: 2 },
   { min: 10, icon: '📻', name: 'Bulletin', hot: 1, run: 1 },
 ] as const;
 export type Tier = (typeof TIERS)[number];
-/** The top tier, in both games: #1 in the category, the 8th right in a row and on. */
+/** The top tier, in both games: #1 in the category, the 7th right in a row and on. */
 export const SCOOP = TIERS[0];
 /** The tiers a section can award, best first. */
 export const tiersFor = (m: Mode): readonly Tier[] => TIERS.filter((t) => (m === 'hot' ? t.hot : t.run) != null);
@@ -39,10 +39,10 @@ export const tiersFor = (m: Mode): readonly Tier[] => TIERS.filter((t) => (m ===
 export const maxPoints = (m: Mode) => tiersFor(m)[0].min;
 /** The tier for a question's value (not counting What's Hot's streak bonus). */
 export const tierFor = (value: number): Tier => TIERS.find((t) => value >= t.min) ?? TIERS[TIERS.length - 1];
-/** Pulse: what the `inRow`-th right guess in a row is worth. 10, 25, 25, 35, 35, 50, 50, then 75 from the 8th on. */
+/** Pulse: what the `inRow`-th right guess in a row is worth. 10, 25, 35, 35, 50, 50, then 75 from the 7th on. */
 export const ladderValue = (inRow: number) => (TIERS.find((t) => t.run != null && inRow >= t.run) ?? TIERS[TIERS.length - 1]).min;
 
-/** What earns a tier in each section, for the legend: "#1 in the category", "8th+ in a row", ... */
+/** What earns a tier in each section, for the legend: "#1 in the category", "7th+ in a row", ... */
 export function tierRule(m: Mode, t: Tier): string {
   const i = TIERS.indexOf(t), prev = i ? TIERS[i - 1] : null;
   if (m === 'hot') return t.hot == null ? '' : t.hot === 0 ? 'The Scoop: #1 in the category' : t.hot >= 1 ? 'Anywhere else on the list' : i === 1 ? `Top ${+(t.hot * 100).toFixed(1)}% (at least #2–${1 + HOT_SECOND})` : `Top ${+(t.hot * 100).toFixed(1)}% of the category`;
@@ -103,7 +103,7 @@ export const EDITION_CAP = CAPS.hot + CAPS.pulse;
 export const capFor = (edition: Edition, m: Mode) => (m === 'hot' ? CAPS.hot : Math.min(CAPS.pulse, edition.pulse.length - 1));
 /** Best possible What's Hot run: The Scoop every time. 8 x 75 = 600. */
 export const HOT_MAX = CAPS.hot * maxPoints('hot');
-/** Best Pulse run: n right in a row on the ladder. 10 for 10 = 455. */
+/** Best Pulse run: n right in a row on the ladder. 10 for 10 = 505. */
 export const ladderMax = (n: number) => Array.from({ length: n }, (_, i) => ladderValue(i + 1)).reduce((a, b) => a + b, 0);
 /** "Front Page" bonus for a perfect edition: every question right in both games on the same day. */
 export const PERFECT_BONUS = 150;
@@ -113,7 +113,7 @@ export const editionBonus = (ends: Partial<Record<string, RunEnd | null | undefi
 
 /**
  * A perfect day, used to size the newsroom titles: The Scoop on every What's Hot question (600), 10 for 10 in Pulse
- * (455), plus the Front Page bonus (150): 1,205.
+ * (505), plus the Front Page bonus (150): 1,255.
  */
 export const EDITION_PAR = HOT_MAX + ladderMax(CAPS.pulse) + PERFECT_BONUS;
 
@@ -141,14 +141,14 @@ export const rankRange = (r: Rank, ladder: Ladder = RANKS) => {
 
 /** The most a section can score with `cap` questions: a perfect score. */
 const bestOf = (m: Mode, cap: number) => (m === 'pulse' ? ladderMax(cap) : cap * maxPoints(m));
-/** The most a game can score that day, a perfect score: 600 and 455 on a full day. */
+/** The most a game can score that day, a perfect score: 600 and 505 on a full day. */
 export const sectionMax = (edition: Edition, m: Mode) => bestOf(m, capFor(edition, m));
 /**
  * The levels for one section's points on a day (`edition`; a full day's without it), highest first: a newsroom
  * surname and their job (`note`, set in italics). Each section's levels start at set points on a full day (LEVELS):
  *   What's Hot  📸 Olsen (Intern) 0–150, 👠 Bradshaw (Columnist) 151–250, 🐢 O'Neil (Reporter) 251–350,
  *               📺 Burgundy (Anchor) 351–499, 🕷️ Jameson (Editor-in-Chief) 500–600
- *   Pulse       Intern 0–50, Columnist 51–150, Reporter 151–250, Anchor 251–349, Editor-in-Chief 350–455
+ *   Pulse       Intern 0–50, Columnist 51–150, Reporter 151–250, Anchor 251–349, Editor-in-Chief 350–505
  * A short day (fewer questions) starts each at the same share of its own perfect score. The credit line is on the
  * privacy page.
  */
