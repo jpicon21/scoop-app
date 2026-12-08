@@ -110,10 +110,12 @@
   /* A section's rules: short bullets in a red square. */
   /* ---- A section's how-to, set as one story filling the page (Intro.tsx): its headline in a grey box, then body text that isn't
      there (grey bars) with the rules running in among the bars. Each starts as bars and turns into type. ---- */
-  .story { --bar: #c6c6c6; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 9px; overflow: hidden; margin-top: 8px;
+  .story { --bar: #c6c6c6; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 9px; overflow: hidden; margin-top: 0;
     padding-bottom: 2px; }
   /* the headline in a grey box, the story's only heading */
-  .story-head { margin: 0 0 3px; padding: 8px 10px 9px; background: #d4d4d4;
+  .story-head { margin: 0 0 3px; padding: 7px 10px 8px; color: #f6f3ea; text-shadow: 0 1px 2px rgb(0 0 0 / .65);
+    /* a dark grey like a TV with no signal: white specks of static over charcoal */
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.1 -.32'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") #2b2b2b;
     font-family: var(--font-serif); font-size: clamp(22px, 5.4vw, 30px); line-height: 1.1; font-weight: 800; }
   .greek { display: block; flex: 1 1 0; min-height: 0;
     background: linear-gradient(var(--bar) 0 5px, transparent 5px) 0 0 / 100% 12px no-repeat space; } /* whole bars only, evenly spaced */
