@@ -110,7 +110,7 @@
   /* A section's rules: short bullets in a red square. */
   /* ---- A section's how-to, set as one story filling the page (Intro.tsx): its headline in a grey box, then body text that isn't
      there (grey bars) with the rules running in among the bars. Each starts as bars and turns into type. ---- */
-  .story { --bar: #3a3a3a; --static: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.1 -.32'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") #2b2b2b; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 9px; overflow: hidden; --edge: calc(var(--gutter) - 8px); margin: -6px calc(-1 * var(--edge)) 0; /* edge to edge of the paper, 4px under the tabs */
+  .story { --bar: #585858; --static: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.1 -.32'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") #4a4a4a; display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 9px; overflow: hidden; --edge: calc(var(--gutter) - 8px); margin: -6px calc(-1 * var(--edge)) 0; /* edge to edge of the paper, 4px under the tabs */
     padding-bottom: 2px; }
   /* the headline in a grey box, the story's only heading */
   .story-head { margin: 0 0 3px; padding: 7px var(--edge) 8px; color: #f6f3ea; text-shadow: 0 1px 2px rgb(0 0 0 / .65);
@@ -129,7 +129,7 @@
   .story-line > .story-text:first-child { margin-left: var(--edge); }
   .story-line > .story-text:last-child { margin-right: var(--edge); }
   .story-bar { display: block; flex: 1 1 0; min-width: 10px; height: 5px; background: var(--static); }
-  .story-text { position: relative; flex: none; max-width: 100%; font-family: var(--font-serif); font-size: 15.5px; line-height: 1.25; color: var(--color-ink);
+  .story-text { position: relative; flex: none; max-width: 100%; font-family: var(--font-serif); font-size: 15.5px; line-height: 1.25; font-weight: 600; color: var(--color-ink);
     animation: story-type .45s both; }
   .story-text::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
     background: linear-gradient(var(--bar) 0 0) 0 50% / 100% 5px no-repeat var(--color-paper);
