@@ -63,6 +63,13 @@ test('a visitor plays without a byline, then creates one and makes the leaderboa
   await expect(page.getByText('practice paper')).toHaveCount(0);
   await expect(page.locator('.ad-slot')).toHaveCount(0); // ads are off until AdSense is set up
 
+  // The ⓘ beside the rules headline opens that game's scoring.
+  await page.getByRole('button', { name: 'How scoring works' }).click();
+  await expect(page.getByRole('heading', { name: 'Scoring', exact: true })).toBeVisible();
+  await expect(page.getByText('Every question right today')).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
   // "See an example" walks one question through in a pop-up.
   await page.getByRole('button', { name: 'See an example' }).click();
   await expect(page.getByRole('heading', { name: 'How one question works' })).toBeVisible();

@@ -32,3 +32,12 @@ export const Headline = ({ children }: { children: ReactNode }) => (
 export const Dek = ({ children }: { children: ReactNode }) => (
   <p className="mt-0 mb-4 max-w-[60ch] italic text-mute">{children}</p>
 );
+
+/** The app's one info mark: an i drawn dead centre in a small circle, in the colour of the text around it. */
+export const InfoIcon = ({ size = 14 }: { size?: number }) => (
+  <svg viewBox="0 0 14 14" width={size} height={size} className="block" aria-hidden>
+    <circle cx="7" cy="7" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
+    <circle cx="7" cy="4.1" r="1" fill="currentColor" />
+    <rect x="6.15" y="6" width="1.7" height="4.4" rx=".4" fill="currentColor" />
+  </svg>
+);
