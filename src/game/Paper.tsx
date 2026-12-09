@@ -60,20 +60,33 @@ const lineWidth = (i: number, n: number, seed: number) => {
  * The screen: `h` is the visible part (it shrinks when the on-screen keyboard opens) and `top` where it starts;
  * `full` is the whole height without a keyboard (the tallest seen at this width), which is what the paper is fitted
  * to; with the keyboard up the fitted paper is only scaled down (below), so the question stays clear of the controls.
+ * `lost`: how much of the bottom safe area (the strip under Android's gesture bar) has gone since the tallest reading.
+ * Edge-to-edge Chrome on Android gives that strip to the keyboard without counting it in `h`, so the keyboard covers
+ * that much more than `full - h` says. (On iOS the safe area doesn't change with the keyboard, so it's 0 there.)
  */
 function useViewport() {
-  const seen = useRef({ w: 0, full: 0 });
+  const seen = useRef({ w: 0, full: 0, safe: 0 });
+  /** As tall as the bottom safe area, to measure it. */
+  const probe = useRef<HTMLElement | null>(null);
   const read = () => {
-    const v = visualViewport, h = v?.height ?? innerHeight;
-    if (seen.current.w !== innerWidth) seen.current = { w: innerWidth, full: 0 }; // turned: start over
+    const v = visualViewport, h = v?.height ?? innerHeight, safe = probe.current?.offsetHeight ?? 0;
+    if (seen.current.w !== innerWidth) seen.current = { w: innerWidth, full: 0, safe: 0 }; // turned: start over
     seen.current.full = Math.max(seen.current.full, h, innerHeight);
-    return { h, top: v?.offsetTop ?? 0, full: seen.current.full };
+    seen.current.safe = Math.max(seen.current.safe, safe);
+    return { h, top: v?.offsetTop ?? 0, full: seen.current.full, lost: seen.current.safe - safe };
   };
   const [vp, setVp] = useState(read);
   useEffect(() => {
-    const v = visualViewport, on = () => setVp(read());
+    const v = visualViewport;
+    const on = () => { const n = read(); setVp((p) => (p.h === n.h && p.top === n.top && p.full === n.full && p.lost === n.lost ? p : n)); };
+    const el = probe.current = document.body.appendChild(document.createElement('i'));
+    el.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none';
+    on();
     v?.addEventListener('resize', on); v?.addEventListener('scroll', on); addEventListener('resize', on);
-    return () => { v?.removeEventListener('resize', on); v?.removeEventListener('scroll', on); removeEventListener('resize', on); };
+    // While a text box has focus, look again a few times a second: nothing announces the safe area changing, and
+    // a stale reading leaves the controls half under the keyboard.
+    const poll = setInterval(() => { if (document.activeElement instanceof HTMLInputElement) on(); }, 250);
+    return () => { clearInterval(poll); el.remove(); probe.current = null; v?.removeEventListener('resize', on); v?.removeEventListener('scroll', on); removeEventListener('resize', on); };
   }, []);
   return vp;
 }
@@ -140,7 +153,7 @@ export function Paper({ edition, mode, answered, points, stories, headline, deck
   // ---- Fit the sheet to the desk.
   const vp = useViewport();
   /** How much of the screen's bottom the on-screen keyboard covers. */
-  const keyboard = vp.full - vp.h > 80 ? Math.round(vp.full - vp.h) : 0;
+  const keyboard = vp.full - vp.h > 80 ? Math.round(vp.full - vp.h + vp.lost) : 0;
   const stage = useRef<HTMLDivElement>(null);
   // The copy area grows to fill the desk (within limits); past that, the whole sheet scales down.
   // `sh`: the desk's height; `qb`: where the open question (headline and deck) ends on the sheet.
