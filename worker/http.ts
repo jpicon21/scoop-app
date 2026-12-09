@@ -45,12 +45,18 @@ export async function isAdmin(req: Request, env: Env): Promise<boolean> {
  * Pages opened on the old workers.dev address or on www. move to SITE_URL (301), so there's one site: one set of
  * saved sign-ins and one address for search engines and AdSense. The API still answers on every address, so the
  * nightly job and tabs already open keep working. Local dev (localhost) is never redirected.
+ *
+ * Except Google's ad crawlers on www.: they get the page itself there. AdSense's review kept asking for
+ * www.dailyscoop.app/ (8-12 times a day, a 301 each time) and turning the site down as "down or unavailable",
+ * though it was listed without www. The page's canonical link still names SITE_URL.
  */
+const AD_CRAWLER = /Mediapartners-Google|AdsBot-Google|Google-Display-Ads-Bot/i;
 export function canonicalRedirect(req: Request, url: URL, env: Env): Response | null {
   if (!env.SITE_URL || url.pathname.startsWith('/api/') || (req.method !== 'GET' && req.method !== 'HEAD')) return null;
   const site = new URL(env.SITE_URL);
   if (url.host === site.host) return null;
   if (!url.hostname.endsWith('.workers.dev') && url.hostname !== `www.${site.hostname}`) return null;
+  if (url.hostname === `www.${site.hostname}` && AD_CRAWLER.test(req.headers.get('user-agent') ?? '')) return null;
   return Response.redirect(`${site.origin}${url.pathname}${url.search}`, 301);
 }
 
