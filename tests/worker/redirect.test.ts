@@ -22,6 +22,18 @@ describe('canonicalRedirect', () => {
     expect(go('https://scoop.imortle-inc.workers.dev/api/admin/edition/2026-12-04', 'PUT')).toBeNull();
   });
 
+  it("gives Google's ad crawlers the page itself on www. (AdSense's review reads a redirect there as the site being down)", () => {
+    const as = (ua: string, href: string) => canonicalRedirect(new Request(href, { headers: { 'user-agent': ua } }), new URL(href), env);
+    for (const ua of ['Mediapartners-Google', 'AdsBot-Google (+http://www.google.com/adsbot.html)', 'Google-Display-Ads-Bot']) {
+      expect(as(ua, 'https://www.dailyscoop.app/')).toBeNull();
+      expect(as(ua, 'https://www.dailyscoop.app/ads.txt')).toBeNull();
+      expect(as(ua, 'https://scoop.imortle-inc.workers.dev/')?.status).toBe(301); // the old address still moves
+    }
+    // everyone else, Google's search crawler included, still moves to the one address
+    expect(as('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'https://www.dailyscoop.app/')?.status).toBe(301);
+    expect(as('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1', 'https://www.dailyscoop.app/')?.status).toBe(301);
+  });
+
   it('does nothing without SITE_URL', () => {
     expect(go('https://scoop.imortle-inc.workers.dev/', 'GET', {} as Env)).toBeNull();
   });
