@@ -27,12 +27,14 @@ const ENT: Record<string, [string, string, string[], string[], string[]]> = {
 const byQ = Object.fromEntries(Object.entries(ENT).map(([t, [q, l, p31, p106, al]]) => [q, { t, l, p31, p106, al }]));
 const claim = (ids: string[]) => ids.map((id) => ({ mainsnak: { datavalue: { value: { id } } } }));
 
-function fakeWikimedia() {
+/** `topOut` false: Wikimedia's top list for the day isn't published (404). */
+function fakeWikimedia(topOut = true) {
   const calls: string[] = [];
   vi.stubGlobal('fetch', async (input: string | URL) => {
     const url = String(input);
     calls.push(url);
     const ok = (j: unknown) => new Response(JSON.stringify(j), { status: 200 });
+    if (url.includes('/top/') && !topOut) return new Response('not found', { status: 404 });
     if (url.includes('/top/')) return ok({ items: [{ articles: TOP.map(([article, views]) => ({ article, views })) }] });
     if (url.includes('en.wikipedia.org/w/api.php')) {
       const titles = decodeURIComponent(new URL(url).searchParams.get('titles')!).split('|');
@@ -61,6 +63,17 @@ describe('buildEdition', () => {
     expect(edition.date).toBe('2026-12-02');
     expect(n).toBe(calls.length);
     expect(n).toBeLessThanOrEqual(48);
+  });
+});
+
+describe("buildEdition without Wikimedia's top list", () => {
+  it("builds from the caller's own top list (the nightly's, from the day's dump), and fails without one", async () => {
+    fakeWikimedia(false);
+    const day = new Date('2026-12-02T00:00:00Z');
+    const { edition } = await buildEdition(day, 'test', () => TOP.map(([article, views]) => ({ article, views })));
+    expect(edition.top.n).toBe('Warren Buffett');
+    expect(edition.pulse.map((p) => p.n).join(', ')).not.toMatch(/Main Page|XNXX|Deaths in|Search|Shooting|Some Performer/);
+    await expect(buildEdition(day, 'test')).rejects.toThrow();
   });
 });
 

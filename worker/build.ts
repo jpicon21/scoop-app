@@ -24,7 +24,7 @@ const GRIM_TYPES = new Set(['Q21480300', 'Q2223653', 'Q132821', 'Q149086', 'Q388
 // Categories come from Wikidata: a person's occupation, anything else's type (shared/categories.ts).
 const PULSE_TAG = (c: Cat) => CATEGORIES[c]?.tag ?? 'In the news';
 
-interface Article { article: string; views: number }
+export interface Article { article: string; views: number }
 export interface Entity { label?: string; aliases: string[]; p31: string[]; p106: string[]; /** English description, "American actress and singer". */ desc?: string }
 
 function ymd(d: Date) {
@@ -116,11 +116,15 @@ export function classify(e: Entity | undefined): { cat?: Cat; grim: boolean } {
 }
 
 
-export async function buildEdition(day: Date, ua: string): Promise<{ edition: Edition; calls: number }> {
+/**
+ * `ownTop`: the day's most-viewed articles, most first, to use when Wikimedia's top list for the day isn't out
+ * (the nightly job has every article's views from the dump, scripts/nightly.ts).
+ */
+export async function buildEdition(day: Date, ua: string, ownTop?: () => Article[]): Promise<{ edition: Edition; calls: number }> {
   const f = new Fetcher(ua);
 
   // 1. The day's top list. Every section plays from it, so every answer has a rank on the same list.
-  const top = await topArticles(f, day);
+  const top = await topArticles(f, day).catch((e) => { if (ownTop && e instanceof NotFound) return ownTop(); throw e; });
   const pool = top.filter((a) => eligibleTitle(a.article)).slice(0, 320);
 
   // 2. Wikidata for everything we might use.
