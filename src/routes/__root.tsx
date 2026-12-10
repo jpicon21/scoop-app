@@ -12,7 +12,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   component: Root,
 });
 
-/** At 3:15 AM Eastern the new day goes live: a page left open fetches it then (a few seconds after, for clock drift). */
+/** At 3:30 AM Eastern the new day goes live: a page left open fetches it then (a few seconds after, for clock drift). */
 function useNewDay() {
   const qc = useQueryClient();
   useEffect(() => {

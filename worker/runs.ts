@@ -19,7 +19,7 @@ async function scoreRun(req: Request, env: Env) {
   }
 
   // Only the two newest editions take runs: today's, plus yesterday's for anyone mid-game at rollover.
-  // Only editions that are out (3:15 AM Eastern, shared/day.ts).
+  // Only editions that are out (3:30 AM Eastern, shared/day.ts).
   const live = releasedDate(), key = `editions:open:${live}`;
   const open = async () => (await env.DB.prepare('SELECT date, data FROM editions WHERE date <= ? ORDER BY date DESC LIMIT 2').bind(live).all<{ date: string; data: string }>()).results;
   let results = await memo(key, 60e3, open);
