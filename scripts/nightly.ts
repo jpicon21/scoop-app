@@ -20,7 +20,7 @@
 //   3d. Twitch: the Worker notes the top 1,000 live channels every hour (worker/twitch.ts); the day's add up to hours
 //      watched per channel, for "Name a Twitch streamer" (scripts/twitch.ts).
 //
-// Usage: npm run nightly -- [--date 2026-12-03] [--dump file.bz2] [--upload] [--force] [--wait 120] [--claude | --no-claude] [--no-sources]
+// Usage: npm run nightly -- [--date 2026-12-03] [--dump file.bz2] [--hourly] [--upload] [--force] [--wait 120] [--claude | --no-claude] [--no-sources]
 // Env: SCOOP_URL + ADMIN_TOKEN (for --upload), CONTACT (a contact for the Wikimedia User-Agent).
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -38,6 +38,7 @@ import { fetchNews, matchNews, type NewsItem } from './news';
 import { SOURCES } from './sources';
 import { matchEntries, mergeTrends, parseLinks, type Trend } from './trends';
 import { MIN_SNAPS, parseTwitchNames, streamerItem, tallyTwitch, type Streamer, type TwitchNames, type TwitchSnap } from './twitch';
+import { hourlyUrls, stitchHourly } from './hourly';
 import { parseProp, parseRedirect, resolveTitles } from './wikidump';
 import { releaseAt } from '../shared/day';
 
@@ -200,6 +201,24 @@ function saveCache(c: Cache) {
 // ---------------------------------------------------------------- 1. the dump
 const DUMP_URL = `https://dumps.wikimedia.org/other/pageview_complete/${date.slice(0, 4)}/${date.slice(0, 7)}/pageviews-${compact}-user.bz2`;
 
+/** The day file is normally out 3 hours after the day ends; this long after, the hourly files stand in for it (scripts/hourly.ts). */
+const HOURLY_AFTER = 4.5 * 3600e3;
+/**
+ * This close to the release (and after it), a day short of its last hours is built from the hours there are: an
+ * edition a few percent light beats none. Wikimedia's pipeline stalled an hour short on Dec 9, 2026.
+ */
+const PARTIAL_BEFORE = 90 * 60e3;
+/** The fewest hours a short day is built from. */
+const MIN_HOURS = 20;
+/** The day's hourly files that are published: all 24, or (close to the release) at least MIN_HOURS of them; else none. */
+async function hourlyOut(): Promise<string[]> {
+  const urls = hourlyUrls(compact);
+  const ok = await Promise.all(urls.map((url) => fetch(url, { method: 'HEAD', headers: { 'User-Agent': UA } }).then((r) => r.ok, () => false)));
+  const have = urls.filter((_, i) => ok[i]);
+  if (have.length === urls.length) return have;
+  return have.length >= MIN_HOURS && Date.now() > release - PARTIAL_BEFORE ? have : [];
+}
+
 async function fetchDump(): Promise<string> {
   const local = arg('dump');
   if (local) return local;
@@ -208,8 +227,19 @@ async function fetchDump(): Promise<string> {
   // Published about 3 hours after the day ends: wait for it if we're early.
   const deadline = Date.now() + Number(arg('wait') ?? 0) * 60e3;
   for (;;) {
-    const h = await fetch(DUMP_URL, { method: 'HEAD', headers: { 'User-Agent': UA } });
-    if (h.ok) break;
+    const h = flag('hourly') ? null : await fetch(DUMP_URL, { method: 'HEAD', headers: { 'User-Agent': UA } });
+    if (h?.ok) break;
+    // Late (HOURLY_AFTER past the day's end), or asked for with --hourly: the same counts from the day's 24 hourly files.
+    const hours = !h || Date.now() > addDays(day, 1).getTime() + HOURLY_AFTER ? await hourlyOut() : [];
+    if (hours.length) {
+      log(`${h ? `the day file is late (${h.status}): ` : ''}building it from the hourly files${hours.length < 24 ? ` (ONLY ${hours.length} OF 24 HOURS ARE OUT: the day's counts will be light)` : ''}`);
+      const parts = hours.map((url) => { const f = join(outDir, 'hourly', url.split('/').pop()!); if (!existsSync(f)) download(url, f); return f; });
+      stitchHourly(parts, file);
+      rmSync(join(outDir, 'hourly'), { recursive: true, force: true });
+      log('stitched');
+      return file;
+    }
+    if (!h) throw new Error(`the hourly files aren't all published yet for ${date}`);
     if (Date.now() > deadline) throw new Error(`dump not published yet: ${DUMP_URL}`);
     log(`dump not out yet (${h.status} from ${h.headers.get('server') ?? 'the dump server'}), waiting 5 minutes`);
     await sleep(5 * 60e3);
