@@ -35,5 +35,11 @@ export function releasedDate(now = Date.now()) {
   return addDays(date, h * 60 + m >= RELEASE_ET.h * 60 + RELEASE_ET.m ? -1 : -2);
 }
 
+/**
+ * Whether the day that's live at `now` has no edition, given the newest one's date: the night's build never
+ * published it (the app says so instead of offering the day before's games again).
+ */
+export const dayMissing = (newest: string, now = Date.now()) => newest < releasedDate(now);
+
 /** The next switch to a new day after `now` (ms). */
 export const nextRelease = (now = Date.now()) => releaseAt(addDays(releasedDate(now), 1));
