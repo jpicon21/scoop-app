@@ -779,7 +779,12 @@ async function main() {
   const recent = await recentEditions();
 
   log('building Pulse and the day list');
-  const { edition, calls } = await buildEdition(day, UA);
+  // Wikimedia's top list comes out of the same pipeline as the day file: on a night that's late, the day's own counts.
+  const ownTop = () => {
+    log("Wikimedia's top list isn't out: taking the top 1,000 from the day's own counts");
+    return [...views].sort((a, b) => b[1] - a[1]).slice(0, 1000).map(([article, n]) => ({ article, views: n }));
+  };
+  const { edition, calls } = await buildEdition(day, UA, ownTop);
   log(`builder made ${calls} requests`);
 
   // Today's 8 What's Hot categories: a seasonal one in season, what's surging, then the ones asked longest ago. One
