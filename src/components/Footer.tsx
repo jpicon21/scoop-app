@@ -4,7 +4,7 @@ import { nextRelease } from '../../shared/day';
 
 /**
  * The foot of the page (short enough to fit a phone): the edition's date with a link to where its data comes from (the
- * privacy page lists every source), when the next day starts in the player's own time (3:15 AM Eastern: 12:15 AM
+ * privacy page lists every source), when the next day starts in the player's own time (3:30 AM Eastern: 12:30 AM
  * Pacific), and the Contact and Privacy links; the testing reset stays visible even when the line is cut short.
  */
 export function Footer({ date, onReset }: { date: string; onReset?: () => void }) {

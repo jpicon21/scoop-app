@@ -22,9 +22,8 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "scoop-db", "database_id": "ddf6a822-e527-4fd3-a2d4-60021eff4f2e", "migrations_dir": "migrations" }
   ],
-  // Every hour: the channels live on Twitch (worker/twitch.ts). At 06:15 and 09:15 UTC it's also a fallback for the
-  // nightly job (.github/workflows/nightly.yml, which publishes yesterday's edition around 03:30-04:30 UTC): it builds
-  // the smaller edition only if the day is still missing.
+  // Every hour: the channels live on Twitch (worker/twitch.ts). From 12:15 to 3:15 AM Eastern it also starts the
+  // nightly job (.github/workflows/nightly.yml) while yesterday's edition is still missing (worker/nightly.ts).
   "triggers": { "crons": ["15 * * * *"] },
   // GOOGLE_CLIENT_ID: OAuth "Web application" client ID from Google Cloud Console (public, not a secret).
   // Leave empty to hide Google sign-in.

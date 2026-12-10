@@ -1,7 +1,9 @@
 # Builds and publishes yesterday's edition from the full day of Wikipedia views (scripts/nightly.ts).
 # Wikimedia posts the day's file about 3 hours after midnight UTC; the job waits for it if it's early.
-# Deadline: the day is out by 3 AM Eastern. The Worker's cron starts this job hourly while the day is missing, and at
-# 2:15 AM Eastern builds the smaller edition as a last resort (worker/nightly.ts, worker/worker.ts).
+# The day goes live at 3:30 AM Eastern. Until 2:00 AM the job waits for the day file; from then, if it's still not
+# out, it builds the day from Wikimedia's hourly files: all 24, or as many as are out if the last ones are late too
+# (scripts/nightly.ts fetchDump). The Worker's cron starts this job hourly, 12:15 to 3:15 AM Eastern, while the day
+# is missing (worker/nightly.ts).
 #
 # Repository secrets: SCOOP_URL (the site, e.g. https://dailyscoop.app), ADMIN_TOKEN (same as the Worker's),
 # CONTACT (a contact for the Wikimedia User-Agent, e.g. an email or the repo URL).
@@ -12,7 +14,7 @@ name: Nightly edition
 
 on:
   # Several times, since GitHub's schedule can start late or skip one: each run after the day is out stops at once.
-  # The Worker's cron also starts this job every hour until 1:15 AM Eastern if the day is missing (worker/nightly.ts).
+  # The Worker's cron also starts this job every hour until 3:15 AM Eastern if the day is missing (worker/nightly.ts).
   schedule:
     # From 05:20 UTC (12:20 AM Eastern in winter, 1:20 AM in summer; the Worker's own start is 12:15 AM Eastern all year): Wikimedia's day file is
     # dated about 03:00 UTC but has reached the job as late as 05:05, and an earlier start only waits.
@@ -57,7 +59,7 @@ jobs:
     runs-on: ubuntu-latest
     # An empty cache takes its titles from Wikipedia's database dumps (a few minutes) and classifies up to 150k items
     # a night; a normal night takes minutes. Progress is cached as it goes, so a run that's cut off isn't wasted, and
-    # lookups stop in time for the 3:15 AM Eastern release.
+    # lookups stop in time for the 3:30 AM Eastern release.
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
@@ -99,7 +101,7 @@ jobs:
 
       - name: Build and publish
         if: ${{ !inputs.claude_check }}
-        run: npm run nightly -- ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && '--upload' || '' }} --wait 120 ${{ inputs.date && format('--date {0}', inputs.date) || '' }} ${{ inputs.force && '--force' || '' }} ${{ inputs.lookups && format('--lookups {0}', inputs.lookups) || '' }} ${{ inputs.rebuild && '--rebuild' || '' }}
+        run: npm run nightly -- ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && '--upload' || '' }} --wait 150 ${{ inputs.date && format('--date {0}', inputs.date) || '' }} ${{ inputs.force && '--force' || '' }} ${{ inputs.lookups && format('--lookups {0}', inputs.lookups) || '' }} ${{ inputs.rebuild && '--rebuild' || '' }}
         env:
           # The day's dump is counted in memory: past Node's default heap (about 2 GB) on a busy day. The runner has more.
           NODE_OPTIONS: --max-old-space-size=6144

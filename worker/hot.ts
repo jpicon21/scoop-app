@@ -32,7 +32,7 @@ export async function findHot(env: Env, date: string, cat: string, input: string
 export async function hotList(url: URL, env: Env) {
   const date = url.searchParams.get('date') ?? '', cat = url.searchParams.get('cat') ?? '';
   if (!DATE.test(date) || !CAT.test(cat)) return error(400, 'bad list');
-  if (date > releasedDate()) return error(404, 'not out yet'); // no peeking at a day before 3:15 AM Eastern
+  if (date > releasedDate()) return error(404, 'not out yet'); // no peeking at a day before 3:30 AM Eastern
   // Cleared with the category's buckets when the nightly job re-uploads them (the `hot:date:cat:` prefix).
   const body = await memo(`hot:${date}:${cat}:list`, 10 * 60e3, async () => {
     const { results } = await env.DB.prepare('SELECT data FROM hot_keys WHERE date = ? AND cat = ?').bind(date, cat).all<{ data: string }>();

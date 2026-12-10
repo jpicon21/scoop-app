@@ -5,7 +5,7 @@
 // deploy.yml copies it from the repository's secrets) and GITHUB_REPO ("owner/name", in wrangler.jsonc).
 import type { Env } from './http';
 
-/** The hour (0-23) in US Eastern time, which the day's deadline (3 AM) is set in; follows daylight saving. */
+/** The hour (0-23) in US Eastern time, which the night's schedule is set in; follows daylight saving. */
 export const easternHour = (at: Date) =>
   Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(at)) % 24;
 

@@ -7,7 +7,7 @@ import { leaderboard, stats } from './leaderboard';
 import { addFriend, friendPage, getFriends, getInvite, removeFriend } from './friends';
 import { checkHot, editionExists, hotList, putEdition, putHot } from './hot';
 import { snapTwitch, twitchDay } from './twitch';
-import { easternHour, ensureNightly, nightlyRunning } from './nightly';
+import { easternHour, ensureNightly } from './nightly';
 import { nextRelease, releasedDate } from '../shared/day';
 import { PAGES } from '../shared/pages';
 import { sitePage } from './pages';
@@ -44,7 +44,7 @@ export default {
     if (p === '/api/edition' || p.startsWith('/api/edition/')) {
       const date = p.split('/')[3];
       if (date && !DATE.test(date)) return error(400, 'bad date');
-      // A day goes live at 3:15 AM Eastern (shared/day.ts), however early it was built: until then it isn't served.
+      // A day goes live at 3:30 AM Eastern (shared/day.ts), however early it was built: until then it isn't served.
       const live = releasedDate();
       if (date && date > live && !(await isAdmin(req, env))) return json({ error: 'not out yet' }, { status: 404 });
       // The newest edition changes when the next one goes live; a dated one only if it's rebuilt.
@@ -112,20 +112,13 @@ export default {
   async scheduled(c: ScheduledController, env: Env, ctx: ExecutionContext) {
     const at = new Date(c.scheduledTime);
     ctx.waitUntil((async () => {
-      // A new day must be out by 3 AM Eastern, with full data. Wikimedia's day file is dated about 03:00 UTC but can
-      // reach the job two hours later. At 12:15 AM and 1:15 AM Eastern, summer and winter (the cron runs at :15):
-      // start the full nightly job (GitHub Actions) if the day isn't published and no run is going; GitHub's own schedule for it is best-effort, this is the guarantee.
+      // A new day goes live at 3:30 AM Eastern (shared/day.ts). At 12:15, 1:15, 2:15 and 3:15 AM Eastern, summer and
+      // winter (the cron runs at :15): start the nightly job (GitHub Actions) if the day isn't published and no run is
+      // going; GitHub's own schedule for it is best-effort, this is the guarantee. The job has the fallbacks for a
+      // night Wikimedia's day file is late (the hourly files, scripts/nightly.ts fetchDump); the Worker builds no
+      // edition of its own on a schedule.
       const et = easternHour(at), date = ymd(yesterdayUTC());
-      if (et <= 1) {
-        console.log('nightly', await ensureNightly(env, date).catch((e) => `check failed: ${String(e)}`));
-      }
-      // Last resort, 2:15 AM Eastern: if the full edition still isn't out, the smaller one (top-1000 list) so the day
-      // starts by 3; not while a full run is about to finish. 3:15: again, whatever is going, if that one failed.
-      if ((et === 2 && !(await nightlyRunning(env).catch(() => null))) || et === 3) {
-        const r = await build(env, yesterdayUTC()).catch((e) => { console.error('build failed', e); return null; });
-        console.log('edition', JSON.stringify(r));
-        if (!r?.skipped) return; // a build uses most of a run's outside requests: that hour goes without Twitch
-      }
+      if (et <= 3) console.log('nightly', await ensureNightly(env, date).catch((e) => `check failed: ${String(e)}`));
       // Every hour: the channels live on Twitch, for What's Hot's streamers.
       await snapTwitch(env, at).then((r) => console.log('twitch', JSON.stringify(r))).catch((e) => console.error('twitch failed', String(e)));
     })());
