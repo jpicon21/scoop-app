@@ -203,10 +203,20 @@ const DUMP_URL = `https://dumps.wikimedia.org/other/pageview_complete/${date.sli
 
 /** The day file is normally out 3 hours after the day ends; this long after, the hourly files stand in for it (scripts/hourly.ts). */
 const HOURLY_AFTER = 4.5 * 3600e3;
-/** Whether all 24 hourly files are published. */
-async function hourlyOut() {
-  const ok = await Promise.all(hourlyUrls(compact).map((url) => fetch(url, { method: 'HEAD', headers: { 'User-Agent': UA } }).then((r) => r.ok, () => false)));
-  return ok.every(Boolean);
+/**
+ * This close to the release (and after it), a day short of its last hours is built from the hours there are: an
+ * edition a few percent light beats none. Wikimedia's pipeline stalled an hour short on Dec 9, 2026.
+ */
+const PARTIAL_BEFORE = 90 * 60e3;
+/** The fewest hours a short day is built from. */
+const MIN_HOURS = 20;
+/** The day's hourly files that are published: all 24, or (close to the release) at least MIN_HOURS of them; else none. */
+async function hourlyOut(): Promise<string[]> {
+  const urls = hourlyUrls(compact);
+  const ok = await Promise.all(urls.map((url) => fetch(url, { method: 'HEAD', headers: { 'User-Agent': UA } }).then((r) => r.ok, () => false)));
+  const have = urls.filter((_, i) => ok[i]);
+  if (have.length === urls.length) return have;
+  return have.length >= MIN_HOURS && Date.now() > release - PARTIAL_BEFORE ? have : [];
 }
 
 async function fetchDump(): Promise<string> {
@@ -220,9 +230,10 @@ async function fetchDump(): Promise<string> {
     const h = flag('hourly') ? null : await fetch(DUMP_URL, { method: 'HEAD', headers: { 'User-Agent': UA } });
     if (h?.ok) break;
     // Late (HOURLY_AFTER past the day's end), or asked for with --hourly: the same counts from the day's 24 hourly files.
-    if ((!h || Date.now() > addDays(day, 1).getTime() + HOURLY_AFTER) && await hourlyOut()) {
-      log(h ? `the day file is late (${h.status}): building it from the 24 hourly files` : 'building the day file from the 24 hourly files');
-      const parts = hourlyUrls(compact).map((url, i) => { const f = join(outDir, 'hourly', `${compact}-${i}.gz`); if (!existsSync(f)) download(url, f); return f; });
+    const hours = !h || Date.now() > addDays(day, 1).getTime() + HOURLY_AFTER ? await hourlyOut() : [];
+    if (hours.length) {
+      log(`${h ? `the day file is late (${h.status}): ` : ''}building it from the hourly files${hours.length < 24 ? ` (ONLY ${hours.length} OF 24 HOURS ARE OUT: the day's counts will be light)` : ''}`);
+      const parts = hours.map((url) => { const f = join(outDir, 'hourly', url.split('/').pop()!); if (!existsSync(f)) download(url, f); return f; });
       stitchHourly(parts, file);
       rmSync(join(outDir, 'hourly'), { recursive: true, force: true });
       log('stitched');
