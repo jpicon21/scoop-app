@@ -4,6 +4,7 @@ import { editionQuery } from '../lib/api';
 import { Game } from '../game/Game';
 import { NoEdition } from '../components/NoEdition';
 import { dayMissing } from '../../shared/day';
+import type { Edition } from '../../shared/types';
 
 export const Route = createFileRoute('/')({
   loader: ({ context }) => context.queryClient.ensureQueryData(editionQuery),
@@ -12,14 +13,13 @@ export const Route = createFileRoute('/')({
 });
 
 /**
- * Whether today has no edition: the newest one is an earlier day's. Local dev rarely has today's, so there it's
- * only shown when asked for (?down).
+ * Whether today has no edition: the newest one is an earlier day's (the built-in sample doesn't count: it's no
+ * day's). Local dev rarely has today's, so there it's only shown when asked for (?down).
  */
-const missing = (date: string, practice?: boolean) =>
-  import.meta.env.DEV ? new URLSearchParams(location.search).has('down') : !practice && dayMissing(date);
+const missing = (e: Edition) => (import.meta.env.DEV ? new URLSearchParams(location.search).has('down') : !e.sample && dayMissing(e.date));
 
 function Today() {
   // On a day without an edition, keep looking: a late one shows up without a reload.
-  const { data: edition } = useSuspenseQuery({ ...editionQuery, refetchInterval: (q) => (q.state.data && missing(q.state.data.date, q.state.data.practice) ? 5 * 60e3 : false) });
-  return missing(edition.date, edition.practice) ? <NoEdition date={edition.date} /> : <Game edition={edition} />;
+  const { data: edition } = useSuspenseQuery({ ...editionQuery, refetchInterval: (q) => (q.state.data && missing(q.state.data) ? 5 * 60e3 : false) });
+  return missing(edition) ? <NoEdition date={edition.date} /> : <Game edition={edition} />;
 }

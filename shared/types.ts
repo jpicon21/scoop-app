@@ -17,6 +17,8 @@ export interface Edition {
   deep?: Record<string, DeepList>;
   /** App only: the built-in sample, shown when the real edition couldn't be loaded. Its runs don't count. */
   practice?: boolean;
+  /** The built-in sample (the practice paper; the browser tests publish it): its date is no day's, so it's never "missing". */
+  sample?: boolean;
 }
 export interface DeepList { size: number; top: HotItem[] }
 /** A What's Hot guess the server found on a category's list: `exact` false = a near miss (a typo). */
