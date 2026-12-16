@@ -98,6 +98,11 @@ const t0 = Date.now();
  */
 const LOOKUP_MARGIN = 40 * 60e3, CLAUDE_MARGIN = 12 * 60e3;
 const release = releaseAt(date);
+/**
+ * A run GitHub's schedule starts before this (12:15 AM Eastern, the Worker's own first start) stops at once. Its
+ * schedule can be most of a day late: past midnight UTC that's the next day's edition, hours before its file is out.
+ */
+const EARLIEST = release - 195 * 60e3;
 // Only the nightly's own publish has the limit: a manual run (no upload, or --force) builds in full.
 const timeLimited = upload && !flag('force');
 const beforeRelease = (margin: number) => (timeLimited && t0 < release ? release - margin : Infinity);
@@ -210,10 +215,15 @@ const DUMP_URL = `https://dumps.wikimedia.org/other/pageview_complete/${date.sli
 const HOURLY_BEFORE = 90 * 60e3;
 /** The fewest hours a short day is built from. */
 const MIN_HOURS = 20;
+/** Whether a dump file is out: the server's answer, or the error when it can't be reached (the caller tries again later). */
+const head = (url: string): Promise<Response | Error> =>
+  fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(30_000), headers: { 'User-Agent': UA } }).catch((e) => e as Error);
+/** A failed request's reason: fetch's own message is only "fetch failed". */
+const reason = (e: Error) => (e.cause as { code?: string } | undefined)?.code ?? e.message;
 /** The day's hourly files that are published, if there are enough of them to build from (else none). */
 async function hourlyOut(): Promise<string[]> {
   const urls = hourlyUrls(compact);
-  const ok = await Promise.all(urls.map((url) => fetch(url, { method: 'HEAD', headers: { 'User-Agent': UA } }).then((r) => r.ok, () => false)));
+  const ok = await Promise.all(urls.map((url) => head(url).then((r) => r instanceof Response && r.ok)));
   const have = urls.filter((_, i) => ok[i]);
   return have.length >= MIN_HOURS ? have : [];
 }
@@ -226,12 +236,13 @@ async function fetchDump(): Promise<string> {
   // Published about 3 hours after the day ends: wait for it if we're early.
   const deadline = Date.now() + Number(arg('wait') ?? 0) * 60e3;
   for (;;) {
-    const h = flag('hourly') ? null : await fetch(DUMP_URL, { method: 'HEAD', headers: { 'User-Agent': UA } });
-    if (h?.ok) break;
+    const h = flag('hourly') ? null : await head(DUMP_URL);
+    if (h instanceof Response && h.ok) break;
+    const why = h instanceof Error ? `can't reach the dump server: ${reason(h)}` : h ? `${h.status} from ${h.headers.get('server') ?? 'the dump server'}` : '';
     // Still not out at the cutoff, or --hourly: the day from its hourly files.
     const hours = !h || Date.now() > release - HOURLY_BEFORE ? await hourlyOut() : [];
     if (hours.length) {
-      log(`${h ? `the day file is late (${h.status}): ` : ''}building it from the hourly files${hours.length < 24 ? ` (ONLY ${hours.length} OF 24 HOURS ARE OUT: the day's counts will be light)` : ''}`);
+      log(`${h ? `the day file is late (${why}): ` : ''}building it from the hourly files${hours.length < 24 ? ` (ONLY ${hours.length} OF 24 HOURS ARE OUT: the day's counts will be light)` : ''}`);
       const parts = hours.map((url) => { const f = join(outDir, 'hourly', url.split('/').pop()!); if (!existsSync(f)) download(url, f); return f; });
       stitchHourly(parts, file);
       rmSync(join(outDir, 'hourly'), { recursive: true, force: true });
@@ -239,8 +250,8 @@ async function fetchDump(): Promise<string> {
       return file;
     }
     if (!h) throw new Error(`fewer than ${MIN_HOURS} of the hourly files are published for ${date}`);
-    if (Date.now() > deadline) throw new Error(`dump not published yet: ${DUMP_URL}`);
-    log(`dump not out yet (${h.status} from ${h.headers.get('server') ?? 'the dump server'}), waiting 5 minutes`);
+    if (Date.now() > deadline) throw new Error(`dump not published yet (${why}): ${DUMP_URL}`);
+    log(`dump not out yet (${why}), waiting 5 minutes`);
     await sleep(5 * 60e3);
   }
   download(DUMP_URL, file);
@@ -694,6 +705,10 @@ async function publish(body: string, buckets: Record<string, string>) {
 
 async function main() {
   log(`edition ${date}`);
+  if (process.env.GITHUB_EVENT_NAME === 'schedule' && t0 < EARLIEST) {
+    log(`too early: the night's build starts at ${new Date(EARLIEST).toISOString()} (the Worker's cron starts it)`);
+    return;
+  }
   if (upload && !flag('force')) {
     const now = await published();
     if (now.keep) { log('already published; use --force to replace', JSON.stringify(now)); return; }
