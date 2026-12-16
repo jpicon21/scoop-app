@@ -13,7 +13,8 @@
 name: Nightly edition
 
 on:
-  # Several times, since GitHub's schedule can start late or skip one: each run after the day is out stops at once.
+  # Several times, since GitHub's schedule can start late or skip one: each run after the day is out stops at once,
+  # and so does one that starts before 12:15 AM Eastern (a schedule so late that it's the next evening).
   # The Worker's cron also starts this job every hour until 3:15 AM Eastern if the day is missing (worker/nightly.ts).
   schedule:
     # From 05:20 UTC (12:20 AM Eastern in winter, 1:20 AM in summer; the Worker's own start is 12:15 AM Eastern all year): Wikimedia's day file is
